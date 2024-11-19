@@ -4,7 +4,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
 import '../../shared/account_types.dart';
 
-final definition = AppletDefinition(
+final substitutionDefinition = AppletDefinition(
   appletPhpUrl: 'vertretungsplan.php',
   icon: Icon(Icons.swap_horiz),
   selectedIcon: Icon(Icons.swap_horiz),
