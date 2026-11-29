@@ -1,0 +1,85 @@
+name: Branches aufräumen
+
+# Löscht Branches, deren Inhalt schon vollständig in main steckt.
+#
+# Ursache (29.11.26): Fixes kommen ohne Pull Request in main (Fast-Forward
+# oder Cherry-Pick aus der Claude-Sitzung). GitHubs „Automatically delete
+# head branches“ greift dann nie, und der Git-Proxy der Sitzung und der
+# täglichen Auswertung lässt kein Löschen zu (git push --delete bricht ab,
+# DELETE auf git/refs → 403). Es lagen sieben erledigte Branches herum.
+#
+# Regel: Ein Branch gilt als erledigt, wenn `git cherry origin/main <branch>`
+# keine Zeile mit „+“ zeigt – jeder Commit ist nach Inhalt (patch-id) schon in
+# main, auch wenn er per Cherry-Pick eine andere Prüfsumme bekam.
+# Grenzen:
+# - Zusammengefasste (Squash) oder später umgeschriebene Änderungen erkennt
+#   die Regel nicht; solche Branches bleiben stehen und müssen von Hand weg
+#   (Beispiel: alte Entwurf-Branches vom Oktober).
+# - fix/bericht-<N> erst 14 Tage nach dem letzten Commit: Die tägliche
+#   Auswertung erkennt an diesem Branch, dass Bericht N bearbeitet ist, und
+#   schließt das Issue am Tag nach der Übernahme. Fehlt der Branch zu früh,
+#   hält sie das Issue für neu (sie schließt es dann nach Schritt 2b (f),
+#   aber mit unnötigem Aufwand).
+# - Gelöschte Branches lassen sich bei GitHub eine Zeit lang wiederherstellen
+#   (Repo → Branches → Restore).
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 3 * * 1'   # montags 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Nur anzeigen, nichts löschen'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: branches-aufraeumen
+  cancel-in-progress: false
+
+jobs:
+  aufraeumen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Erledigte Branches löschen
+        env:
+          PROBE: ${{ inputs.probe && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+          now=$(date +%s)
+          {
+            echo '| Branch | Ergebnis |'
+            echo '|---|---|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for ref in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin); do
+            case "$ref" in main|HEAD) continue ;; esac
+            offen=$(git cherry origin/main "origin/$ref" | grep -c '^+' || true)
+            if [ "$offen" -gt 0 ]; then
+              echo "| $ref | bleibt – $offen Commit(s) nicht in main |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            alter=$(( (now - $(git log -1 --format=%ct "origin/$ref")) / 86400 ))
+            case "$ref" in
+              fix/bericht-*)
+                if [ "$alter" -lt 14 ]; then
+                  echo "| $ref | bleibt – in main, aber erst $alter Tage alt (Auswertung) |" >> "$GITHUB_STEP_SUMMARY"
+                  continue
+                fi ;;
+            esac
+            if [ "$PROBE" = true ]; then
+              echo "| $ref | würde gelöscht |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              git push origin --delete "$ref"
+              echo "| $ref | gelöscht |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
