@@ -63,7 +63,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for ref in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin); do
             case "$ref" in main|HEAD) continue ;; esac
-            offen=$(git cherry origin/main "origin/$ref" | grep -c '^+' || true)
+            # Scheitert der Vergleich (z. B. kein gemeinsamer Vorgänger nach
+            # einer umgeschriebenen Historie), bleibt der Branch – sonst
+            # zählte die leere Ausgabe als „alles in main“ (Nachprüfung
+            # 29.11.26).
+            if ! liste=$(git cherry origin/main "origin/$ref" 2>&1); then
+              echo "| $ref | bleibt – Vergleich mit main gescheitert |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            offen=$(printf '%s\n' "$liste" | grep -c '^+' || true)
             if [ "$offen" -gt 0 ]; then
               echo "| $ref | bleibt – $offen Commit(s) nicht in main |" >> "$GITHUB_STEP_SUMMARY"
               continue
