@@ -34,9 +34,9 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
   bool _busy = false;
   String? _connected;
 
-  /// Elternadresse mit einem Kind verbinden (Stufe 1, solange mailPublic
-  /// aus ist der einzige Weg; mail_access.dart). Danach zeigt
-  /// „Nachrichten“ die Mails dieses Kindes.
+  /// Elternadresse mit einem Kind verbinden (Entwickler-Weg; seit
+  /// mailPublic geht es auch im Kindblatt und bei der Erstanmeldung,
+  /// mail_access.dart). Danach zeigt „Nachrichten“ die Mails dieses Kindes.
   Future<void> _connect() async {
     // Dieselbe Regel wie überall (mail_access.dart mailOffered): keine
     // Lehrkräfte (Gesamtprüfung 04.12.26).

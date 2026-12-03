@@ -22,10 +22,9 @@ import 'package:flutter_appauth/flutter_appauth.dart';
 /// das Zugriffstoken nur im Speicher (mail_graph.dart); die
 /// Microsoft-Anmeldung selbst bleibt zusätzlich als Cookie im Browser
 /// (Custom Tabs teilen Chromes Cookies).
-/// Datenschutz: PRIVACY.md nennt Microsoft noch nicht – nötig, bevor die
-/// Funktion außerhalb der Entwickler-Freischaltung sichtbar wird (Prüfbefund
-/// 03.12.26; gemeinsam mit der Überarbeitung für den Play Store,
-/// mail_access.dart mailPublic).
+/// Datenschutz: PRIVACY.md (Stand 03.12.2026) nennt Microsoft, die
+/// gespeicherten Daten und die Senden-Berechtigung; mit diesem Stand ist die
+/// Funktion für alle eingeschaltet (mail_access.dart mailPublic).
 class MsMail {
   /// Anwendungs-ID (Client) der Registrierung vom 03.12.26. Nicht geheim:
   /// Sie steht bei jeder Anmeldung in der Adresse.
