@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/live/family.dart';
@@ -84,22 +85,35 @@ void main() {
     final b = _snap(2, 'Ben', [
       _m('3', 'Noten Mathearbeit', '14.10.2026 13:27', unread: true),
     ]);
+    final settings = <String, String?>{};
     await t.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: ForkL10n.localizationsDelegates,
-        supportedLocales: ForkL10n.supportedLocales,
-        locale: const Locale('de'),
-        home: Scaffold(
-          body: LiveData(
-            snapshot: a,
-            child: FamilyData(
-              members: [
-                FamilyMember(accountId: 1, snapshot: a, colorIndex: 0),
-                FamilyMember(accountId: 2, snapshot: b, colorIndex: 1),
-              ],
-              child: FamilySwitch(
-                all: (_, members) => LiveAllMessagesPage(members: members),
-                child: const Text('Seite eines Kindes'),
+      ProviderScope(
+        // Gemeinsame Einstellungen ohne Elternadresse: Liste wie bisher.
+        overrides: [
+          sharedOverAccountSettingsProvider.overrideWithValue(
+            TypedSettings(
+              read: (k) => settings[k],
+              write: (k, v) => settings[k] = v,
+              delete: settings.remove,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: ForkL10n.localizationsDelegates,
+          supportedLocales: ForkL10n.supportedLocales,
+          locale: const Locale('de'),
+          home: Scaffold(
+            body: LiveData(
+              snapshot: a,
+              child: FamilyData(
+                members: [
+                  FamilyMember(accountId: 1, snapshot: a, colorIndex: 0),
+                  FamilyMember(accountId: 2, snapshot: b, colorIndex: 1),
+                ],
+                child: FamilySwitch(
+                  all: (_, members) => LiveAllMessagesPage(members: members),
+                  child: const Text('Seite eines Kindes'),
+                ),
               ),
             ),
           ),

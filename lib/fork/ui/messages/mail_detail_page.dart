@@ -1,0 +1,259 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_file/open_file.dart';
+import 'package:intl/intl.dart' show NumberFormat;
+import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+
+import '../../../utils/safe_launch.dart';
+import '../../l10n/l10n.dart';
+import '../../mail/mail_access.dart';
+import '../../mail/mail_graph.dart';
+import '../kit.dart';
+
+/// Eine Mail einer Elternadresse (Entwurf mail-detail, Abnahme 03.12.26):
+/// Herkunft, Betreff, Von/An/Zeit, Anhänge, Text. Beim Öffnen einer
+/// ungelesenen Mail markiert die App sie als gelesen – im Postfach, also
+/// auch in Outlook. Gibt `true` zurück, wenn das geklappt hat (die Liste
+/// nimmt dann den Punkt weg, combined_messages.dart).
+///
+/// Text: als reiner Text von Microsoft angefordert (mail_graph.dart
+/// MailGraph.message) – keine nachgeladenen Bilder, keine Zählpixel. Was
+/// dabei fehlt (Tabellen, Bilder im Text), zeigt „In Outlook öffnen“.
+class MailDetailPage extends ConsumerStatefulWidget {
+  const MailDetailPage({
+    super.key,
+    required this.address,
+    required this.id,
+    required this.origin,
+    this.unread = false,
+    this.color = 0,
+  });
+
+  final String address;
+  final String id;
+
+  /// „Lena · Elternadresse · Klassenfahrt“.
+  final String origin;
+  final bool unread;
+  final int color;
+
+  @override
+  ConsumerState<MailDetailPage> createState() => _MailDetailPageState();
+}
+
+class _MailDetailPageState extends ConsumerState<MailDetailPage> {
+  late final Future<MailDetail> _mail = _load();
+  bool _read = false;
+  String? _opening;
+  String? _attError;
+
+  Future<MailDetail> _load() async {
+    final g = mailGraphOf(ref);
+    final d = await g.message(widget.address, widget.id);
+    if (widget.unread && !d.read) {
+      // Nicht abwarten: Die Mail soll sofort erscheinen; schlägt das
+      // Markieren fehl, bleibt der Punkt in der Liste (ehrlich).
+      unawaited(
+        g.markRead(widget.address, widget.id).then((_) {
+          _read = true;
+        }, onError: (Object _) {}),
+      );
+    }
+    return d;
+  }
+
+  Future<void> _open(MailAttachment a) async {
+    setState(() {
+      _opening = a.id;
+      _attError = null;
+    });
+    try {
+      final bytes = await mailGraphOf(
+        ref,
+      ).attachment(widget.address, widget.id, a.id);
+      // Eigener Unterordner im Zwischenspeicher, je Mail getrennt; das
+      // System räumt ihn bei Platzmangel. Dateiname ohne Pfadteile.
+      final dir = Directory(
+        '${(await getTemporaryDirectory()).path}/mail/${widget.id.hashCode}',
+      );
+      await dir.create(recursive: true);
+      final safe = a.name.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_');
+      final f = File('${dir.path}/${safe.isEmpty ? 'anhang' : safe}');
+      await f.writeAsBytes(bytes, flush: true);
+      final r = await OpenFile.open(f.path);
+      if (r.type != ResultType.done && mounted) {
+        setState(() => _attError = context.t.mailAttachmentFailed);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _attError = context.t.mailAttachmentFailed);
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    final tone = k.kid(widget.color);
+    return PopScope<bool>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(_read);
+      },
+      child: Scaffold(
+        backgroundColor: k.p.bg,
+        appBar: AppBar(backgroundColor: k.p.bg, surfaceTintColor: k.p.bg),
+        body: FutureBuilder<MailDetail>(
+          future: _mail,
+          builder: (context, snap) {
+            final d = snap.data;
+            if (snap.hasError) {
+              return Padding(
+                padding: const EdgeInsets.all(Sp.page),
+                child: Text(t.mailLoadFailed, style: k.meta),
+              );
+            }
+            if (d == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final bottom = MediaQuery.paddingOf(context).bottom;
+            return ListView(
+              padding: EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, bottom + Sp.xl),
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: Sz.dot,
+                      height: Sz.dot,
+                      decoration: BoxDecoration(
+                        color: tone.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: Sp.xs + Sp.xxs),
+                    Expanded(
+                      child: Text(widget.origin, style: k.tileKid(tone.accent)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Sp.s),
+                SelectableText(
+                  d.subject.isEmpty ? t.noSubject : d.subject,
+                  style: k.sheetTitle,
+                ),
+                const SizedBox(height: Sp.s),
+                if (d.from.isNotEmpty) Text(t.mailFrom(d.from), style: k.body),
+                if (d.to.isNotEmpty)
+                  Text(t.mailTo(d.to.join(', ')), style: k.meta),
+                if (d.cc.isNotEmpty)
+                  Text(t.mailCc(d.cc.join(', ')), style: k.meta),
+                if (d.received != null)
+                  Text(
+                    '${formatDate(t, t.dateShort, d.received!)} '
+                    '${formatTime(d.received!)}',
+                    style: k.meta,
+                  ),
+                if (d.attachments.isNotEmpty) const SizedBox(height: Sp.l),
+                for (final a in d.attachments)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Sp.s),
+                    child: Material(
+                      color: k.p.card,
+                      borderRadius: BorderRadius.circular(Rad.row),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(Rad.row),
+                        onTap: _opening == null ? () => _open(a) : null,
+                        child: Padding(
+                          padding: const EdgeInsets.all(Sp.m),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _iconOf(a),
+                                size: Sz.icon,
+                                color: tone.accent,
+                              ),
+                              const SizedBox(width: Sp.m),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(a.name, style: k.tileTitle),
+                                    Text(
+                                      t.mailAttachmentMeta(
+                                        _size(context, a.size),
+                                      ),
+                                      style: k.meta,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              _opening == a.id
+                                  ? const SizedBox.square(
+                                      dimension: Sz.iconSmall,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.open_in_new,
+                                      size: Sz.iconSmall,
+                                      color: k.p.muted,
+                                    ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_attError case final e?) Text(e, style: k.meta),
+                const SizedBox(height: Sp.l),
+                SelectableText(d.body, style: k.body),
+                if (d.webLink case final w?) ...[
+                  const SizedBox(height: Sp.l),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => safeLaunchUrl(
+                        Uri.parse(w),
+                        context: context,
+                        mode: LaunchMode.externalApplication,
+                      ),
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(t.mailOpenWeb, style: k.link),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  static IconData _iconOf(MailAttachment a) {
+    final c = a.contentType.toLowerCase();
+    final n = a.name.toLowerCase();
+    if (c.contains('pdf') || n.endsWith('.pdf')) {
+      return Icons.picture_as_pdf_outlined;
+    }
+    if (c.startsWith('image/')) return Icons.image_outlined;
+    return Icons.insert_drive_file_outlined;
+  }
+
+  static String _size(BuildContext context, int b) {
+    if (b >= 1024 * 1024) {
+      final f = NumberFormat(
+        '0.0',
+        Localizations.localeOf(context).toLanguageTag(),
+      );
+      return '${f.format(b / (1024 * 1024))} MB';
+    }
+    return '${(b / 1024).ceil()} KB';
+  }
+}

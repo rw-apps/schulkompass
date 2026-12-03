@@ -14,12 +14,24 @@ class MessageItem {
     this.unread = false,
     this.kidName,
     this.kidColor,
+    this.source,
+    this.attachment = false,
   });
 
   /// Kind der Nachricht in der Ansicht „Alle“ (Wunsch 18.10.26); null =
   /// Ansicht eines Kindes, ohne Zeile.
   final String? kidName;
   final int? kidColor;
+
+  /// Herkunft, sobald Elternadressen verbunden sind (Entwurf mail-alle,
+  /// Abnahme 03.12.26): „Schulportal“, „Elternadresse · Klassenfahrt“.
+  /// Steht hinter dem Kind („Lena · Schulportal“) bzw. allein in der
+  /// Ansicht eines Kindes; null = keine Zeile (ohne Elternadresse wie
+  /// bisher).
+  final String? source;
+
+  /// Mail mit Anhang: Büroklammer rechts.
+  final bool attachment;
 
   final String id;
   final String subject;
@@ -71,7 +83,26 @@ class MessagesPage extends StatelessWidget {
     this.loading = false,
     this.reports = const [],
     this.onOpenReports,
+    this.toolbar = const [],
+    this.notes = const [],
+    this.footer,
+    this.headline,
   });
+
+  /// Unter der Überschrift, fest wie diese (Quellen-Knopf, Suche;
+  /// combined_messages.dart).
+  final List<Widget> toolbar;
+
+  /// Hinweise über der Liste (Quelle nicht erreichbar, neu anmelden).
+  final List<String> notes;
+
+  /// Unter der Liste (älteres Nachladen); wird erst gebaut, wenn man ans
+  /// Ende scrollt (Sliver), und kann dann nachladen.
+  final Widget? footer;
+
+  /// Ersetzt „N ungelesen“ unter der Überschrift (gemischte Liste zählt
+  /// selbst, combined_messages.dart).
+  final String? headline;
 
   /// Aktuelle und zukünftige Krankmeldungen (oben, eigener Abschnitt).
   final List<AbsenceReportItem> reports;
@@ -101,7 +132,7 @@ class MessagesPage extends StatelessWidget {
             children: [
               Text(t.navMessages, style: k.pageTitle),
               Text(
-                unread == 0 ? t.allRead : t.unreadShort(unread),
+                headline ?? (unread == 0 ? t.allRead : t.unreadShort(unread)),
                 style: k.meta,
               ),
             ],
@@ -140,8 +171,20 @@ class MessagesPage extends StatelessWidget {
               ),
             ),
           ),
+        for (final w in toolbar)
+          Padding(
+            padding: const EdgeInsets.only(top: Sp.m),
+            child: w,
+          ),
       ],
       slivers: [
+        for (final n in notes)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(left: Sp.xs, bottom: Sp.s),
+              child: Text(n, style: k.meta),
+            ),
+          ),
         if (reports.isNotEmpty)
           SliverToBoxAdapter(
             child: Padding(
@@ -180,6 +223,13 @@ class MessagesPage extends StatelessWidget {
                 itemBuilder: (context, i) =>
                     _Row(item: items[i], onTap: onOpen),
               ),
+        if (footer != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: Sp.m),
+              child: footer,
+            ),
+          ),
       ],
     );
   }
@@ -277,7 +327,7 @@ class _Row extends StatelessWidget {
                       ].where((s) => s.isNotEmpty).join(' · '),
                       style: k.planMeta(item.unread ? tone.meta : k.p.muted),
                     ),
-                    if (item.kidName != null)
+                    if (_origin(item) case final origin?)
                       Padding(
                         padding: const EdgeInsets.only(top: Sp.xxs),
                         child: Row(
@@ -293,7 +343,7 @@ class _Row extends StatelessWidget {
                             const SizedBox(width: Sp.xs + Sp.xxs),
                             Flexible(
                               child: Text(
-                                item.kidName!,
+                                origin,
                                 style: k.tileKid(tone.accent),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -304,10 +354,26 @@ class _Row extends StatelessWidget {
                   ],
                 ),
               ),
+              if (item.attachment)
+                Padding(
+                  padding: const EdgeInsets.only(top: Sp.xs, left: Sp.s),
+                  child: Icon(
+                    Icons.attach_file,
+                    size: Sz.iconSmall,
+                    color: k.p.muted,
+                    semanticLabel: context.t.mailHasAttachment,
+                  ),
+                ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Zeile unter Absender und Zeit: Kind und Herkunft, soweit vorhanden.
+String? _origin(MessageItem i) {
+  final parts = [?i.kidName, ?i.source];
+  return parts.isEmpty ? null : parts.join(' · ');
 }

@@ -1,0 +1,339 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:liblanis/liblanis.dart' show SecretStore, TypedSettings;
+
+import '../../bridge/flutter_secret_store.dart';
+
+/// Verbundene Elternadressen (Microsoft 365) und die Auswahl der Liste
+/// „Nachrichten“ (Entwurf mail-alle/mail-auswahl-familie, Abnahme 03.12.26).
+///
+/// Ablage:
+/// - Adressen und Auswahl geräteweit in den gemeinsamen Einstellungen
+///   ([mailAccountsKey], [mailSelectionKey]) – nichts Geheimes, nur Adresse,
+///   zugeordnete Konten und Ordnerwahl.
+/// - Das Erneuerungstoken je Adresse im geschützten Speicher
+///   ([mailSecrets], Android Keystore wie das Schulportal-Passwort). Ein
+///   Passwort sieht die App nie; die Anmeldung läuft auf der Seite von
+///   Microsoft (ms_mail.dart).
+///
+/// Zuordnung: Eine Adresse gehört zu einem oder mehreren Konten der App
+/// ([MailAccount.accountIds], localId des Schulportal-Kontos). Ursache
+/// (Rückfrage 03.12.26): Gibt eine Schule Geschwistern eine gemeinsame
+/// Elternadresse, erschiene jede Mail sonst doppelt. Die Kontoart spielt
+/// keine Rolle – auch ein Schülerkonto darf eine Elternadresse tragen
+/// (Abnahme 03.12.26: eine Schule hat für ein Kind nur ein Schülerkonto).
+class MailAccount {
+  const MailAccount({
+    required this.address,
+    required this.accountIds,
+    this.needsLogin = false,
+  });
+
+  /// Adresse in Kleinbuchstaben; zugleich Schlüssel.
+  final String address;
+
+  /// Konten der App, denen die Adresse zugeordnet ist (nie leer; eine
+  /// Adresse ohne Konto wird entfernt, [MailStore.unlink]).
+  final Set<int> accountIds;
+
+  /// Erneuern abgelehnt (Passwort geändert, Freigabe entzogen): Die Liste
+  /// lässt die Adresse weg ([MailStore.selection]), das Kindblatt bietet
+  /// „Neu anmelden“.
+  final bool needsLogin;
+
+  MailAccount copyWith({Set<int>? accountIds, bool? needsLogin}) => MailAccount(
+    address: address,
+    accountIds: accountIds ?? this.accountIds,
+    needsLogin: needsLogin ?? this.needsLogin,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'a': address,
+    'k': (accountIds.toList()..sort()),
+    if (needsLogin) 'x': true,
+  };
+
+  static MailAccount? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final a = j['a'];
+    final k = j['k'];
+    if (a is! String || a.isEmpty || k is! List) return null;
+    final ids = {
+      for (final x in k)
+        if (x is int) x,
+    };
+    if (ids.isEmpty) return null;
+    return MailAccount(address: a, accountIds: ids, needsLogin: j['x'] == true);
+  }
+}
+
+const mailAccountsKey = 'fork-mail/accounts';
+
+/// Auswahl der Liste ([MailStore.selection]); fehlt der Eintrag, gelten
+/// Schulportal und Posteingänge.
+const mailSelectionKey = 'fork-mail/selection';
+
+/// Austauschbar für Tests.
+SecretStore mailSecrets = FlutterSecretStore();
+
+String _tokenKey(String address) => 'fork-mail-token/$address';
+
+/// Quelle der Liste: Schulportal eines Kontos oder ein Ordner einer
+/// Elternadresse. Als Text gespeichert ([key]), damit die Auswahl ohne
+/// Netz gelesen werden kann.
+@immutable
+sealed class MailSource {
+  const MailSource();
+
+  String get key;
+
+  static MailSource? parse(String s) {
+    if (s.startsWith('p:')) {
+      final id = int.tryParse(s.substring(2));
+      return id == null ? null : PortalSource(id);
+    }
+    if (s.startsWith('m:')) {
+      // m:<adresse>|<ordner-id>; Graph-Ordner-IDs sind Base64 (URL-sicher)
+      // und enthalten kein „|“.
+      final rest = s.substring(2);
+      final i = rest.indexOf('|');
+      if (i <= 0 || i == rest.length - 1) return null;
+      return FolderSource(rest.substring(0, i), rest.substring(i + 1));
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) => other is MailSource && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
+class PortalSource extends MailSource {
+  const PortalSource(this.accountId);
+  final int accountId;
+  @override
+  String get key => 'p:$accountId';
+}
+
+/// Ordner [folderId] der Adresse [address]. Der Posteingang heißt immer
+/// [inboxAlias] (Graph versteht den Namen in jeder Abfrage), damit die
+/// Grundeinstellung ohne vorherigen Ordnerabruf funktioniert.
+class FolderSource extends MailSource {
+  const FolderSource(this.address, this.folderId);
+  final String address;
+  final String folderId;
+  @override
+  String get key => 'm:$address|$folderId';
+}
+
+const inboxAlias = 'inbox';
+
+/// Lese- und Schreibzugriff auf Adressen, Auswahl und Token.
+class MailStore {
+  MailStore(this.settings, {SecretStore? secrets})
+    : _secrets = secrets ?? mailSecrets;
+
+  final TypedSettings settings;
+  final SecretStore _secrets;
+
+  List<MailAccount> accounts() {
+    try {
+      final raw = settings.getString(mailAccountsKey);
+      final v = raw == null ? null : jsonDecode(raw);
+      if (v is! List) return const [];
+      return [for (final j in v) ?MailAccount.fromJson(j)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  void _save(List<MailAccount> list) {
+    settings.setString(
+      mailAccountsKey,
+      list.isEmpty ? null : jsonEncode([for (final a in list) a.toJson()]),
+    );
+    mailRevision.value++;
+  }
+
+  /// Adressen eines Kontos; mit [usable] ohne die abgelaufenen.
+  List<MailAccount> of(int accountId, {bool usable = false}) => [
+    for (final a in accounts())
+      if (a.accountIds.contains(accountId) && !(usable && a.needsLogin)) a,
+  ];
+
+  /// Verbindet [address] mit Konto [accountId] und merkt das Token. Gibt es
+  /// die Adresse schon (Geschwister, erneute Anmeldung), kommt nur das Konto
+  /// dazu und das neue Token ersetzt das alte. Eine neue Adresse kommt mit
+  /// ihrem Posteingang in eine schon bestehende eigene Auswahl.
+  Future<void> link(int accountId, String address, String refreshToken) async {
+    final a = address.trim().toLowerCase();
+    await _secrets.write(_tokenKey(a), refreshToken);
+    final list = accounts().toList();
+    final i = list.indexWhere((x) => x.address == a);
+    if (i < 0) {
+      list.add(MailAccount(address: a, accountIds: {accountId}));
+      final own = _stored().folders;
+      if (own != null) {
+        _store(_stored().hiddenPortals, {...own, FolderSource(a, inboxAlias)});
+      }
+    } else {
+      list[i] = list[i].copyWith(
+        accountIds: {...list[i].accountIds, accountId},
+        needsLogin: false,
+      );
+    }
+    _save(list);
+  }
+
+  /// Trennt [address] von Konto [accountId]; ohne weiteres Konto wird die
+  /// Adresse samt Token und Ordnerwahl entfernt.
+  Future<void> unlink(int accountId, String address) async {
+    final list = accounts().toList();
+    final i = list.indexWhere((x) => x.address == address);
+    if (i < 0) return;
+    final rest = {...list[i].accountIds}..remove(accountId);
+    if (rest.isNotEmpty) {
+      list[i] = list[i].copyWith(accountIds: rest);
+      _save(list);
+      return;
+    }
+    list.removeAt(i);
+    _save(list);
+    await _secrets.delete(_tokenKey(address));
+    final st = _stored();
+    if (st.folders != null) {
+      _store(st.hiddenPortals, {
+        for (final f in st.folders!)
+          if (f.address != address) f,
+      });
+    }
+  }
+
+  /// Konto wird vom Gerät entfernt (account_removal.dart): alle seine
+  /// Adressen trennen, das Konto aus der Auswahl streichen.
+  Future<void> unlinkAccount(int accountId) async {
+    for (final a in of(accountId)) {
+      await unlink(accountId, a.address);
+    }
+    final st = _stored();
+    if (st.hiddenPortals.contains(accountId)) {
+      _store({...st.hiddenPortals}..remove(accountId), _folders());
+    }
+  }
+
+  Future<String?> readToken(String address) =>
+      _secrets.read(_tokenKey(address));
+
+  /// Neues Erneuerungstoken nach dem Erneuern (Microsoft gibt dabei meist
+  /// ein neues aus; ms_mail.dart MsMail.refresh).
+  Future<void> writeToken(String address, String token) =>
+      _secrets.write(_tokenKey(address), token);
+
+  void markNeedsLogin(String address, bool value) {
+    final list = accounts().toList();
+    final i = list.indexWhere((x) => x.address == address);
+    if (i < 0 || list[i].needsLogin == value) return;
+    list[i] = list[i].copyWith(needsLogin: value);
+    _save(list);
+  }
+
+  // ---- Auswahl ------------------------------------------------------------
+  //
+  // Gespeichert als {"hp": [abgewählte Schulportal-Konten], "f": [gewählte
+  // Ordner]}. Ursache: Das Schulportal ist für jedes Konto vorgewählt, auch
+  // für später hinzugefügte – eine Liste der gewählten Konten müsste jedes
+  // neue Konto nachtragen. Ordner dagegen sind bis auf den Posteingang
+  // abgewählt (Abnahme 03.12.26: Gesendet, Entwürfe, Archiv erst auf
+  // Wunsch); ohne „f“ gelten die Posteingänge aller Adressen.
+
+  ({Set<int> hiddenPortals, Set<FolderSource>? folders}) _stored() {
+    try {
+      final raw = settings.getString(mailSelectionKey);
+      final v = raw == null ? null : jsonDecode(raw);
+      if (v is! Map) return (hiddenPortals: <int>{}, folders: null);
+      final hp = v['hp'];
+      final f = v['f'];
+      return (
+        hiddenPortals: {
+          if (hp is List)
+            for (final x in hp)
+              if (x is int) x,
+        },
+        folders: f is! List
+            ? null
+            : {
+                for (final x in f)
+                  if (x is String)
+                    if (MailSource.parse(x) case final FolderSource s) s,
+              },
+      );
+    } catch (_) {
+      return (hiddenPortals: <int>{}, folders: null);
+    }
+  }
+
+  void _store(Set<int> hiddenPortals, Set<FolderSource> folders) {
+    settings.setString(
+      mailSelectionKey,
+      jsonEncode({
+        'hp': (hiddenPortals.toList()..sort()),
+        'f': (folders.map((x) => x.key).toList()..sort()),
+      }),
+    );
+    mailRevision.value++;
+  }
+
+  Set<FolderSource> _folders() =>
+      _stored().folders ??
+      {for (final a in accounts()) FolderSource(a.address, inboxAlias)};
+
+  /// Gewählte Quellen für die Konten [accountIds] (die gerade sichtbaren
+  /// Kinder): Schulportal je Konto, sofern nicht abgewählt, und die
+  /// gewählten Ordner der Adressen dieser Konten. Adressen mit
+  /// [MailAccount.needsLogin] fehlen, bis neu angemeldet ist.
+  Set<MailSource> selection(Iterable<int> accountIds) {
+    final ids = accountIds.toSet();
+    final usable = {
+      for (final a in accounts())
+        if (!a.needsLogin && a.accountIds.any(ids.contains)) a.address,
+    };
+    final hidden = _stored().hiddenPortals;
+    return {
+      for (final id in ids)
+        if (!hidden.contains(id)) PortalSource(id),
+      for (final f in _folders())
+        if (usable.contains(f.address)) f,
+    };
+  }
+
+  /// Speichert die Auswahl für die sichtbaren Konten [accountIds]; Quellen
+  /// anderer Konten (ein Kind ist oben nicht gewählt) bleiben unberührt.
+  void setSelection(Iterable<int> accountIds, Set<MailSource> chosen) {
+    final ids = accountIds.toSet();
+    final visible = {
+      for (final a in accounts())
+        if (a.accountIds.any(ids.contains)) a.address,
+    };
+    _store(
+      {
+        for (final id in _stored().hiddenPortals)
+          if (!ids.contains(id)) id,
+        for (final id in ids)
+          if (!chosen.contains(PortalSource(id))) id,
+      },
+      {
+        for (final f in _folders())
+          if (!visible.contains(f.address)) f,
+        for (final s in chosen)
+          if (s is FolderSource && visible.contains(s.address)) s,
+      },
+    );
+  }
+}
+
+/// Ändert sich bei jeder Änderung an Adressen oder Auswahl; Listen und
+/// Kindblatt hören darauf.
+final mailRevision = ValueNotifier<int>(0);

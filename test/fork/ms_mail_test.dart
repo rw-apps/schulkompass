@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/ms_mail.dart';
@@ -64,20 +65,22 @@ void main() {
 
   testWidgets('Testseite zeigt Konto und Betreffs', (t) async {
     await t.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: ForkL10n.localizationsDelegates,
-        supportedLocales: ForkL10n.supportedLocales,
-        locale: const Locale('de'),
-        home: MailTestPage(
-          initialResult: MsMailProbe(
-            account: 'eltern.test@example.org',
-            messages: [
-              (
-                subject: 'Elternbrief Dezember',
-                received: DateTime(2026, 12, 1, 8, 30),
-                read: false,
-              ),
-            ],
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: ForkL10n.localizationsDelegates,
+          supportedLocales: ForkL10n.supportedLocales,
+          locale: const Locale('de'),
+          home: MailTestPage(
+            initialResult: MsMailProbe(
+              account: 'eltern.test@example.org',
+              messages: [
+                (
+                  subject: 'Elternbrief Dezember',
+                  received: DateTime(2026, 12, 1, 8, 30),
+                  read: false,
+                ),
+              ],
+            ),
           ),
         ),
       ),

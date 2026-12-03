@@ -1,0 +1,322 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/mail/mail_access.dart';
+import 'package:lanis/fork/mail/mail_graph.dart';
+import 'package:lanis/fork/mail/mail_store.dart';
+import 'package:lanis/fork/ui/live/family.dart';
+import 'package:lanis/fork/ui/live/live_data.dart';
+import 'package:lanis/fork/ui/messages/live_messages_page.dart';
+import 'package:liblanis/liblanis.dart';
+
+import 'mail_data_test.dart' show FakeAdapter, memSettings, tokenPath;
+
+// Erfundene Konten, Adressen (example.org) und Inhalte.
+final _checkers = <ConnectionChecker>[];
+
+LiveSnapshot _snap(int id, String first, List<OverviewEntry> msgs) {
+  final c = ConnectionChecker();
+  _checkers.add(c);
+  final session = LanisSession(
+    account: ClearTextAccount(
+      localId: id,
+      schoolID: 1000 + id,
+      username: 'u$id',
+      password: '',
+      schoolName: 'Schule $id',
+      accountType: AccountType.parent,
+    ),
+    config: const LanisConfig(),
+    connectionChecker: c,
+  )..userData = {'vorname': first};
+  return LiveSnapshot(
+    session: session,
+    supported: const {'nachrichten.php'},
+    timetable: const Feed(),
+    lessons: const Feed(),
+    substitutions: const Feed(),
+    calendar: const Feed(),
+    conversations: Feed(content: msgs),
+    userChoice: const {},
+    ownNames: const {},
+    setUserChoice: (_) {},
+    setOwnNames: (_) {},
+    nameTeacher: (_, _) {},
+    refresh: () async {},
+    refreshMessages: () async {},
+    setMensaUrl: (_, _) {},
+  );
+}
+
+OverviewEntry _m(String id, String title, String date) => OverviewEntry(
+  id: id,
+  title: title,
+  shortName: 'AB',
+  fullName: 'Alt, Anna',
+  date: date,
+  unread: false,
+  hidden: false,
+);
+
+Map<String, dynamic> _mail(
+  String id,
+  String subject,
+  String at, {
+  bool read = false,
+  bool att = false,
+}) => {
+  'id': id,
+  'subject': subject,
+  'from': {
+    'emailAddress': {'name': 'Sekretariat', 'address': 's@example.org'},
+  },
+  'receivedDateTime': at,
+  'isRead': read,
+  'hasAttachments': att,
+};
+
+// Nachladen läuft über Rückrufe nach dem Bild (Fußzeile); mehrmals
+// pumpen, bis alle Seiten da sind. Kein runAsync: Es hängt hier.
+Future<void> settle(WidgetTester t) async {
+  for (var i = 0; i < 4; i++) {
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pumpAndSettle();
+  }
+}
+
+void main() {
+  late TypedSettings settings;
+  late MailStore store;
+  late FakeAdapter ad;
+  var patched = 0;
+
+  setUp(() async {
+    patched = 0;
+    settings = memSettings();
+    store = MailStore(settings, secrets: MemorySecretStore());
+    await store.link(1, 'eltern.a@example.org', 'rt');
+    ad = FakeAdapter({
+      tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+      'GET /v1.0/me/mailFolders/inbox/messages': (o) =>
+          o.uri.queryParameters.containsKey(r'$skiptoken')
+          ? {
+              'value': [
+                _mail(
+                  'm3',
+                  'Alte Rundmail',
+                  '2026-09-01T08:00:00Z',
+                  read: true,
+                ),
+              ],
+            }
+          : {
+              'value': [
+                _mail(
+                  'm1',
+                  'Elternbrief Januar',
+                  '2026-10-16T13:00:00Z',
+                  att: true,
+                ),
+                _mail('m2', 'Skifahrt', '2026-10-10T09:00:00Z', read: true),
+              ],
+              '@odata.nextLink':
+                  'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?\$skiptoken=X',
+            },
+      'GET /v1.0/me/mailFolders/inbox': (o) => {'id': 'INBOX'},
+      'GET /v1.0/me/mailFolders': (o) => {
+        'value': [
+          {
+            'id': 'INBOX',
+            'displayName': 'Posteingang',
+            'parentFolderId': 'R',
+            'childFolderCount': 1,
+            'unreadItemCount': 1,
+          },
+          {
+            'id': 'SENT',
+            'displayName': 'Gesendete Elemente',
+            'parentFolderId': 'R',
+          },
+        ],
+      },
+      'GET /v1.0/me/mailFolders/INBOX/childFolders': (o) => {
+        'value': [
+          {
+            'id': 'TRIP',
+            'displayName': 'Klassenfahrt',
+            'parentFolderId': 'INBOX',
+            'unreadItemCount': 1,
+          },
+        ],
+      },
+      'GET /v1.0/me/mailFolders/TRIP/messages': (o) => {
+        'value': [_mail('m9', 'Packliste', '2026-10-12T10:00:00Z')],
+      },
+      'GET /v1.0/me/messages/m1': (o) => {
+        ..._mail('m1', 'Elternbrief Januar', '2026-10-16T13:00:00Z', att: true),
+        'toRecipients': [
+          {
+            'emailAddress': {'name': 'Eltern 9c', 'address': 'x@example.org'},
+          },
+        ],
+        'body': {
+          'contentType': 'text',
+          'content': 'Liebe Eltern, anbei die Termine.',
+        },
+      },
+      'GET /v1.0/me/messages/m1/attachments': (o) => {
+        'value': [
+          {
+            'id': 'a1',
+            'name': 'Termine.pdf',
+            'size': 240000,
+            'contentType': 'application/pdf',
+          },
+        ],
+      },
+      'PATCH /v1.0/me/messages/m1': (o) {
+        patched++;
+        return {'id': 'm1'};
+      },
+    });
+    debugMailGraph = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
+  });
+
+  tearDown(() {
+    debugMailGraph = null;
+    for (final c in _checkers) {
+      c.dispose();
+    }
+    _checkers.clear();
+  });
+
+  Future<void> pump(WidgetTester t) async {
+    t.view.physicalSize = const Size(1080, 2424);
+    t.view.devicePixelRatio = 2.625;
+    addTearDown(t.view.reset);
+    final a = _snap(1, 'Lena', [
+      _m('p1', 'Vokabeltest verschoben', '14.10.2026 11:05'),
+    ]);
+    final b = _snap(2, 'Tim', [_m('p2', 'AG-Zeiten', '01.10.2026 09:00')]);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedOverAccountSettingsProvider.overrideWithValue(settings),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: ForkL10n.localizationsDelegates,
+          supportedLocales: ForkL10n.supportedLocales,
+          locale: const Locale('de'),
+          home: Scaffold(
+            body: LiveData(
+              snapshot: a,
+              child: FamilyData(
+                members: [
+                  FamilyMember(accountId: 1, snapshot: a, colorIndex: 0),
+                  FamilyMember(accountId: 2, snapshot: b, colorIndex: 1),
+                ],
+                child: FamilySwitch(
+                  all: (_, members) => LiveAllMessagesPage(members: members),
+                  child: const Text('Seite eines Kindes'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+  }
+
+  double y(WidgetTester t, String text) => t.getTopLeft(find.text(text)).dy;
+
+  testWidgets('Portal und Elternadresse in einer Liste, nach Zeit', (t) async {
+    await pump(t);
+    expect(t.takeException(), isNull);
+    expect(find.text('Schulportal + Elternadresse'), findsOneWidget);
+    expect(find.text('Schule 1 · Elternadresse'), findsNWidgets(3));
+    expect(find.text('Schule 1 · Schulportal'), findsOneWidget);
+    expect(find.text('Schule 2 · Schulportal'), findsOneWidget);
+    // 16.10. Mail, 14.10. Portal, 10.10. Mail; das Portal vom 01.10. erst,
+    // wenn die nächste Mailseite (bis 01.09.) geladen ist – sie folgt, weil
+    // das Listenende im Bild ist.
+    expect(y(t, 'Elternbrief Januar') < y(t, 'Vokabeltest verschoben'), isTrue);
+    expect(y(t, 'Vokabeltest verschoben') < y(t, 'Skifahrt'), isTrue);
+    expect(y(t, 'Skifahrt') < y(t, 'AG-Zeiten'), isTrue);
+    expect(y(t, 'AG-Zeiten') < y(t, 'Alte Rundmail'), isTrue);
+    expect(find.byIcon(Icons.attach_file), findsOneWidget);
+    expect(find.text('1 ungelesen'), findsOneWidget);
+  });
+
+  testWidgets('Auswahl: Unterordner anhaken, Portal von Tim abwählen', (
+    t,
+  ) async {
+    await pump(t);
+    await t.tap(find.text('Schulportal + Elternadresse'));
+    await settle(t);
+    expect(find.text('Was soll die Liste zeigen?'), findsOneWidget);
+    expect(find.text('SCHULE 1'), findsOneWidget);
+    expect(find.text('Posteingang'), findsOneWidget); // Untertitel der Adresse
+    await t.tap(find.byIcon(Icons.expand_more));
+    await settle(t);
+    await t.tap(find.text('Klassenfahrt'));
+    await t.pump();
+    expect(find.text('2 von 3 Ordnern'), findsOneWidget);
+    // Schulportal von Tim (zweite Portalzeile) abwählen
+    await t.tap(find.text('Schulportal').last);
+    await t.tap(find.text('Anzeigen'));
+    await settle(t);
+    expect(store.selection([1, 2]), {
+      const PortalSource(1),
+      const FolderSource('eltern.a@example.org', inboxAlias),
+      const FolderSource('eltern.a@example.org', 'TRIP'),
+    });
+    expect(find.text('Packliste'), findsOneWidget);
+    expect(
+      find.text('Schule 1 · Elternadresse · Klassenfahrt'),
+      findsOneWidget,
+    );
+    expect(find.text('AG-Zeiten'), findsNothing);
+  });
+
+  testWidgets('Mail öffnen: Text, Anhang, als gelesen markiert', (t) async {
+    await pump(t);
+    await t.tap(find.text('Elternbrief Januar'));
+    await settle(t);
+    expect(find.text('Schule 1 · Elternadresse'), findsOneWidget);
+    expect(find.text('Von: Sekretariat'), findsOneWidget);
+    expect(find.text('An: Eltern 9c'), findsOneWidget);
+    expect(find.text('Termine.pdf'), findsOneWidget);
+    expect(find.text('Liebe Eltern, anbei die Termine.'), findsOneWidget);
+    expect(patched, 1);
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.text('Alles gelesen'), findsOneWidget);
+  });
+
+  testWidgets('Suche: Mails per Graph, Portal lokal', (t) async {
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) {
+      expect(o.uri.queryParameters[r'$search'], '"Ski"');
+      expect(o.uri.queryParameters.containsKey(r'$orderby'), isFalse);
+      return {
+        'value': [_mail('m2', 'Skifahrt', '2026-10-10T09:00:00Z', read: true)],
+      };
+    };
+    await pump(t);
+    await t.enterText(find.byType(TextField), 'Ski');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await settle(t);
+    expect(find.text('Skifahrt'), findsOneWidget);
+    expect(find.text('Vokabeltest verschoben'), findsNothing);
+  });
+
+  testWidgets('abgelaufene Anmeldung: Hinweis statt Mails', (t) async {
+    store.markNeedsLogin('eltern.a@example.org', true);
+    await pump(t);
+    expect(find.textContaining('Anmeldung abgelaufen'), findsOneWidget);
+    expect(find.text('Elternbrief Januar'), findsNothing);
+    expect(find.text('Vokabeltest verschoben'), findsOneWidget);
+  });
+}

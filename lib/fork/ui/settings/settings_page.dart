@@ -24,6 +24,8 @@ import '../../demo/demo_entry.dart';
 import '../../demo/demo_mode.dart';
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
+import '../../mail/mail_access.dart';
+import '../../mail/ms_mail.dart' show describeMsError;
 import '../font_step.dart';
 import '../language.dart';
 import '../kit.dart';
@@ -270,6 +272,7 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
     final s = m.snapshot;
     final teacher = s.session.accountTypeOrNull == AccountType.teacher;
     final classTap = _classTap(m);
+    final mails = mailStoreOf(ref).of(m.accountId);
     final action = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -403,6 +406,25 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                         detail: t.userDataDetail,
                         onTap: () => Navigator.of(sheet).pop('data'),
                       ),
+                    // Elternadresse (Abnahme 03.12.26): verbundene Adressen
+                    // immer, „verbinden“ erst mit mailPublic (mail_access).
+                    for (final a in mails)
+                      SettingsRow(
+                        icon: Icons.alternate_email,
+                        label: t.mailAddress,
+                        detail: a.needsLogin
+                            ? '${a.address} · ${t.mailExpired}'
+                            : a.address,
+                        onTap: () =>
+                            Navigator.of(sheet).pop('mail:${a.address}'),
+                      ),
+                    if (mailPublic && mails.isEmpty)
+                      SettingsRow(
+                        icon: Icons.alternate_email,
+                        label: t.mailConnect,
+                        detail: t.mailConnectDetail,
+                        onTap: () => Navigator.of(sheet).pop('mail-connect'),
+                      ),
                     SettingsRow(
                       icon: Icons.logout,
                       label: t.logoutRemove,
@@ -427,6 +449,57 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
         _openUserData(s.session);
       case 'logout':
         await _logout(m);
+      case 'mail-connect':
+        await _mailConnect(m);
+      case final String a when a.startsWith('mail:'):
+        await _mailActions(m, a.substring(5));
+    }
+  }
+
+  Future<void> _mailConnect(FamilyMember m) async {
+    try {
+      await connectMailbox(ref, m.accountId);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${context.t.mailConnectFailed} ${describeMsError(e)}'),
+        ),
+      );
+    }
+  }
+
+  /// Verbundene Elternadresse: neu anmelden oder trennen.
+  Future<void> _mailActions(FamilyMember m, String address) async {
+    final k = Kit.of(context);
+    final t = context.t;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(address, style: k.sheetTitle),
+        content: Text(t.mailDisconnectText, style: k.body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: Text(t.cancel, style: k.link),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, 'login'),
+            child: Text(t.mailRelogin, style: k.link),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, 'unlink'),
+            child: Text(t.mailDisconnect, style: k.link),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'login':
+        await _mailConnect(m);
+      case 'unlink':
+        await mailStoreOf(ref).unlink(m.accountId, address);
     }
   }
 

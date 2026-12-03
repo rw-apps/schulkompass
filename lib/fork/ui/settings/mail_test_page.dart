@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
+import '../../mail/mail_access.dart';
 import '../../mail/ms_mail.dart';
+import '../live/family.dart';
 import '../kit.dart';
 
 /// Testseite „E-Mail-Anmeldung testen“ (Wunsch 03.12.26, ms_mail.dart).
@@ -12,7 +15,7 @@ import '../kit.dart';
 /// oder die Schul-IT freigeben muss. Grenze: nur hinter der Entwickler-
 /// Freischaltung (7× Version antippen, about_page.dart), nichts wird
 /// gespeichert, kein Hintergrundabruf.
-class MailTestPage extends StatefulWidget {
+class MailTestPage extends ConsumerStatefulWidget {
   const MailTestPage({super.key, this.initialResult});
 
   /// Nur für Tests und Bildschirmfotos: Ergebnis ohne Microsoft.
@@ -20,14 +23,50 @@ class MailTestPage extends StatefulWidget {
   final MsMailProbe? initialResult;
 
   @override
-  State<MailTestPage> createState() => _MailTestPageState();
+  ConsumerState<MailTestPage> createState() => _MailTestPageState();
 }
 
-class _MailTestPageState extends State<MailTestPage> {
+class _MailTestPageState extends ConsumerState<MailTestPage> {
   late MsMailProbe? _result = widget.initialResult;
   String? _error;
   bool _cancelled = false;
   bool _busy = false;
+  String? _connected;
+
+  /// Elternadresse mit einem Kind verbinden (Stufe 1, solange mailPublic
+  /// aus ist der einzige Weg; mail_access.dart). Danach zeigt
+  /// „Nachrichten“ die Mails dieses Kindes.
+  Future<void> _connect() async {
+    final members = FamilyData.of(context);
+    final m = members.length == 1
+        ? members.single
+        : members.isEmpty
+        ? null
+        : await pickFamilyMember(
+            context,
+            members,
+            title: context.t.mailConnectForWhom,
+          );
+    if (m == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _cancelled = false;
+      _connected = null;
+    });
+    try {
+      final a = await connectMailbox(ref, m.accountId);
+      if (!mounted) return;
+      setState(() {
+        _cancelled = a == null;
+        _connected = a;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = describeMsError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _run(List<String> scopes) async {
     setState(() {
@@ -88,7 +127,16 @@ class _MailTestPageState extends State<MailTestPage> {
             onPressed: _busy ? null : () => _run(MsMail.readScopes),
             child: Text(t.mailTestRunRead),
           ),
+          const SizedBox(height: Sp.s),
+          OutlinedButton(
+            onPressed: _busy || FamilyData.of(context).isEmpty
+                ? null
+                : _connect,
+            child: Text(t.mailConnect),
+          ),
           const SizedBox(height: Sp.l),
+          if (_connected case final a?)
+            Text(t.mailConnected(a), style: k.section),
           if (_cancelled) Text(t.mailTestCancelled, style: k.meta),
           if (_error != null) ...[
             Text(t.mailTestFailed, style: k.section),

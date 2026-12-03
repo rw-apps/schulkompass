@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 
-/// Eltern-E-Mail über Microsoft 365 (Wunsch 03.12.26) – Stufe 0:
+/// Eltern-E-Mail über Microsoft 365 (Wunsch 03.12.26): Anmeldung, Token,
 /// Anmeldetest.
 ///
 /// Ursache: Eine Schule verschickt zusätzliche Informationen an je Kind
@@ -16,13 +16,16 @@ import 'package:flutter_appauth/flutter_appauth.dart';
 /// Entwicklers, mehrinstanzenfähig, öffentlicher Client ohne Geheimnis).
 /// Grenze: Ob Eltern selbst zustimmen dürfen oder die Schul-IT die App
 /// freigeben muss, legt jede Schule fest – genau das soll der Test zeigen.
-/// Die App bewahrt nichts auf: Das Zugriffstoken lebt nur während des Tests
-/// (mail_test_page.dart _run), das Erneuerungstoken wird verworfen. Gültig
-/// bleiben beide bei Microsoft bis zum Ablauf, und die Microsoft-Anmeldung
-/// bleibt als Cookie im Browser (Custom Tabs teilen Chromes Cookies).
+/// Anmeldetest (MailTestPage) und Verbinden (MsMail.connect) teilen die
+/// Anmeldung. Der Test bewahrt nichts auf. Beim Verbinden merkt sich die
+/// App das Erneuerungstoken im geschützten Speicher (mail_store.dart),
+/// das Zugriffstoken nur im Speicher (mail_graph.dart); die
+/// Microsoft-Anmeldung selbst bleibt zusätzlich als Cookie im Browser
+/// (Custom Tabs teilen Chromes Cookies).
 /// Datenschutz: PRIVACY.md nennt Microsoft noch nicht – nötig, bevor die
 /// Funktion außerhalb der Entwickler-Freischaltung sichtbar wird (Prüfbefund
-/// 03.12.26; gemeinsam mit der Überarbeitung für den Play Store).
+/// 03.12.26; gemeinsam mit der Überarbeitung für den Play Store,
+/// mail_access.dart mailPublic).
 class MsMail {
   /// Anwendungs-ID (Client) der Registrierung vom 03.12.26. Nicht geheim:
   /// Sie steht bei jeder Anmeldung in der Adresse.
@@ -88,6 +91,93 @@ class MsMail {
     }
   }
 
+  /// Anmelden zum Verbinden einer Elternadresse: wie [signIn], liefert aber
+  /// auch das Erneuerungstoken und die Adresse des Kontos; null bei
+  /// Abbruch.
+  static Future<MsConnected?> connect({
+    FlutterAppAuth? appAuth,
+    Dio? dio,
+  }) async {
+    final auth = appAuth ?? const FlutterAppAuth();
+    final AuthorizationTokenResponse r;
+    try {
+      r = await auth.authorizeAndExchangeCode(
+        AuthorizationTokenRequest(
+          clientId,
+          redirectUri,
+          serviceConfiguration: const AuthorizationServiceConfiguration(
+            authorizationEndpoint: '$_base/authorize',
+            tokenEndpoint: '$_base/token',
+          ),
+          scopes: scopes,
+          promptValues: const ['select_account'],
+        ),
+      );
+    } on FlutterAppAuthUserCancelledException {
+      return null;
+    }
+    final access = r.accessToken;
+    final refresh = r.refreshToken;
+    // Ohne Erneuerungstoken (offline_access verweigert) müsste man sich
+    // stündlich neu anmelden – das ist kein Verbinden.
+    if (access == null || refresh == null) {
+      throw const MsLoginRejected('no_refresh_token');
+    }
+    final d = dio ?? Dio();
+    try {
+      final me = await d.get<Map<String, dynamic>>(
+        '$graph/me',
+        queryParameters: {r'$select': 'mail,userPrincipalName'},
+        options: Options(headers: {'Authorization': 'Bearer $access'}),
+      );
+      final address = parseProbe(me.data ?? const {}, const {}).account;
+      if (address.isEmpty) throw const MsLoginRejected('no_address');
+      return MsConnected(
+        address: address.toLowerCase(),
+        accessToken: access,
+        refreshToken: refresh,
+        until:
+            (r.accessTokenExpirationDateTime ??
+                    DateTime.now().add(const Duration(minutes: 30)))
+                .subtract(const Duration(minutes: 1)),
+      );
+    } finally {
+      if (dio == null) d.close();
+    }
+  }
+
+  /// Neues Zugriffstoken mit dem Erneuerungstoken – als einfache Abfrage an
+  /// den Token-Endpunkt statt über AppAuth, damit es ohne Oberfläche geht
+  /// (später auch im Hintergrundabruf). Öffentlicher Client: kein Geheimnis.
+  /// Lehnt Microsoft ab (invalid_grant: Passwort geändert, Token entzogen;
+  /// interaction_required: Freigabe fehlt), wirft es [MsLoginRejected];
+  /// Netzfehler gehen unverändert durch (dann später erneut versuchen).
+  static Future<MsTokens> refresh(String refreshToken, {Dio? dio}) async {
+    final d = dio ?? Dio();
+    try {
+      final r = await d.post<Map<String, dynamic>>(
+        '$_base/token',
+        data: {
+          'client_id': clientId,
+          'grant_type': 'refresh_token',
+          'refresh_token': refreshToken,
+          'scope': scopes.join(' '),
+        },
+        options: Options(contentType: Headers.formUrlEncodedContentType),
+      );
+      return parseTokens(r.data ?? const {});
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final code = data is Map ? data['error'] as String? : null;
+      if (code == 'invalid_grant' || code == 'interaction_required') {
+        throw MsLoginRejected(code!);
+      }
+      rethrow;
+    } finally {
+      if (dio == null) d.close();
+    }
+  }
+
   /// Konto und die letzten [top] Mails des Posteingangs (nur lesen).
   static Future<MsMailProbe> probe(
     String token, {
@@ -123,6 +213,54 @@ class MsMail {
       if (dio == null) d.close();
     }
   }
+}
+
+/// Ergebnis von [MsMail.connect].
+class MsConnected {
+  const MsConnected({
+    required this.address,
+    required this.accessToken,
+    required this.refreshToken,
+    required this.until,
+  });
+  final String address;
+  final String accessToken;
+  final String refreshToken;
+  final DateTime until;
+}
+
+class MsTokens {
+  const MsTokens({
+    required this.accessToken,
+    required this.expiresIn,
+    this.refreshToken,
+  });
+  final String accessToken;
+  final Duration expiresIn;
+
+  /// Neues Erneuerungstoken, falls Microsoft eines mitschickt.
+  final String? refreshToken;
+}
+
+/// Antwort des Token-Endpunkts lesen; ohne access_token ist sie unbrauchbar.
+MsTokens parseTokens(Map<String, dynamic> j) {
+  final a = j['access_token'];
+  if (a is! String || a.isEmpty) throw const MsLoginRejected('no_access_token');
+  final e = j['expires_in'];
+  final secs = e is int ? e : int.tryParse('$e') ?? 3600;
+  return MsTokens(
+    accessToken: a,
+    expiresIn: Duration(seconds: secs),
+    refreshToken: j['refresh_token'] as String?,
+  );
+}
+
+/// Microsoft lehnt die Anmeldung ab; neu anmelden nötig.
+class MsLoginRejected implements Exception {
+  const MsLoginRejected(this.code);
+  final String code;
+  @override
+  String toString() => 'MsLoginRejected($code)';
 }
 
 /// Ergebnis des Tests.

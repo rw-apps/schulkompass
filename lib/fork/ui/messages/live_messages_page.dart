@@ -15,6 +15,7 @@ import '../../absence/absence_view.dart' show AbsencePage;
 import '../live/absence_live.dart';
 import '../live/live_data.dart';
 import 'compose_model.dart';
+import 'combined_messages.dart';
 import 'compose_page.dart';
 import 'messages_page.dart';
 
@@ -83,7 +84,15 @@ class LiveMessagesPage extends ConsumerWidget {
         // versuchen“) statt unbehandelt, und kein zweiter Durchgang läuft
         // parallel (Prüfbefund 17.10.26).
         final reload = s.refreshMessages;
-        return MessagesPage(
+        Future<void> open(MessageItem m) async {
+          await pushInTab<void>(
+            context,
+            (_) => ConversationChatPage(id: m.id, title: m.subject),
+          );
+          await reload();
+        }
+
+        final page = MessagesPage(
           // Krankmeldungen über dem Postfach (Wunsch 05.11.26).
           reports: absenceReportsOf(
             s,
@@ -96,13 +105,7 @@ class LiveMessagesPage extends ConsumerWidget {
           items: items,
           loading: s.conversations.content == null,
           onRefresh: reload,
-          onOpen: (m) async {
-            await pushInTab<void>(
-              context,
-              (_) => ConversationChatPage(id: m.id, title: m.subject),
-            );
-            await reload();
-          },
+          onOpen: open,
           // Eingabe-Seite über der ganzen App (nav.dart, pushFullScreen).
           onCompose: () => pushFullScreen<bool>(
             context,
@@ -115,6 +118,19 @@ class LiveMessagesPage extends ConsumerWidget {
               backend: portalBackend(ref),
             ),
           ),
+        );
+        // Elternadressen dieses Kindes (combined_messages.dart); ohne
+        // Familie (me == null) fehlt das Konto, dann bleibt es beim Portal.
+        if (me == null) return page;
+        final now = DateTime.now();
+        return MailAwareMessages(
+          base: page,
+          members: [me],
+          portal: [
+            for (final (n, e) in entries.where((e) => !e.hidden).indexed)
+              (time: messageTimeOf(e.date, now), item: items[n], member: me),
+          ],
+          onOpenPortal: (r) => open(r.item),
         );
       },
     );
@@ -160,7 +176,7 @@ class LiveAllMessagesPage extends StatelessWidget {
         if (m.snapshot.offers('nachrichten.php')) m,
     ];
     final owner = <String, FamilyMember>{};
-    final rows = <(DateTime, MessageItem)>[];
+    final rows = <(DateTime, MessageItem, FamilyMember)>[];
     for (final m in withMessages) {
       for (final e
           in m.snapshot.conversations.content ?? const <OverviewEntry>[]) {
@@ -178,6 +194,7 @@ class LiveAllMessagesPage extends StatelessWidget {
             kidName: kidLabel(m.snapshot),
             kidColor: m.colorIndex,
           ),
+          m,
         ));
       }
     }
@@ -188,9 +205,20 @@ class LiveAllMessagesPage extends StatelessWidget {
       }
     }
 
+    Future<void> open(MessageItem item) async {
+      final m = owner[item.id];
+      if (m == null) return;
+      final id = item.id.substring(item.id.indexOf('|') + 1);
+      await pushInTab<void>(
+        context,
+        (_) => m.scope(ConversationChatPage(id: id, title: item.subject)),
+      );
+      await m.snapshot.refreshMessages();
+    }
+
     // Krankmeldungen aller Elternkonten (Wunsch 05.11.26); jede Zeile öffnet
     // die Krankmeldung IHRES Kontos (FamilyMember.scope).
-    return MessagesPage(
+    final page = MessagesPage(
       reports: [
         for (final m in members)
           ...absenceReportsOf(
@@ -209,16 +237,7 @@ class LiveAllMessagesPage extends StatelessWidget {
         (m) => m.snapshot.conversations.content == null,
       ),
       onRefresh: refreshAll,
-      onOpen: (item) async {
-        final m = owner[item.id];
-        if (m == null) return;
-        final id = item.id.substring(item.id.indexOf('|') + 1);
-        await pushInTab<void>(
-          context,
-          (_) => m.scope(ConversationChatPage(id: id, title: item.subject)),
-        );
-        await m.snapshot.refreshMessages();
-      },
+      onOpen: open,
       onCompose: withMessages.isEmpty
           ? null
           : () async {
@@ -247,7 +266,14 @@ class LiveAllMessagesPage extends StatelessWidget {
               );
             },
     );
+    // Mit Elternadressen gemischt (combined_messages.dart); alle Kinder,
+    // auch ohne Postfach im Portal – die Adresse hängt nicht daran.
+    return MailAwareMessages(
+      base: page,
+      members: members,
+      showKids: true,
+      portal: [for (final r in rows) (time: r.$1, item: r.$2, member: r.$3)],
+      onOpenPortal: (r) => open(r.item),
+    );
   }
-
-  /// Für welches Kind schreiben? Pillen wie oben in der Leiste.
 }

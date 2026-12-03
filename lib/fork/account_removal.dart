@@ -10,6 +10,7 @@ import 'package:webview_flutter/webview_flutter.dart' show WebViewCookieManager;
 import 'package:lanis/background_service.dart' show refreshBackgroundService;
 import 'package:lanis/features/auth/auth_controller.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/mail/mail_store.dart' show MailStore;
 import 'package:lanis/fork/mensa.dart' show MensaAddresses;
 import 'package:lanis/fork/mensa_login.dart' show forgetMensaLogin;
 import 'package:lanis/fork/mensa_store.dart' show forgetMealAccount;
@@ -83,6 +84,13 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
       kids: mensa.byKid.keys,
       forgetLogin: forgetMensaLogin,
     );
+  } catch (_) {}
+  // Elternadressen des Kontos (mail_store.dart): Zuordnung, Token und
+  // Auswahl; eine mit einem Geschwister geteilte Adresse bleibt für dieses.
+  try {
+    await MailStore(
+      ref.read(sharedOverAccountSettingsProvider),
+    ).unlinkAccount(localId);
   } catch (_) {}
   await ref
       .read(authControllerProvider.notifier)
