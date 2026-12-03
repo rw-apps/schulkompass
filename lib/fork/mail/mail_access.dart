@@ -12,12 +12,13 @@ import 'mail_graph.dart';
 import 'mail_store.dart';
 import 'ms_mail.dart';
 
-/// Elternadressen für alle sichtbar? Bis die Schule den Zugriff freigegeben
-/// hat, der Test klappt und PRIVACY.md Microsoft nennt (Prüfbefund
-/// 03.12.26), nein: Verbinden geht dann nur über die Entwickler-Testseite
-/// (mail_test_page.dart). Was einmal verbunden ist, zeigt die App aber
-/// überall (Nachrichten, Kindblatt) – sonst ließe es sich nicht prüfen.
-const mailPublic = false;
+/// Elternadressen für alle sichtbar: „Elternadresse verbinden“ im Blatt
+/// des Kindes, in der Auswahl unter Nachrichten und bei der Erstanmeldung.
+/// Eingeschaltet zusammen mit dem Datenschutzhinweis, der Microsoft nennt
+/// (PRIVACY.md, privacyPolicyPublishedAt 2026-12-03 – alle stimmen einmal
+/// neu zu). Vorher ging Verbinden nur über die Entwickler-Testseite
+/// (mail_test_page.dart).
+const mailPublic = true;
 
 /// Speicher der Elternadressen (gemeinsame Einstellungen des Geräts).
 MailStore mailStoreOf(WidgetRef ref) =>

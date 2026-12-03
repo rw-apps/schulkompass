@@ -1,6 +1,6 @@
 # Datenschutzhinweis – App „Schulkompass“
 
-Stand: 19.11.2026
+Stand: 03.12.2026
 
 ## 1. Wer verantwortlich ist
 
@@ -13,7 +13,7 @@ Für die Daten **im Schulportal selbst** (Noten, Nachrichten, Stundenpläne usw.
 
 ## 2. Der Grundsatz: Alles bleibt auf deinem Gerät
 
-Die App hat **keinen eigenen Server**. Sie verbindet sich direkt mit dem Schulportal, mit der Bestellseite deines Caterers (wenn du sie einrichtest) und etwa einmal am Tag mit GitHub, um nach einer neuen Version zu fragen (Abschnitt 4). Der Verantwortliche erhält von dir nur dann etwas, wenn du einem Fehlerbericht zugestimmt hast (Abschnitt 5).
+Die App hat **keinen eigenen Server**. Sie verbindet sich direkt mit dem Schulportal, mit der Bestellseite deines Caterers (wenn du sie einrichtest), mit Microsoft (wenn du eine Elternadresse der Schule verbindest) und etwa einmal am Tag mit GitHub, um nach einer neuen Version zu fragen (Abschnitt 4). Der Verantwortliche erhält von dir nur dann etwas, wenn du einem Fehlerbericht zugestimmt hast (Abschnitt 5).
 
 ## 3. Was auf deinem Gerät gespeichert wird
 
@@ -24,20 +24,24 @@ Die App hat **keinen eigenen Server**. Sie verbindet sich direkt mit dem Schulpo
 | Deine Eingaben (Klasse, Gruppenwahl, Stundenzeiten, Lehrernamen, abgehakte Hausaufgaben, gesendete Entschuldigungen, Farben, Einstellungen) | damit die App so aussieht, wie du sie eingerichtet hast | bis du sie änderst oder das Konto entfernst |
 | Adresse der Bestellseite des Caterers, gelesene Gerichte und Guthaben | „Essen und Caterer“, Hinweise auf „Heute“ | bis du die Adresse löschst |
 | Benutzername und Passwort beim Caterer – **nur wenn du sie hinterlegst** | automatische Anmeldung nur auf dieser Bestellseite | bis du sie löschst oder die Adresse änderst |
+| Elternadresse der Schule und ein Anmeldeschlüssel von Microsoft – **nur wenn du die Adresse verbindest**; dein Passwort sieht und speichert die App nicht | Mails dieser Adresse unter „Nachrichten“ zeigen, ohne jedes Mal neu anzumelden | bis du die Adresse trennst oder das Konto entfernst |
+| Absender und Betreff neuer Mails der Elternadresse | Sammel-Benachrichtigung | bis die Mail gelesen ist |
+| In der App geöffnete Anhänge von Mails | Öffnen mit einer passenden App | im Zwischenspeicher; gelöscht beim Trennen der Adresse oder vom System |
 | Fehlerprotokoll **ohne Inhalte** (App-Version, Bereich, Fehlerart, Stelle im Code) | Fehlersuche | die letzten Einträge; gelöscht mit der App |
 | Fachbegriffe, die die App nicht kennt, und Kontext ohne Namen (Abschnitt 5) | Fehlersuche | höchstens 40 Begriffe; löschbar unter „Erkannte Probleme“, sonst mit der App |
 
-Passwörter liegen im geschützten Schlüsselspeicher von Android (Keystore). Benachrichtigungen und das Startbildschirm-Widget entstehen auf dem Gerät; es gibt keinen Push-Dienst.
+Passwörter und der Anmeldeschlüssel von Microsoft liegen im geschützten Schlüsselspeicher von Android (Keystore). Die Mails selbst speichert die App nicht dauerhaft; sie lädt sie beim Anzeigen von Microsoft. Benachrichtigungen und das Startbildschirm-Widget entstehen auf dem Gerät; es gibt keinen Push-Dienst.
 
 ## 4. Mit wem die App Verbindung aufnimmt
 
 - **Schulportal Hessen** (`*.schulportal.hessen.de`, auch das Moodle deiner Schule): Anmeldung und Inhalte. Vor der Anmeldung lädt die App die öffentliche Schulliste (`startcache.schulportal.hessen.de`).
 - **Bestellseite deines Caterers** – nur wenn du unter „Essen und Caterer“ eine Adresse eingetragen hast. Die Seite läuft in einer eingebetteten Ansicht; dabei gelten die Datenschutzbestimmungen des Caterers.
 - **GitHub** (GitHub Inc., USA): Etwa einmal am Tag, wenn du die App öffnest, fragt sie bei GitHub nach, ob es eine neue Version gibt, und zeigt dann einen Hinweis. Gesendet wird dabei nichts außer der Anfrage selbst; GitHub erfährt technisch bedingt deine IP-Adresse. Rechtsgrundlage ist das berechtigte Interesse des Verantwortlichen, dass du Fehlerbehebungen und Sicherheitskorrekturen erhältst (Art. 6 Abs. 1 lit. f DSGVO). Widersprechen kannst du jederzeit, indem du unter „Über die App“ → „Nach neuen Versionen suchen“ abschaltest. Außerdem öffnen sich Links, die du in der App selbst antippst (Neuigkeiten, Quellcode, Fehler melden als Issue, neue Version herunterladen, dieser Hinweis), im Browser.
+- **Microsoft** (Microsoft Corporation, USA; `login.microsoftonline.com`, `graph.microsoft.com`) – nur wenn du eine Elternadresse der Schule verbindest. Die Anmeldung läuft auf der Seite von Microsoft; dein Passwort geht nur dorthin. Danach ruft die App im Auftrag der angemeldeten Person die Mails und Ordner dieses Postfachs ab, auch im Hintergrund für Benachrichtigungen, markiert geöffnete Mails als gelesen und – ab der Version mit „Antworten“ – sendet deine Antworten. Das Postfach betreibt die Schule bei Microsoft 365; für die Daten dort gelten die Regeln der Schule. Der Verantwortliche dieser App erhält davon nichts. Die Verbindung beendest du in der App mit „Trennen“; die Schule kann den Zugriff jederzeit zentral sperren.
 - **Cloudflare** (Cloudflare Inc., USA; `*.workers.dev`): nur für Fehlerberichte mit deiner Zustimmung (Abschnitt 5).
 - **Termine abonnieren:** Die Abo-Adresse stellt das Schulportal bereit. Dein Kalenderdienst (z. B. Google Kalender) ruft die Termine dann selbst beim Portal ab; die App ist daran nicht beteiligt.
 
-GitHub und Cloudflare sitzen in den USA. Beide nehmen am EU-US-Datenschutzrahmen (Data Privacy Framework) teil; die Übermittlung stützt sich auf den Angemessenheitsbeschluss der EU-Kommission (Art. 45 DSGVO).
+GitHub, Cloudflare und Microsoft sitzen in den USA. Alle drei nehmen am EU-US-Datenschutzrahmen (Data Privacy Framework) teil; die Übermittlung stützt sich auf den Angemessenheitsbeschluss der EU-Kommission (Art. 45 DSGVO).
 
 ## 5. Fehlerberichte – nur mit deiner Einwilligung
 
