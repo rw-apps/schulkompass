@@ -185,16 +185,39 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   @override
   void didUpdateWidget(_CombinedMessages old) {
     super.didUpdateWidget(old);
-    final before = {for (final m in old.members) m.accountId};
-    if (before.length != _ids.length || !before.containsAll(_ids)) {
+    // Andere Kinder, andere Auswahl oder Adresse verbunden/getrennt/neu
+    // angemeldet (mailRevision baut über MailAwareMessages neu auf; auch
+    // ein Portal-Postfach, das erst nach dem ersten Aufbau bekannt wird):
+    // neuer Feed. Ursache (Nachprüfung 03.12.26): Sonst erschienen neue
+    // Adressen erst nach dem Aktualisieren, getrennte blieben sichtbar.
+    if (_sourcesKey() != _key) {
       _rebuild();
       return;
     }
-    // Neuer Portalstand: nur dessen Einträge ersetzen – kein neuer Feed,
+    // Nur neuer Portalstand: dessen Einträge ersetzen – kein neuer Feed,
     // keine neuen Mail-Abfragen, die Liste springt nicht (Prüfbefund
     // 03.12.26: vorher bei jedem Neuaufbau des Elternteils).
     _feed.setItems(_portalLoader, _portalRows());
   }
+
+  /// Woraus der Feed besteht: sichtbare Konten, Quellen und Adressen mit
+  /// abgelaufener Anmeldung.
+  String _key = '';
+
+  Set<MailSource> _currentSelection() {
+    final portalIds = _portalIds;
+    return {
+      for (final s in _graph.store.selection(_ids))
+        if (s is! PortalSource || portalIds.contains(s.accountId)) s,
+    };
+  }
+
+  String _sourcesKey() => [
+    ...(_ids.toList()..sort()).map((i) => 'k$i'),
+    ...(_currentSelection().map((s) => s.key).toList()..sort()),
+    for (final a in _graph.store.accounts())
+      if (a.needsLogin) 'x${a.address}',
+  ].join(',');
 
   @override
   void dispose() {
@@ -202,12 +225,14 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     super.dispose();
   }
 
-  List<(DateTime, _Entry)> _portalRows() {
+  List<(DateTime, _Entry)> _portalRows([Set<int>? only]) {
     final q = _query?.toLowerCase();
-    final chosen = {
-      for (final s in _selection)
-        if (s is PortalSource) s.accountId,
-    };
+    final chosen =
+        only ??
+        {
+          for (final s in _selection)
+            if (s is PortalSource) s.accountId,
+        };
     return [
       for (final r in widget.portal)
         if (chosen.contains(r.member.accountId))
@@ -221,26 +246,45 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   /// Neuer Feed mit neuen Ladern: bei Auswahl, Suche, anderen Kindern oder
   /// Ziehen zum Aktualisieren.
   void _rebuild() {
-    final portalIds = _portalIds;
-    _selection = {
-      for (final s in _graph.store.selection(_ids))
-        if (s is! PortalSource || portalIds.contains(s.accountId)) s,
+    _install(_prepare());
+    _firstDone = false;
+    unawaited(_more());
+  }
+
+  ({Set<MailSource> selection, _PortalLoader portal, MergedFeed<_Entry> feed})
+  _prepare() {
+    final selection = _currentSelection();
+    final chosen = {
+      for (final s in selection)
+        if (s is PortalSource) s.accountId,
     };
-    _portalLoader = _PortalLoader(_portalRows());
+    final portal = _PortalLoader(_portalRows(chosen));
     final folders = [
-      for (final s in _selection)
+      for (final s in selection)
         if (s is FolderSource) s,
     ]..sort((a, b) => a.key.compareTo(b.key));
-    _feed = MergedFeed<_Entry>([
-      _portalLoader,
-      for (final f in folders) _FolderLoader(_graph, f, _query),
-    ]);
-    _firstDone = false;
-    _metrics = null;
     for (final f in folders) {
       if (f.folderId != inboxAlias) unawaited(_loadNames(f.address));
     }
-    unawaited(_more());
+    return (
+      selection: selection,
+      portal: portal,
+      feed: MergedFeed<_Entry>([
+        portal,
+        for (final f in folders) _FolderLoader(_graph, f, _query),
+      ]),
+    );
+  }
+
+  void _install(
+    ({Set<MailSource> selection, _PortalLoader portal, MergedFeed<_Entry> feed})
+    p,
+  ) {
+    _selection = p.selection;
+    _portalLoader = p.portal;
+    _feed = p.feed;
+    _key = _sourcesKey();
+    _metrics = null;
   }
 
   Future<void> _loadNames(String address) async {
@@ -281,9 +325,10 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   }
 
   bool _onScroll(Notification n) {
+    // Nur die Liste selbst (Tiefe 0), nicht verschachtelte Bereiche.
     final m = switch (n) {
-      ScrollNotification(:final metrics) => metrics,
-      ScrollMetricsNotification(:final metrics) => metrics,
+      ScrollNotification(:final metrics, depth: 0) => metrics,
+      ScrollMetricsNotification(:final metrics, depth: 0) => metrics,
       _ => null,
     };
     if (m == null || m.axis != Axis.vertical) return false;
@@ -292,12 +337,21 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     return false;
   }
 
+  /// Ziehen zum Aktualisieren: Portal neu, dann ein neuer Feed, der erst
+  /// nach seiner ersten Seite die alte Liste ablöst – sonst stünde kurz
+  /// „Wird geladen …“ da (Nachprüfung 03.12.26).
   Future<void> _refresh() async {
     _names.clear();
     _graph.forgetFolders();
     await widget.page.onRefresh?.call();
     if (!mounted) return;
-    setState(_rebuild);
+    final p = _prepare();
+    await p.feed.loadMore();
+    if (!mounted) return;
+    setState(() {
+      _install(p);
+      _firstDone = true;
+    });
   }
 
   Future<void> _pick() async {

@@ -371,4 +371,22 @@ void main() {
     expect(find.text('Elternadresse'), findsOneWidget);
     expect(find.textContaining('Schule 1 + Schule 2'), findsWidgets);
   });
+
+  testWidgets('Verbinden, Trennen, neu anmelden bei offener Liste', (t) async {
+    await pump(t);
+    await store.link(2, 'eltern.b@example.org', 'rt');
+    await settle(t);
+    expect(find.text('Schulportal + 2 Elternadressen'), findsOneWidget);
+    await store.unlink(2, 'eltern.b@example.org');
+    await settle(t);
+    expect(find.text('Schulportal + Elternadresse'), findsOneWidget);
+    store.markNeedsLogin('eltern.a@example.org', true);
+    await settle(t);
+    expect(find.text('Elternbrief Januar'), findsNothing);
+    expect(find.textContaining('Anmeldung abgelaufen'), findsOneWidget);
+    await store.link(1, 'eltern.a@example.org', 'rt2');
+    await settle(t);
+    expect(find.text('Elternbrief Januar'), findsOneWidget);
+    expect(find.textContaining('Anmeldung abgelaufen'), findsNothing);
+  });
 }

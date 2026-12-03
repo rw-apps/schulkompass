@@ -60,7 +60,10 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
   Future<MailDetail> _load() async {
     final g = mailGraphOf(ref);
     final d = await g.message(widget.address, widget.id);
-    if (widget.unread && !d.read) {
+    // Nur, wenn die Seite noch offen ist: Wer vor dem Laden zurückgeht,
+    // hat die Mail nicht gesehen (und die Liste behielte sonst einen Punkt
+    // für eine im Postfach gelesene Mail).
+    if (widget.unread && !d.read && mounted) {
       // Nicht abwarten: Die Mail soll sofort erscheinen; schlägt das
       // Markieren fehl, bleibt der Punkt in der Liste (ehrlich).
       _markFailed = false;
@@ -97,12 +100,15 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       // erlauben 255 Byte; Umlaute zählen doppelt). Die Endung bleibt, damit
       // das passende Programm öffnet.
       var safe = a.name.replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '_');
-      if (safe.length > 100) {
+      // In Zeichen (Graphemen) gekürzt, damit kein Emoji zerschnitten wird;
+      // 60 Zeichen bleiben auch mit 4-Byte-Zeichen unter 255 Byte.
+      if (safe.characters.length > 60) {
         final dot = safe.lastIndexOf('.');
         final ext = dot > 0 && safe.length - dot <= 10
             ? safe.substring(dot)
             : '';
-        safe = safe.substring(0, 100 - ext.length) + ext;
+        safe =
+            safe.characters.take(60 - ext.characters.length).toString() + ext;
       }
       final f = File('${dir.path}/${safe.isEmpty ? 'anhang' : safe}');
       await f.writeAsBytes(bytes, flush: true);
