@@ -417,7 +417,8 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                         onTap: () =>
                             Navigator.of(sheet).pop('mail:${a.address}'),
                       ),
-                    if (mailPublic && mails.isEmpty)
+                    // Lehrkräfte haben keine Elternadresse.
+                    if (mailPublic && mails.isEmpty && !teacher)
                       SettingsRow(
                         icon: Icons.alternate_email,
                         label: t.mailConnect,
