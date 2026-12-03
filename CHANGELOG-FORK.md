@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9525** – Elternadresse: Zahlungsaufforderungen (weiter nur für die Entwicklung)
+
+- **In der Liste:** Zahlungsaufforderungen, die die Schule an die Elternadresse schickt, heißen „Zahlung: Skifahrt · 280,00 €“; darunter Absender und „Offen · bis Fr 15.1.“ bzw. „Als bezahlt markiert“.
+- **Geöffnet:** Oben eine Karte mit Betrag und Frist; Empfänger, IBAN, Verwendungszweck und Betrag lassen sich je mit einem Tipp kopieren und in jeder Banking-App einfügen. „GiroCode verwenden“ zeigt den Code der Schule groß (zum Scannen mit einem zweiten Gerät) oder gibt ihn über „Teilen“ an die Banking-App. „Als bezahlt markieren“ merkt sich das nur auf dem Gerät. Die App überweist nie selbst.
+- **Vorsicht eingebaut:** Widersprechen sich Beträge, stehen zwei Konten im Text oder ist der Verwendungszweck nicht eindeutig, zeigt die Karte keine Kopierfelder, sondern verweist auf den Mailtext.
+
 **4.1.0+9524** – Elternadresse: Schulportal wartet nicht mehr auf das Postfach (weiter nur für die Entwicklung)
 
 - **Sofort sichtbar:** Antwortet ein Postfach langsam, stehen die Schulportal-Nachrichten trotzdem gleich da; die Mails sortieren sich nach Zeit ein, sobald sie kommen. Bis dahin steht über der Liste „Elternadresse wird noch geladen …“ und oben „Wird geladen …“ statt „Alles gelesen“. Antwortet das Postfach nach 12 Sekunden nicht, steht wie bisher „… gerade nicht erreichbar“.
