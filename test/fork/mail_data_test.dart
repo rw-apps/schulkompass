@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -128,6 +129,43 @@ void main() {
       await store.link(1, 'a@example.org', 'r2');
       expect(store.of(1, usable: true), hasLength(1));
     });
+
+    test(
+      'abgelaufene Adresse: Speichern des Blatts behält ihre Ordner',
+      () async {
+        await store.link(1, 'a@example.org', 'r');
+        store.setSelection(
+          [1],
+          {
+            const PortalSource(1),
+            const FolderSource('a@example.org', inboxAlias),
+            const FolderSource('a@example.org', 'F1'),
+          },
+        );
+        store.markNeedsLogin('a@example.org', true);
+        // Blatt ohne die abgelaufene Adresse gespeichert
+        store.setSelection([1], {const PortalSource(1)});
+        await store.link(1, 'a@example.org', 'r2');
+        expect(
+          store.selection([1]),
+          contains(const FolderSource('a@example.org', 'F1')),
+        );
+      },
+    );
+
+    test(
+      'neu anmelden bringt den Posteingang zurück, wenn alles abgewählt war',
+      () async {
+        await store.link(1, 'a@example.org', 'r');
+        store.setSelection([1], {const PortalSource(1)});
+        expect(store.selection([1]), {const PortalSource(1)});
+        await store.link(1, 'a@example.org', 'r2');
+        expect(
+          store.selection([1]),
+          contains(const FolderSource('a@example.org', inboxAlias)),
+        );
+      },
+    );
 
     test('Konto entfernen räumt Adressen und Auswahl', () async {
       await store.link(1, 'a@example.org', 'r');
@@ -335,6 +373,55 @@ void main() {
       expect(n, 2);
     });
 
+    test('Token nicht zurückschreiben, wenn inzwischen getrennt', () async {
+      late Completer<void> gate;
+      gate = Completer<void>();
+      final ad = FakeAdapter({
+        tokenPath: (o) => {
+          'access_token': 'at',
+          'expires_in': 3600,
+          'refresh_token': 'rt-new',
+        },
+        'GET /v1.0/me/mailFolders/inbox/messages': (o) => {'value': []},
+      });
+      final slow = _SlowStore(store, gate);
+      final g = MailGraph(slow, dio: Dio()..httpClientAdapter = ad);
+      final f = g.messages('a@example.org', inboxAlias);
+      await Future<void>.delayed(Duration.zero);
+      await store.unlink(1, 'a@example.org');
+      gate.complete();
+      await expectLater(f, throwsA(isA<MailNeedsLogin>()));
+      expect(await store.readToken('a@example.org'), isNull);
+    });
+
+    test('Token geht nur an Graph-Adressen', () async {
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+      });
+      final g = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
+      await expectLater(
+        g.messages(
+          'a@example.org',
+          inboxAlias,
+          next: 'https://evil.example.org/x',
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(ad.calls.where((c) => c.uri.host == 'evil.example.org'), isEmpty);
+    });
+
+    test('Suche nur aus Anführungszeichen: normale Liste', () async {
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+        'GET /v1.0/me/mailFolders/inbox/messages': (o) {
+          expect(o.uri.queryParameters.containsKey(r'$search'), isFalse);
+          return {'value': []};
+        },
+      });
+      final g = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
+      await g.messages('a@example.org', inboxAlias, search: '""');
+    });
+
     test('Mail als Text angefordert', () async {
       final ad = FakeAdapter({
         tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
@@ -382,6 +469,24 @@ void main() {
       },
     );
 
+    test(
+      'setItems ersetzt das Portal, ohne Mail-Seiten neu zu laden',
+      () async {
+        final a = PagedLoader([
+          [d(9), d(5)],
+        ]);
+        final portal = PagedLoader([
+          [d(7)],
+        ]);
+        final f = MergedFeed<String>([portal, a]);
+        await f.loadMore();
+        expect(f.visible.map((e) => e.time.day), [9, 7, 5]);
+        f.setItems(portal, [d(8), d(6)]);
+        expect(f.visible.map((e) => e.time.day), [9, 8, 6, 5]);
+        expect(a.calls, 1);
+      },
+    );
+
     test('fehlerhafte Quelle blockiert nicht', () async {
       final a = PagedLoader([
         [d(9), d(2)],
@@ -412,4 +517,27 @@ class FailLoader extends FeedLoader<String> {
   @override
   Future<({List<(DateTime, String)> items, bool more})> next() =>
       Future.error(StateError('weg'));
+}
+
+/// Hält das Lesen des Tokens an, bis [gate] öffnet (Wettlauf mit Trennen).
+class _SlowStore extends MailStore {
+  _SlowStore(MailStore inner, this.gate)
+    : _inner = inner,
+      super(inner.settings);
+  final MailStore _inner;
+  final Completer<void> gate;
+  var _first = true;
+  @override
+  Future<String?> readToken(String address) async {
+    final t = await _inner.readToken(address);
+    if (_first) {
+      _first = false;
+      await gate.future;
+    }
+    return t;
+  }
+
+  @override
+  Future<void> writeToken(String address, String token) =>
+      _inner.writeToken(address, token);
 }

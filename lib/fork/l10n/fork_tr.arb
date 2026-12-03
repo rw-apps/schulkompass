@@ -954,5 +954,6 @@
   "mailDisconnect": "Bağlantıyı kes",
   "mailRelogin": "Yeniden giriş yap",
   "mailDisconnectText": "Bağlantıyı kes: Uygulama oturumu unutur; posta kutusunun kendisinde hiçbir şey değişmez. Yeniden giriş: oturum süresi dolduysa veya şifre değiştiyse.",
-  "mailHasAttachment": "ekli"
+  "mailHasAttachment": "ekli",
+  "mailReloginOther": "{address} ile giriş yapıldı – bağlanmadı. Mevcut adresle giriş yapın veya bağlantısını kesip yeniden bağlayın."
 }

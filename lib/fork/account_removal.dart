@@ -10,6 +10,7 @@ import 'package:webview_flutter/webview_flutter.dart' show WebViewCookieManager;
 import 'package:lanis/background_service.dart' show refreshBackgroundService;
 import 'package:lanis/features/auth/auth_controller.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/mail/mail_access.dart' show clearMailFiles;
 import 'package:lanis/fork/mail/mail_store.dart' show MailStore;
 import 'package:lanis/fork/mensa.dart' show MensaAddresses;
 import 'package:lanis/fork/mensa_login.dart' show forgetMensaLogin;
@@ -91,6 +92,7 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
     await MailStore(
       ref.read(sharedOverAccountSettingsProvider),
     ).unlinkAccount(localId);
+    await clearMailFiles();
   } catch (_) {}
   await ref
       .read(authControllerProvider.notifier)

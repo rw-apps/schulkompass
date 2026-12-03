@@ -69,8 +69,17 @@ class MailGraph {
       store.markNeedsLogin(address, true);
       throw MailNeedsLogin(address);
     }
+    // Nur zurückschreiben, wenn die Adresse noch verbunden ist und niemand
+    // inzwischen ein anderes Token gespeichert hat. Ursache (Prüfbefund
+    // 03.12.26): Lief ein Erneuern während „Trennen“ oder einer neuen
+    // Anmeldung, blieb sonst ein verwaistes Token im geschützten Speicher
+    // bzw. überschrieb das frische.
+    final linked = store.accounts().any((a) => a.address == address);
+    if (!linked) throw MailNeedsLogin(address);
     if (t.refreshToken case final n? when n != rt) {
-      await store.writeToken(address, n);
+      if (await store.readToken(address) == rt) {
+        await store.writeToken(address, n);
+      }
     }
     store.markNeedsLogin(address, false);
     // Eine Minute Puffer, damit ein Token nicht mitten in der Abfrage
@@ -91,6 +100,11 @@ class MailGraph {
     Map<String, String> headers = const {},
     ResponseType? responseType,
   }) async {
+    // Das Token geht nur an Graph: Verweise (nextLink) kommen zwar von
+    // Graph, eine fremde absolute Adresse bekäme sonst aber das Token mit.
+    if (url.startsWith('http') && !url.startsWith('${MsMail.graph}/')) {
+      throw ArgumentError.value(url, 'url', 'not a Graph address');
+    }
     for (var attempt = 0; ; attempt++) {
       final token = await _token(address, fresh: attempt > 0);
       try {
@@ -134,14 +148,13 @@ class MailGraph {
 
   /// [folders] mit Zwischenspeicher: Auswahlblatt und Liste brauchen die
   /// Namen beide; fünf Minuten alt ist für Namen und Ungelesen-Zahlen im
-  /// Blatt genau genug. [fresh] erzwingt neues Laden (Ziehen zum
-  /// Aktualisieren).
-  Future<List<MailFolder>> cachedFolders(
-    String address, {
-    bool fresh = false,
-  }) async {
+  /// Blatt genau genug. Ziehen zum Aktualisieren leert ihn
+  /// ([forgetFolders]).
+  void forgetFolders() => _folderCache.clear();
+
+  Future<List<MailFolder>> cachedFolders(String address) async {
     final c = _folderCache[address];
-    if (!fresh && c != null && _now().difference(c.at).inMinutes < 5) {
+    if (c != null && _now().difference(c.at).inMinutes < 5) {
       return c.tree;
     }
     final tree = await folders(address);
@@ -199,9 +212,11 @@ class MailGraph {
   static const maxDepth = 5;
 
   /// Eine Seite Mails des Ordners, neueste zuerst; [next] ist der Verweis
-  /// der vorigen Seite. Mit [search]: Graph-Suche ($search) im Ordner –
-  /// deren Treffer kommen ebenfalls nach Datum, lassen sich aber nicht mit
-  /// $orderby kombinieren (Graph-Regel), deshalb ohne.
+  /// der vorigen Seite. Mit [search]: Graph-Suche ($search) im Ordner.
+  /// Grenze: Graph erlaubt dazu kein $orderby und sortiert die Treffer nach
+  /// Sendezeit (sentDateTime), nicht nach Eingang; die gemischte Liste
+  /// sortiert nach Eingang neu (MergedFeed.visible), Abweichungen gibt es
+  /// nur bei spät zugestellten Mails.
   Future<MailPage> messages(
     String address,
     String folderId, {
@@ -209,6 +224,10 @@ class MailGraph {
     int top = 25,
     String? search,
   }) async {
+    // Anführungszeichen begrenzen den Suchausdruck bei Graph; im Text
+    // entfernt, ein leerer Rest wäre eine ungültige Abfrage (400).
+    final q = search?.replaceAll('"', '').trim();
+    final term = (q == null || q.isEmpty) ? null : q;
     final j = next != null
         ? await _json(address, next)
         : await _json(
@@ -218,8 +237,8 @@ class MailGraph {
               r'$top': '$top',
               r'$select':
                   'id,subject,from,receivedDateTime,isRead,hasAttachments',
-              if (search == null) r'$orderby': 'receivedDateTime desc',
-              if (search != null) r'$search': '"${search.replaceAll('"', '')}"',
+              if (term == null) r'$orderby': 'receivedDateTime desc',
+              if (term != null) r'$search': '"$term"',
             },
           );
     return parseMailPage(j);
@@ -426,11 +445,18 @@ class MailAttachment {
 
 /// Anhänge ohne eingebettete Bilder (isInline, z. B. Logo in der
 /// Signatur) – die zeigt der reine Text ohnehin nicht, und als Anhang
-/// verwirren sie.
+/// verwirren sie. Nur Dateien (fileAttachment): Eine angehängte Mail
+/// (itemAttachment) liefert über $value MIME-Text ohne Dateityp, ein
+/// Verweis (referenceAttachment) gar keinen Inhalt – beide ließen sich
+/// nicht öffnen (Prüfbefund 03.12.26); sie bleiben über „In Outlook
+/// öffnen“ erreichbar.
 List<MailAttachment> parseAttachments(Map<String, dynamic> j) => [
   for (final a
       in (j['value'] as List? ?? const []).whereType<Map<String, dynamic>>())
-    if (a['id'] is String && a['isInline'] != true)
+    if (a['id'] is String &&
+        a['isInline'] != true &&
+        (a['@odata.type'] == null ||
+            a['@odata.type'] == '#microsoft.graph.fileAttachment'))
       MailAttachment(
         id: a['id'] as String,
         name: (a['name'] as String?) ?? '',

@@ -16,8 +16,9 @@ import '../today/today_from_lanis.dart' show shortSchoolName;
 /// Adresse aufklappbar mit ihren Ordnern zum Anhaken. Liefert die neue
 /// Auswahl, null bei Schließen ohne „Anzeigen“.
 ///
-/// Eine gemeinsame Adresse von Geschwistern steht bei jedem Kind; beide
-/// Einträge schalten dieselben Quellen (gleiche Schlüssel, MailSource).
+/// Eine gemeinsame Adresse von Geschwistern steht einmal, beim ersten
+/// sichtbaren Kind, beschriftet mit beiden Namen (Rückfrage 03.12.26:
+/// „zeigt die Mailbox einmal an, beschriftet mit Lena + Tim“).
 Future<Set<MailSource>?> showMailSourcesSheet(
   BuildContext context, {
   required List<FamilyMember> members,
@@ -128,7 +129,8 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
                         },
                       ),
                     for (final a in store.of(m.accountId))
-                      ..._mailbox(k, t, a, byId),
+                      if (_firstOwner(a) == m.accountId)
+                        ..._mailbox(k, t, a, byId),
                     if (mailPublic && store.of(m.accountId).isEmpty)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
@@ -160,6 +162,12 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
       ),
     );
   }
+
+  /// Erstes sichtbares Kind, dem die Adresse gehört.
+  int? _firstOwner(MailAccount a) => widget.members
+      .where((m) => a.accountIds.contains(m.accountId))
+      .firstOrNull
+      ?.accountId;
 
   static String? _typeOf(ForkL10n t, FamilyMember m) =>
       switch (m.snapshot.session.accountTypeOrNull) {

@@ -32,38 +32,60 @@ class LiveMessagesPage extends ConsumerWidget {
       builder: (context, s) {
         final k = Kit.of(context);
         final t = context.t;
+        final me = FamilyData.of(
+          context,
+        ).where((m) => identical(m.snapshot, s)).firstOrNull;
+        // Ohne Portal-Postfach oder bei Portalfehler: Elternadressen dieses
+        // Kindes trotzdem zeigen (combined_messages.dart, Prüfbefund
+        // 03.12.26); ohne Adresse bleibt es bei der bisherigen Anzeige.
+        Widget orMail(Widget base, MessagesPage page) => me == null
+            ? base
+            : MailAwareMessages(
+                base: base,
+                page: page,
+                members: [me],
+                portal: const [],
+                onOpenPortal: (_) async {},
+              );
         if (!s.offers('nachrichten.php')) {
           // Ohne Postfach trotzdem die Krankmeldungen zeigen (Prüfung
           // 05.11.26: sie fehlten sonst ganz).
           final reports = absenceReportsOf(s, DateTime.now(), t);
-          if (reports.isNotEmpty) {
-            return MessagesPage(
-              items: const [],
-              reports: reports,
-              onOpenReports: () =>
-                  pushFullScreen<void>(context, (_) => const AbsencePage()),
-            );
-          }
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(Sp.xl),
-              child: Text(t.noMessagesOffered, style: k.meta),
+          final page = MessagesPage(
+            items: const [],
+            reports: reports,
+            onOpenReports: () =>
+                pushFullScreen<void>(context, (_) => const AbsencePage()),
+          );
+          if (reports.isNotEmpty) return orMail(page, page);
+          return orMail(
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(Sp.xl),
+                child: Text(t.noMessagesOffered, style: k.meta),
+              ),
             ),
+            page,
           );
         }
         if (s.conversations.failed) {
-          return LiveMessage(
-            text: withReason(t, t.messagesFailed, s.conversations.error),
-            style: k.meta,
-            action: TextButton(
-              onPressed: s.refresh,
-              child: Text(t.retry, style: k.link),
+          final reason = withReason(t, t.messagesFailed, s.conversations.error);
+          return orMail(
+            LiveMessage(
+              text: reason,
+              style: k.meta,
+              action: TextButton(
+                onPressed: s.refresh,
+                child: Text(t.retry, style: k.link),
+              ),
+            ),
+            MessagesPage(
+              items: const [],
+              notes: [reason],
+              onRefresh: s.refresh,
             ),
           );
         }
-        final me = FamilyData.of(
-          context,
-        ).where((m) => identical(m.snapshot, s)).firstOrNull;
         // Ohne Familie (me == null) gilt der kontenübergreifende Stand.
         final entries = s.conversations.content ?? const <OverviewEntry>[];
         final items = [
@@ -124,7 +146,7 @@ class LiveMessagesPage extends ConsumerWidget {
         if (me == null) return page;
         final now = DateTime.now();
         return MailAwareMessages(
-          base: page,
+          page: page,
           members: [me],
           portal: [
             for (final (n, e) in entries.where((e) => !e.hidden).indexed)
@@ -269,7 +291,7 @@ class LiveAllMessagesPage extends StatelessWidget {
     // Mit Elternadressen gemischt (combined_messages.dart); alle Kinder,
     // auch ohne Postfach im Portal – die Adresse hängt nicht daran.
     return MailAwareMessages(
-      base: page,
+      page: page,
       members: members,
       showKids: true,
       portal: [for (final r in rows) (time: r.$1, item: r.$2, member: r.$3)],

@@ -12,6 +12,12 @@
 ///
 /// Fehler einer Quelle: Sie zählt danach als erschöpft ([failed]), damit
 /// sie die Liste nicht blockiert; die Oberfläche nennt sie.
+///
+/// Jede Quelle gehört genau einem Feed (eigener Seitenstand). Ursache
+/// (Prüfbefund 03.12.26): Mit über Feeds geteilten Ladern lasen ein alter
+/// und ein neuer Feed denselben Seitenzeiger – Mails erschienen doppelt,
+/// eine Seite fehlte. Ändert sich nur eine Quelle ohne Seiten (Portal),
+/// ersetzt [setItems] deren Einträge im bestehenden Feed.
 class MergedFeed<T> {
   MergedFeed(List<FeedLoader<T>> loaders)
     : _slots = [for (final l in loaders) _Slot(l)];
@@ -64,10 +70,8 @@ class MergedFeed<T> {
 
   /// Nächste Seite der Quellen, die die Grenze halten (beim ersten Aufruf:
   /// alle). Läuft schon ein Laden oder ist alles geladen, kehrt der Aufruf
-  /// sofort mit `false` zurück – der Aufrufer baut dann nicht neu auf.
-  /// Ursache (Test 03.12.26): Die Fußzeile lädt nach jedem Neuaufbau nach;
-  /// baute jeder Leerlauf-Aufruf neu auf, entstand während eines Ladens eine
-  /// Endlosschleife aus Bildern.
+  /// sofort mit `false` zurück – der Aufrufer baut dann nicht neu auf
+  /// (sonst Neuaufbau ohne neue Daten bei jedem Scroll-Ereignis).
   Future<bool> loadMore() async {
     if (_busy || !hasMore) return false;
     _busy = true;
@@ -84,14 +88,18 @@ class MergedFeed<T> {
     }
   }
 
-  /// Eintrag ersetzen (z. B. nach „gelesen“), ohne neu zu laden.
-  void replace(FeedEntry<T> old, T data) {
+  /// Alle Einträge der Quelle [loader] ersetzen und sie als vollständig
+  /// führen – für das Portal, das seine Liste immer ganz liefert. Die
+  /// Mail-Seiten bleiben, die Liste springt nicht.
+  void setItems(FeedLoader<T> loader, List<(DateTime, T)> items) {
     for (final s in _slots) {
-      final i = s.items.indexOf(old);
-      if (i >= 0) {
-        s.items[i] = FeedEntry(old.loader, old.time, data);
-        return;
-      }
+      if (!identical(s.loader, loader)) continue;
+      s.items
+        ..clear()
+        ..addAll([for (final (t, d) in items) FeedEntry(loader, t, d)]);
+      s._end = true;
+      s.error = null;
+      return;
     }
   }
 }

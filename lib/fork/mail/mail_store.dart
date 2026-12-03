@@ -184,6 +184,13 @@ class MailStore {
         accountIds: {...list[i].accountIds, accountId},
         needsLogin: false,
       );
+      // Hat die Adresse in der eigenen Auswahl keinen Ordner mehr (alles
+      // abgewählt), bringt die erneute Anmeldung den Posteingang zurück –
+      // sonst zeigte sie nach dem Verbinden still nichts.
+      final own = _stored().folders;
+      if (own != null && !own.any((f) => f.address == a)) {
+        _store(_stored().hiddenPortals, {...own, FolderSource(a, inboxAlias)});
+      }
     }
     _save(list);
   }
@@ -311,11 +318,17 @@ class MailStore {
 
   /// Speichert die Auswahl für die sichtbaren Konten [accountIds]; Quellen
   /// anderer Konten (ein Kind ist oben nicht gewählt) bleiben unberührt.
+  ///
+  /// Adressen mit [MailAccount.needsLogin] zählen nicht als sichtbar: Das
+  /// Blatt bietet sie nicht zur Wahl an ([selection] lässt sie weg), ihre
+  /// Ordnerwahl bleibt deshalb erhalten. Ursache (Prüfbefund 03.12.26):
+  /// Vorher löschte „Anzeigen“ bei abgelaufener Anmeldung die Ordnerwahl
+  /// dieser Adresse für immer.
   void setSelection(Iterable<int> accountIds, Set<MailSource> chosen) {
     final ids = accountIds.toSet();
     final visible = {
       for (final a in accounts())
-        if (a.accountIds.any(ids.contains)) a.address,
+        if (!a.needsLogin && a.accountIds.any(ids.contains)) a.address,
     };
     _store(
       {

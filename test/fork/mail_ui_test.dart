@@ -294,6 +294,13 @@ void main() {
     await t.binding.handlePopRoute();
     await settle(t);
     expect(find.text('Alles gelesen'), findsOneWidget);
+    // Neuaufbau von oben (neuer Portalstand): Punkt bleibt weg, keine
+    // neuen Mail-Abfragen (Prüfbefund 03.12.26).
+    final before = ad.calls.length;
+    mailRevision.value++;
+    await settle(t);
+    expect(find.text('Alles gelesen'), findsOneWidget);
+    expect(ad.calls.length, before);
   });
 
   testWidgets('Suche: Mails per Graph, Portal lokal', (t) async {
@@ -318,5 +325,50 @@ void main() {
     expect(find.textContaining('Anmeldung abgelaufen'), findsOneWidget);
     expect(find.text('Elternbrief Januar'), findsNothing);
     expect(find.text('Vokabeltest verschoben'), findsOneWidget);
+  });
+
+  testWidgets('lädt ältere Seiten erst beim Scrollen', (t) async {
+    var pages = 0;
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) {
+      final n = int.tryParse(o.uri.queryParameters[r'$skiptoken'] ?? '0')!;
+      pages++;
+      return {
+        'value': [
+          for (var i = 0; i < 25; i++)
+            _mail(
+              'p$n-$i',
+              'Mail $n-$i',
+              DateTime.utc(
+                2026,
+                10,
+                16,
+              ).subtract(Duration(hours: n * 25 + i)).toIso8601String(),
+              read: true,
+            ),
+        ],
+        if (n < 39)
+          '@odata.nextLink':
+              'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?\$skiptoken=${n + 1}',
+      };
+    };
+    await pump(t);
+    expect(pages, lessThanOrEqualTo(2));
+    for (var i = 0; i < 3; i++) {
+      await t.drag(find.textContaining('Mail ').first, const Offset(0, -3000));
+      await settle(t);
+    }
+    await settle(t);
+    expect(pages, greaterThan(2));
+    expect(pages, lessThan(40));
+  });
+
+  testWidgets('gemeinsame Adresse steht im Blatt einmal', (t) async {
+    await store.link(2, 'eltern.a@example.org', 'rt');
+    await pump(t);
+    expect(find.text('Schule 1 + Schule 2 · Elternadresse'), findsWidgets);
+    await t.tap(find.text('Schulportal + Elternadresse'));
+    await settle(t);
+    expect(find.text('Elternadresse'), findsOneWidget);
+    expect(find.textContaining('Schule 1 + Schule 2'), findsWidgets);
   });
 }

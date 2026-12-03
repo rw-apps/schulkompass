@@ -25,20 +25,25 @@ typedef PortalRow = ({DateTime time, MessageItem item, FamilyMember member});
 /// Suche. Ohne verbundene Adresse der sichtbaren Kinder bleibt es bei
 /// [base] – für Familien ohne Elternadresse ändert sich nichts.
 ///
-/// [base] liefert alles Übrige unverändert (Krankmeldungen, Schreiben,
-/// Ziehen zum Aktualisieren des Portals); [portal] sind dieselben Zeilen
-/// wie in [base], mit Zeit und Konto; [onOpenPortal] öffnet eine davon.
+/// [page] ist die Portalseite als Vorlage: Krankmeldungen, Schreiben,
+/// Hinweise und Ziehen zum Aktualisieren des Portals übernimmt die
+/// gemischte Liste unverändert. [base] ist, was ohne Elternadresse
+/// erscheint – meist [page] selbst, ohne Portal-Postfach oder bei
+/// Portalfehler die bisherige Meldung. Ursache (Prüfbefund 03.12.26): Ein
+/// Schülerkonto ohne Nachrichtenmodul sah seine Elternadresse sonst nie.
 class MailAwareMessages extends ConsumerWidget {
   const MailAwareMessages({
     super.key,
-    required this.base,
+    required this.page,
     required this.members,
     required this.portal,
     required this.onOpenPortal,
+    Widget? base,
     this.showKids = false,
-  });
+  }) : base = base ?? page;
 
-  final MessagesPage base;
+  final Widget base;
+  final MessagesPage page;
   final List<FamilyMember> members;
   final List<PortalRow> portal;
   final Future<void> Function(PortalRow row) onOpenPortal;
@@ -56,7 +61,7 @@ class MailAwareMessages extends ConsumerWidget {
         final has = store.accounts().any((a) => a.accountIds.any(ids.contains));
         if (!has) return base;
         return _CombinedMessages(
-          base: base,
+          page: page,
           members: members,
           portal: portal,
           onOpenPortal: onOpenPortal,
@@ -81,46 +86,41 @@ class _MailEntry extends _Entry {
   final MailSummary mail;
 }
 
+/// Platzhalter-Quelle des Portals: Seine Einträge setzt der State direkt
+/// (MergedFeed.setItems), sobald sich das Portal ändert.
 class _PortalLoader extends FeedLoader<_Entry> {
   _PortalLoader(this.rows);
-  final List<PortalRow> rows;
+  final List<(DateTime, _Entry)> rows;
   @override
-  Future<({List<(DateTime, _Entry)> items, bool more})> next() async => (
-    items: [for (final r in rows) (r.time, _PortalEntry(r) as _Entry)],
-    more: false,
-  );
+  Future<({List<(DateTime, _Entry)> items, bool more})> next() async =>
+      (items: rows, more: false);
 }
 
-/// Ein Ordner, seitenweise. Bereits geladene Seiten bleiben gemerkt
-/// ([rewind]): Ändert sich nur das Portal (neue Nachricht, Liste neu
-/// aufgebaut), lädt die gemischte Liste die Mails nicht erneut.
+/// Ein Ordner, seitenweise; gehört genau einem Feed (mail_feed.dart).
 class _FolderLoader extends FeedLoader<_Entry> {
   _FolderLoader(this.graph, this.source, this.search);
   final MailGraph graph;
   final FolderSource source;
   final String? search;
-  final _pages = <MailPage>[];
-  var _cursor = 0;
+  String? _next;
+  bool _started = false;
 
-  void rewind() => _cursor = 0;
+  /// Obergrenze je Seite: Ein hängendes Postfach soll die Liste nicht
+  /// endlos leer lassen (MergedFeed zeigt erst, wenn jede Quelle ihre
+  /// erste Seite hat). Danach gilt die Quelle als nicht erreichbar,
+  /// Ziehen zum Aktualisieren versucht es neu (Prüfbefund 03.12.26).
+  static const pageTimeout = Duration(seconds: 12);
 
   @override
   Future<({List<(DateTime, _Entry)> items, bool more})> next() async {
-    if (_cursor >= _pages.length) {
-      final last = _pages.lastOrNull;
-      if (last != null && last.next == null) {
-        return (items: const <(DateTime, _Entry)>[], more: false);
-      }
-      _pages.add(
-        await graph.messages(
-          source.address,
-          source.folderId,
-          next: last?.next,
-          search: search,
-        ),
-      );
+    if (_started && _next == null) {
+      return (items: const <(DateTime, _Entry)>[], more: false);
     }
-    final p = _pages[_cursor++];
+    final p = await graph
+        .messages(source.address, source.folderId, next: _next, search: search)
+        .timeout(pageTimeout);
+    _started = true;
+    _next = p.next;
     return (
       items: [
         for (final m in p.items)
@@ -134,14 +134,14 @@ class _FolderLoader extends FeedLoader<_Entry> {
 
 class _CombinedMessages extends ConsumerStatefulWidget {
   const _CombinedMessages({
-    required this.base,
+    required this.page,
     required this.members,
     required this.portal,
     required this.onOpenPortal,
     required this.showKids,
   });
 
-  final MessagesPage base;
+  final MessagesPage page;
   final List<FamilyMember> members;
   final List<PortalRow> portal;
   final Future<void> Function(PortalRow row) onOpenPortal;
@@ -152,15 +152,29 @@ class _CombinedMessages extends ConsumerStatefulWidget {
 }
 
 class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
-  final _loaders = <String, _FolderLoader>{};
   final _names = <String, Map<String, String>>{};
+
+  /// In dieser Sitzung geöffnete (als gelesen markierte) Mails. Ursache
+  /// (Prüfbefund 03.12.26): Der Punkt kam beim nächsten Neuaufbau zurück,
+  /// solange nur der Feed-Eintrag ersetzt war.
+  final _readIds = <String>{};
   late MergedFeed<_Entry> _feed;
+  late _PortalLoader _portalLoader;
   late Set<MailSource> _selection;
   String? _query;
+  bool _firstDone = false;
+  ScrollMetrics? _metrics;
   final _search = TextEditingController();
 
   MailGraph get _graph => mailGraphOf(ref);
   Set<int> get _ids => {for (final m in widget.members) m.accountId};
+
+  /// Konten mit Postfach im Portal; nur deren Schulportal zählt als Quelle
+  /// (sonst nannte der Knopf ein Schulportal, das nichts liefern kann).
+  Set<int> get _portalIds => {
+    for (final m in widget.members)
+      if (m.snapshot.offers('nachrichten.php')) m.accountId,
+  };
 
   @override
   void initState() {
@@ -171,12 +185,15 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   @override
   void didUpdateWidget(_CombinedMessages old) {
     super.didUpdateWidget(old);
-    // Neuer Portalstand oder andere Kinder: neu mischen (Mail-Seiten kommen
-    // aus dem Speicher der Lader).
-    if (!identical(old.portal, widget.portal) ||
-        old.members.length != widget.members.length) {
+    final before = {for (final m in old.members) m.accountId};
+    if (before.length != _ids.length || !before.containsAll(_ids)) {
       _rebuild();
+      return;
     }
+    // Neuer Portalstand: nur dessen Einträge ersetzen – kein neuer Feed,
+    // keine neuen Mail-Abfragen, die Liste springt nicht (Prüfbefund
+    // 03.12.26: vorher bei jedem Neuaufbau des Elternteils).
+    _feed.setItems(_portalLoader, _portalRows());
   }
 
   @override
@@ -185,34 +202,41 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     super.dispose();
   }
 
-  void _rebuild() {
-    _selection = _graph.store.selection(_ids);
+  List<(DateTime, _Entry)> _portalRows() {
     final q = _query?.toLowerCase();
-    final portalIds = {
+    final chosen = {
       for (final s in _selection)
         if (s is PortalSource) s.accountId,
     };
-    final rows = [
+    return [
       for (final r in widget.portal)
-        if (portalIds.contains(r.member.accountId))
+        if (chosen.contains(r.member.accountId))
           if (q == null ||
               r.item.subject.toLowerCase().contains(q) ||
               r.item.sender.toLowerCase().contains(q))
-            r,
+            (r.time, _PortalEntry(r) as _Entry),
     ];
+  }
+
+  /// Neuer Feed mit neuen Ladern: bei Auswahl, Suche, anderen Kindern oder
+  /// Ziehen zum Aktualisieren.
+  void _rebuild() {
+    final portalIds = _portalIds;
+    _selection = {
+      for (final s in _graph.store.selection(_ids))
+        if (s is! PortalSource || portalIds.contains(s.accountId)) s,
+    };
+    _portalLoader = _PortalLoader(_portalRows());
     final folders = [
       for (final s in _selection)
         if (s is FolderSource) s,
     ]..sort((a, b) => a.key.compareTo(b.key));
     _feed = MergedFeed<_Entry>([
-      _PortalLoader(rows),
-      for (final f in folders)
-        (_loaders['${f.key}|${_query ?? ''}'] ??= _FolderLoader(
-          _graph,
-          f,
-          _query,
-        ))..rewind(),
+      _portalLoader,
+      for (final f in folders) _FolderLoader(_graph, f, _query),
     ]);
+    _firstDone = false;
+    _metrics = null;
     for (final f in folders) {
       if (f.folderId != inboxAlias) unawaited(_loadNames(f.address));
     }
@@ -230,16 +254,48 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     }
   }
 
+  /// Nächste Seite; danach prüfen, ob die Liste schon bis unten gefüllt
+  /// ist. Ursache (Prüfbefund 03.12.26): Das Nachladen hing an einer
+  /// Fußzeile, die – als Sliver-Box – sofort gebaut wurde und so das ganze
+  /// Postfach lud. Jetzt entscheidet die Scroll-Lage ([_onScroll],
+  /// [_nearEnd]); ist die Liste kürzer als der Bildschirm, gilt sie als am
+  /// Ende und lädt weiter, bis sie es nicht mehr ist.
   Future<void> _more() async {
     final feed = _feed;
     final worked = await feed.loadMore();
-    if (worked && mounted && identical(feed, _feed)) setState(() {});
+    if (!mounted || !identical(feed, _feed)) return;
+    if (!_firstDone || worked) setState(() => _firstDone = true);
+    if (!worked) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(feed, _feed) && feed.hasMore && _nearEnd) {
+        unawaited(_more());
+      }
+    });
+  }
+
+  /// Weniger als etwa eine Bildschirmhöhe bis zum Ende – oder noch keine
+  /// Scroll-Lage bekannt (Liste passt ganz ins Bild).
+  bool get _nearEnd {
+    final m = _metrics;
+    return m == null || m.extentAfter < m.viewportDimension;
+  }
+
+  bool _onScroll(Notification n) {
+    final m = switch (n) {
+      ScrollNotification(:final metrics) => metrics,
+      ScrollMetricsNotification(:final metrics) => metrics,
+      _ => null,
+    };
+    if (m == null || m.axis != Axis.vertical) return false;
+    _metrics = m;
+    if (_feed.hasMore && !_feed.loading && _nearEnd) unawaited(_more());
+    return false;
   }
 
   Future<void> _refresh() async {
-    _loaders.clear();
     _names.clear();
-    await widget.base.onRefresh?.call();
+    _graph.forgetFolders();
+    await widget.page.onRefresh?.call();
     if (!mounted) return;
     setState(_rebuild);
   }
@@ -256,7 +312,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   }
 
   void _runSearch(String q) {
-    final v = q.trim();
+    final v = q.replaceAll('"', '').trim();
     setState(() {
       _query = v.isEmpty ? null : v;
       _rebuild();
@@ -274,18 +330,22 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     return t.mailChipNone;
   }
 
-  ({String? kids, int color}) _owners(String address) {
-    final a = _graph.store.accounts().where((x) => x.address == address);
-    final own = [
-      for (final m in widget.members)
-        if (a.any((x) => x.accountIds.contains(m.accountId))) m,
-    ];
-    return (
-      kids: widget.showKids
-          ? own.map((m) => kidLabel(m.snapshot)).join(' + ')
-          : null,
-      color: own.firstOrNull?.colorIndex ?? 0,
-    );
+  /// Kinder (Ansicht „Alle“) und Farbe je Adresse, einmal je Aufbau.
+  Map<String, ({String? kids, int color})> _owners() {
+    final out = <String, ({String? kids, int color})>{};
+    for (final a in _graph.store.accounts()) {
+      final own = [
+        for (final m in widget.members)
+          if (a.accountIds.contains(m.accountId)) m,
+      ];
+      out[a.address] = (
+        kids: widget.showKids
+            ? own.map((m) => kidLabel(m.snapshot)).join(' + ')
+            : null,
+        color: own.firstOrNull?.colorIndex ?? 0,
+      );
+    }
+    return out;
   }
 
   String _sourceLabel(ForkL10n t, FolderSource s) {
@@ -294,7 +354,12 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     return name == null ? t.mailAddress : '${t.mailAddress} · $name';
   }
 
-  MessageItem _item(ForkL10n t, _Entry e, DateTime now) => switch (e) {
+  MessageItem _item(
+    ForkL10n t,
+    _Entry e,
+    DateTime now,
+    Map<String, ({String? kids, int color})> owners,
+  ) => switch (e) {
     _PortalEntry(:final row) => MessageItem(
       id: row.item.id,
       subject: row.item.subject,
@@ -305,25 +370,22 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
       kidColor: row.item.kidColor ?? row.member.colorIndex,
       source: t.mailPortal,
     ),
-    _MailEntry(:final source, :final mail) => () {
-      final o = _owners(source.address);
-      return MessageItem(
-        id: 'mail|${source.key}|${mail.id}',
-        subject: mail.subject,
-        sender: mail.sender,
-        date: mailDateLabel(t, mail.received, now),
-        unread: !mail.read,
-        kidName: o.kids,
-        kidColor: o.color,
-        source: _sourceLabel(t, source),
-        attachment: mail.attachments,
-      );
-    }(),
+    _MailEntry(:final source, :final mail) => MessageItem(
+      id: 'mail|${source.key}|${mail.id}',
+      subject: mail.subject,
+      sender: mail.sender,
+      date: mailDateLabel(t, mail.received, now),
+      unread: !mail.read && !_readIds.contains(mail.id),
+      kidName: owners[source.address]?.kids,
+      kidColor: owners[source.address]?.color ?? 0,
+      source: _sourceLabel(t, source),
+      attachment: mail.attachments,
+    ),
   };
 
   List<String> _notes(ForkL10n t) {
     final ids = _ids;
-    final out = <String>[];
+    final out = [...widget.page.notes];
     for (final a in _graph.store.accounts()) {
       if (!a.needsLogin || !a.accountIds.any(ids.contains)) continue;
       out.add(t.mailNeedsLoginNote(a.address));
@@ -343,78 +405,70 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   Widget build(BuildContext context) {
     final t = context.t;
     final now = DateTime.now();
+    final owners = _owners();
     final entries = _feed.visible;
-    final items = [for (final e in entries) _item(t, e.data, now)];
+    final items = [for (final e in entries) _item(t, e.data, now, owners)];
     final byId = {for (final (i, e) in entries.indexed) items[i].id: e.data};
     final unread = items.where((i) => i.unread).length;
-    final base = widget.base;
-    return MessagesPage(
-      reports: base.reports,
-      onOpenReports: base.onOpenReports,
-      onCompose: base.onCompose,
-      onRefresh: _refresh,
-      // Zählt nur die geladenen Einträge – ältere ungelesene Mails, die
-      // noch nicht nachgeladen sind, fehlen in der Zahl (Grenze bewusst:
-      // die Zahl je Ordner kostete eine Abfrage mehr je Quelle).
-      headline: unread == 0 ? t.allRead : t.unreadShort(unread),
-      loading: entries.isEmpty && (_feed.hasMore || base.loading),
-      notes: _notes(t),
-      toolbar: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: _SourceChip(label: _chipLabel(t), onTap: _pick),
-        ),
-        _SearchField(
-          controller: _search,
-          onSubmit: _runSearch,
-          active: _query != null,
-          onClear: () {
-            _search.clear();
-            _runSearch('');
-          },
-        ),
-      ],
-      items: items,
-      footer: _feed.hasMore && entries.isNotEmpty
-          ? _LoadMore(onVisible: _more, label: t.mailLoadingMore)
-          : null,
-      onOpen: (item) async {
-        final e = byId[item.id];
-        switch (e) {
-          case _PortalEntry(:final row):
-            await widget.onOpenPortal(row);
-          case _MailEntry(:final source, :final mail):
-            final kids = _owners(source.address).kids;
-            final read = await pushInTab<bool>(
-              context,
-              (_) => MailDetailPage(
-                address: source.address,
-                id: mail.id,
-                unread: !mail.read,
-                origin: [?kids, _sourceLabel(t, source)].join(' · '),
-                color: _owners(source.address).color,
-              ),
-            );
-            if (read == true && !mail.read && mounted) {
-              final hit = _feed.visible.where(
-                (x) => switch (x.data) {
-                  _MailEntry(mail: final m) => identical(m, mail),
-                  _ => false,
-                },
+    final page = widget.page;
+    return NotificationListener<Notification>(
+      onNotification: _onScroll,
+      child: MessagesPage(
+        reports: page.reports,
+        onOpenReports: page.onOpenReports,
+        onCompose: page.onCompose,
+        onRefresh: _refresh,
+        // Zählt nur die geladenen Einträge – ältere ungelesene Mails, die
+        // noch nicht nachgeladen sind, fehlen in der Zahl (Grenze bewusst:
+        // die Zahl je Ordner kostete eine Abfrage mehr je Quelle).
+        headline: unread == 0 ? t.allRead : t.unreadShort(unread),
+        loading: entries.isEmpty && (!_firstDone || page.loading),
+        notes: _notes(t),
+        toolbar: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: _SourceChip(label: _chipLabel(t), onTap: _pick),
+          ),
+          _SearchField(
+            controller: _search,
+            onSubmit: _runSearch,
+            active: _query != null,
+            onClear: () {
+              _search.clear();
+              _runSearch('');
+            },
+          ),
+        ],
+        items: items,
+        footer: _feed.hasMore && entries.isNotEmpty
+            ? Center(
+                child: Text(t.mailLoadingMore, style: Kit.of(context).meta),
+              )
+            : null,
+        onOpen: (item) async {
+          switch (byId[item.id]) {
+            case _PortalEntry(:final row):
+              await widget.onOpenPortal(row);
+            case _MailEntry(:final source, :final mail):
+              final o = owners[source.address];
+              final read = await pushInTab<bool>(
+                context,
+                (_) => MailDetailPage(
+                  address: source.address,
+                  id: mail.id,
+                  unread: !mail.read && !_readIds.contains(mail.id),
+                  origin: [?o?.kids, _sourceLabel(t, source)].join(' · '),
+                  color: o?.color ?? 0,
+                ),
               );
-              if (hit.isNotEmpty) {
-                setState(
-                  () => _feed.replace(
-                    hit.first,
-                    _MailEntry(source, mail.asRead()),
-                  ),
-                );
+              if (read == true && mounted) {
+                setState(() => _readIds.add(mail.id));
               }
-            }
-          case null:
-            break;
-        }
-      },
+            case null:
+              break;
+          }
+        },
+      ),
     );
   }
 }
@@ -501,37 +555,4 @@ class _SearchField extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Fußzeile, die beim Erscheinen (Liste ans Ende gescrollt) nachlädt.
-class _LoadMore extends StatefulWidget {
-  const _LoadMore({required this.onVisible, required this.label});
-
-  final Future<void> Function() onVisible;
-  final String label;
-
-  @override
-  State<_LoadMore> createState() => _LoadMoreState();
-}
-
-class _LoadMoreState extends State<_LoadMore> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => widget.onVisible());
-  }
-
-  @override
-  void didUpdateWidget(_LoadMore old) {
-    super.didUpdateWidget(old);
-    // Nach einer geladenen Seite steht die Fußzeile womöglich noch im
-    // Bild (kurze Seite): dann gleich die nächste.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onVisible();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      Center(child: Text(widget.label, style: Kit.of(context).meta));
 }

@@ -123,7 +123,14 @@ class MsMail {
     if (access == null || refresh == null) {
       throw const MsLoginRejected('no_refresh_token');
     }
-    final d = dio ?? Dio();
+    final d =
+        dio ??
+        Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 15),
+          ),
+        );
     try {
       final me = await d.get<Map<String, dynamic>>(
         '$graph/me',
@@ -153,7 +160,14 @@ class MsMail {
   /// interaction_required: Freigabe fehlt), wirft es [MsLoginRejected];
   /// Netzfehler gehen unverändert durch (dann später erneut versuchen).
   static Future<MsTokens> refresh(String refreshToken, {Dio? dio}) async {
-    final d = dio ?? Dio();
+    final d =
+        dio ??
+        Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 15),
+          ),
+        );
     try {
       final r = await d.post<Map<String, dynamic>>(
         '$_base/token',

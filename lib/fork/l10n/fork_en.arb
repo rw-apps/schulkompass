@@ -954,5 +954,6 @@
   "mailDisconnect": "Disconnect",
   "mailRelogin": "Sign in again",
   "mailDisconnectText": "Disconnect: the app forgets the sign-in; nothing changes in the mailbox itself. Sign in again: if the sign-in expired or the password changed.",
-  "mailHasAttachment": "with attachment"
+  "mailHasAttachment": "with attachment",
+  "mailReloginOther": "You signed in as {address} – not connected. Sign in with the existing address, or disconnect it and connect again."
 }

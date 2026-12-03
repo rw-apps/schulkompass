@@ -96,8 +96,9 @@ class MessagesPage extends StatelessWidget {
   /// Hinweise über der Liste (Quelle nicht erreichbar, neu anmelden).
   final List<String> notes;
 
-  /// Unter der Liste (älteres Nachladen); wird erst gebaut, wenn man ans
-  /// Ende scrollt (Sliver), und kann dann nachladen.
+  /// Unter der Liste (Hinweis „Ältere Nachrichten werden geladen …“). Nur
+  /// Anzeige: Eine Sliver-Box baut ihr Kind sofort, nicht erst am Ende –
+  /// das Nachladen steuert die Scroll-Lage (combined_messages.dart).
   final Widget? footer;
 
   /// Ersetzt „N ungelesen“ unter der Überschrift (gemischte Liste zählt

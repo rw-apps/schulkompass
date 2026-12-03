@@ -17,8 +17,11 @@ import '../kit.dart';
 /// Eine Mail einer Elternadresse (Entwurf mail-detail, Abnahme 03.12.26):
 /// Herkunft, Betreff, Von/An/Zeit, Anhänge, Text. Beim Öffnen einer
 /// ungelesenen Mail markiert die App sie als gelesen – im Postfach, also
-/// auch in Outlook. Gibt `true` zurück, wenn das geklappt hat (die Liste
-/// nimmt dann den Punkt weg, combined_messages.dart).
+/// auch in Outlook. Gibt `true` zurück, wenn das Markieren geklappt hat
+/// oder beim Zurückgehen noch läuft (die Liste nimmt dann den Punkt weg,
+/// combined_messages.dart). Grenze: Schlägt ein noch laufendes Markieren
+/// danach fehl, fehlt der Punkt in der Liste bis zum nächsten Laden,
+/// obwohl die Mail im Postfach ungelesen ist.
 ///
 /// Text: als reiner Text von Microsoft angefordert (mail_graph.dart
 /// MailGraph.message) – keine nachgeladenen Bilder, keine Zählpixel. Was
@@ -47,7 +50,10 @@ class MailDetailPage extends ConsumerStatefulWidget {
 
 class _MailDetailPageState extends ConsumerState<MailDetailPage> {
   late final Future<MailDetail> _mail = _load();
-  bool _read = false;
+
+  /// null = nicht nötig/noch nicht begonnen, false = läuft oder geklappt,
+  /// true = fehlgeschlagen.
+  bool? _markFailed;
   String? _opening;
   String? _attError;
 
@@ -57,10 +63,16 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     if (widget.unread && !d.read) {
       // Nicht abwarten: Die Mail soll sofort erscheinen; schlägt das
       // Markieren fehl, bleibt der Punkt in der Liste (ehrlich).
+      _markFailed = false;
       unawaited(
-        g.markRead(widget.address, widget.id).then((_) {
-          _read = true;
-        }, onError: (Object _) {}),
+        g
+            .markRead(widget.address, widget.id)
+            .then(
+              (_) {},
+              onError: (Object _) {
+                _markFailed = true;
+              },
+            ),
       );
     }
     return d;
@@ -81,7 +93,17 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         '${(await getTemporaryDirectory()).path}/mail/${widget.id.hashCode}',
       );
       await dir.create(recursive: true);
-      final safe = a.name.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_');
+      // Pfadteile und Steuerzeichen ersetzen, Länge begrenzen (Dateisysteme
+      // erlauben 255 Byte; Umlaute zählen doppelt). Die Endung bleibt, damit
+      // das passende Programm öffnet.
+      var safe = a.name.replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '_');
+      if (safe.length > 100) {
+        final dot = safe.lastIndexOf('.');
+        final ext = dot > 0 && safe.length - dot <= 10
+            ? safe.substring(dot)
+            : '';
+        safe = safe.substring(0, 100 - ext.length) + ext;
+      }
       final f = File('${dir.path}/${safe.isEmpty ? 'anhang' : safe}');
       await f.writeAsBytes(bytes, flush: true);
       final r = await OpenFile.open(f.path);
@@ -103,7 +125,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     return PopScope<bool>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) Navigator.of(context).pop(_read);
+        if (!didPop) Navigator.of(context).pop(_markFailed == false);
       },
       child: Scaffold(
         backgroundColor: k.p.bg,
@@ -254,6 +276,6 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       );
       return '${f.format(b / (1024 * 1024))} MB';
     }
-    return '${(b / 1024).ceil()} KB';
+    return '${(b / 1024).ceil().clamp(1, 1024)} KB';
   }
 }

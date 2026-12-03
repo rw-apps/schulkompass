@@ -456,14 +456,19 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
     }
   }
 
-  Future<void> _mailConnect(FamilyMember m) async {
+  Future<void> _mailConnect(FamilyMember m, {String? expect}) async {
     try {
-      await connectMailbox(ref, m.accountId);
+      await connectMailbox(ref, m.accountId, expect: expect);
     } catch (e) {
       if (!mounted) return;
+      final t = context.t;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${context.t.mailConnectFailed} ${describeMsError(e)}'),
+          content: Text(
+            e is MailOtherAccount
+                ? t.mailReloginOther(e.address)
+                : '${t.mailConnectFailed} ${describeMsError(e)}',
+          ),
         ),
       );
     }
@@ -497,9 +502,10 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
     if (!mounted) return;
     switch (action) {
       case 'login':
-        await _mailConnect(m);
+        await _mailConnect(m, expect: address);
       case 'unlink':
         await mailStoreOf(ref).unlink(m.accountId, address);
+        await clearMailFiles();
     }
   }
 

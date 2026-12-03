@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liblanis/liblanis.dart' show sharedOverAccountSettingsProvider;
 
@@ -37,9 +40,19 @@ set debugMailGraph(MailGraph? g) => _graph = g;
 /// Elternadresse für Konto [accountId] anmelden und merken. Liefert die
 /// Adresse, null bei Abbruch; Fehler gehen an den Aufrufer (er zeigt sie,
 /// describeMsError).
-Future<String?> connectMailbox(WidgetRef ref, int accountId) async {
+///
+/// Mit [expect] (Neu anmelden): Meldet sich jemand im Microsoft-Blatt mit
+/// einem anderen Konto an, wird nichts verbunden ([MailOtherAccount]).
+/// Ursache (Prüfbefund 03.12.26): Sonst käme still eine zweite Adresse
+/// dazu, und die alte bliebe abgelaufen stehen.
+Future<String?> connectMailbox(
+  WidgetRef ref,
+  int accountId, {
+  String? expect,
+}) async {
   final c = await MsMail.connect();
   if (c == null) return null;
+  if (expect != null && c.address != expect) throw MailOtherAccount(c.address);
   final graph = mailGraphOf(ref);
   await graph.store.link(accountId, c.address, c.refreshToken);
   graph.prime(c.address, c.accessToken, c.until);
@@ -59,4 +72,20 @@ String mailDateLabel(ForkL10n t, DateTime? d, DateTime now) {
     return t.mailYesterday(formatTime(d));
   }
   return formatDate(t, t.dateShort, d);
+}
+
+class MailOtherAccount implements Exception {
+  const MailOtherAccount(this.address);
+  final String address;
+}
+
+/// Geöffnete Anhänge im Zwischenspeicher löschen (mail_detail_page.dart
+/// legt sie unter „mail/“ ab) – beim Trennen einer Adresse und beim
+/// Entfernen eines Kontos, damit keine persönlichen Dateien liegen
+/// bleiben. Sonst räumt das System den Zwischenspeicher bei Platzmangel.
+Future<void> clearMailFiles() async {
+  try {
+    final d = Directory('${(await getTemporaryDirectory()).path}/mail');
+    if (await d.exists()) await d.delete(recursive: true);
+  } catch (_) {}
 }

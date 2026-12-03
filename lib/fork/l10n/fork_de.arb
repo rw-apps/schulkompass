@@ -2367,5 +2367,7 @@
   "mailDisconnect": "Trennen",
   "mailRelogin": "Neu anmelden",
   "mailDisconnectText": "Trennen: Die App vergisst die Anmeldung; im Postfach selbst ändert sich nichts. Neu anmelden: bei abgelaufener Anmeldung oder geändertem Passwort.",
-  "mailHasAttachment": "mit Anhang"
+  "mailHasAttachment": "mit Anhang",
+  "mailReloginOther": "Angemeldet war {address} – nicht verbunden. Bitte mit der bisherigen Adresse anmelden oder sie trennen und neu verbinden.",
+  "@mailReloginOther": {"placeholders": {"address": {"type": "String"}}}
 }
