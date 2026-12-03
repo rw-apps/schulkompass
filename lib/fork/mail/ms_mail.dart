@@ -16,8 +16,13 @@ import 'package:flutter_appauth/flutter_appauth.dart';
 /// Entwicklers, mehrinstanzenfähig, öffentlicher Client ohne Geheimnis).
 /// Grenze: Ob Eltern selbst zustimmen dürfen oder die Schul-IT die App
 /// freigeben muss, legt jede Schule fest – genau das soll der Test zeigen.
-/// Nichts wird gespeichert: Zugriffs- und Erneuerungsschlüssel verfallen mit
-/// dem Verlassen der Testseite.
+/// Die App bewahrt nichts auf: Das Zugriffstoken lebt nur während des Tests
+/// (mail_test_page.dart _run), das Erneuerungstoken wird verworfen. Gültig
+/// bleiben beide bei Microsoft bis zum Ablauf, und die Microsoft-Anmeldung
+/// bleibt als Cookie im Browser (Custom Tabs teilen Chromes Cookies).
+/// Datenschutz: PRIVACY.md nennt Microsoft noch nicht – nötig, bevor die
+/// Funktion außerhalb der Entwickler-Freischaltung sichtbar wird (Prüfbefund
+/// 03.12.26; gemeinsam mit der Überarbeitung für den Play Store).
 class MsMail {
   /// Anwendungs-ID (Client) der Registrierung vom 03.12.26. Nicht geheim:
   /// Sie steht bei jeder Anmeldung in der Adresse.
@@ -31,7 +36,8 @@ class MsMail {
   /// „organizations“: nur Schul- und Arbeitskonten (mehrere Mandanten), keine
   /// privaten Microsoft-Konten. Endpunkte fest statt Discovery – dessen
   /// „issuer“ enthält bei „organizations“ einen Platzhalter, und ohne
-  /// openid-Bereich prüft AppAuth kein ID-Token.
+  /// openid-Bereich liefert Microsoft kein id_token, und AppAuth prüft nur ein
+  /// vorhandenes (Prüfbefund 03.12.26).
   static const _base =
       'https://login.microsoftonline.com/organizations/oauth2/v2.0';
 
@@ -46,11 +52,22 @@ class MsMail {
     'Mail.Send',
   ];
 
+  /// Nur lesen – zum Vergleich im Test. Grenze von [scopes]: Microsoft stuft
+  /// Mail.ReadWrite/Mail.Send als riskanter ein; bei nicht verifizierten
+  /// Herausgebern kann Entra dafür eine Administratorfreigabe verlangen
+  /// („risk-based step-up consent“), auch wo Eltern sonst selbst zustimmen
+  /// dürften. Der zweite Knopf zeigt, ob es am Umfang liegt (Prüfbefund
+  /// 03.12.26).
+  static const readScopes = ['offline_access', 'User.Read', 'Mail.Read'];
+
   static const graph = 'https://graph.microsoft.com/v1.0';
 
   /// Anmelden im Browser-Tab (Custom Tab); liefert das Zugriffstoken oder
   /// null bei Abbruch durch den Nutzer.
-  static Future<String?> signIn({FlutterAppAuth? appAuth}) async {
+  static Future<String?> signIn({
+    FlutterAppAuth? appAuth,
+    List<String> scopes = MsMail.scopes,
+  }) async {
     final auth = appAuth ?? const FlutterAppAuth();
     try {
       final r = await auth.authorizeAndExchangeCode(
@@ -142,7 +159,7 @@ MsMailProbe parseProbe(Map<String, dynamic> me, Map<String, dynamic> inbox) {
 
 /// Kurze Fehlerbeschreibung für die Testseite: Microsoft-Fehlercode (z. B.
 /// AADSTS65001 – Zustimmung fehlt, ErrorAccessDenied) statt Stapelspur,
-/// damit Reinhard sie weitergeben kann.
+/// damit man sie weitergeben kann.
 String describeMsError(Object e) {
   if (e is DioException) {
     final data = e.response?.data;
@@ -150,7 +167,10 @@ String describeMsError(Object e) {
       final err = data['error'] as Map;
       return '${e.response?.statusCode} · ${err['code']}: ${err['message']}';
     }
-    return '${e.response?.statusCode ?? e.type.name} · ${e.message}';
+    return [
+      '${e.response?.statusCode ?? e.type.name}',
+      if (e.message != null) e.message!,
+    ].join(' · ');
   }
   if (e is FlutterAppAuthPlatformException) {
     final d = e.platformErrorDetails;

@@ -68,7 +68,9 @@ android {
         // Rücksprung aus dem Browser über io.github.rwapps.sph://oauth. Muss
         // genau so in der App-Registrierung bei Microsoft stehen; klein
         // geschrieben (Hinweis im README von flutter_appauth). `+=`, nicht
-        // `=`, sonst gehen Platzhalter des Flutter-Plugins verloren.
+        // `=`, sonst gehen Platzhalter des Flutter-Plugins verloren. Grenze:
+        // Der Debug-Build (.debug) meldet dasselbe Schema an; sind beide
+        // installiert, fragt Android beim Rücksprung, welche App öffnen soll.
         manifestPlaceholders += [appAuthRedirectScheme: 'io.github.rwapps.sph']
     }
 

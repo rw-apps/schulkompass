@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../error_log.dart';
 import '../../l10n/l10n.dart';
 import '../../mail/ms_mail.dart';
 import '../kit.dart';
@@ -30,23 +29,24 @@ class _MailTestPageState extends State<MailTestPage> {
   bool _cancelled = false;
   bool _busy = false;
 
-  Future<void> _run() async {
+  Future<void> _run(List<String> scopes) async {
     setState(() {
       _busy = true;
       _error = null;
       _cancelled = false;
     });
     try {
-      final token = await MsMail.signIn();
+      final token = await MsMail.signIn(scopes: scopes);
       if (token == null) {
         if (mounted) setState(() => _cancelled = true);
         return;
       }
       final r = await MsMail.probe(token);
       if (mounted) setState(() => _result = r);
-    } catch (e, st) {
-      // Nur die technische Kennung ins Fehlerprotokoll (keine Inhalte).
-      ErrorLog.instance.record('fork/mail-test', e, st);
+    } catch (e) {
+      // Bewusst nicht ins Fehlerprotokoll: faultTag (portal_fault.dart)
+      // würde einen Graph-5xx als „Portal 5xx“ beschriften, und der Test
+      // zeigt den Fehler ohnehin selbst an (Prüfbefund 03.12.26).
       if (mounted) setState(() => _error = describeMsError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -74,7 +74,7 @@ class _MailTestPageState extends State<MailTestPage> {
           Text(t.mailTestAdminHint, style: k.meta),
           const SizedBox(height: Sp.l),
           FilledButton.icon(
-            onPressed: _busy ? null : _run,
+            onPressed: _busy ? null : () => _run(MsMail.scopes),
             icon: _busy
                 ? const SizedBox.square(
                     dimension: Sz.navIcon,
@@ -82,6 +82,11 @@ class _MailTestPageState extends State<MailTestPage> {
                   )
                 : const Icon(Icons.login),
             label: Text(t.mailTestRun),
+          ),
+          const SizedBox(height: Sp.s),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _run(MsMail.readScopes),
+            child: Text(t.mailTestRunRead),
           ),
           const SizedBox(height: Sp.l),
           if (_cancelled) Text(t.mailTestCancelled, style: k.meta),
@@ -106,12 +111,7 @@ class _MailTestPageState extends State<MailTestPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        m.subject,
-                        style: m.read
-                            ? k.body
-                            : k.body.copyWith(fontWeight: FontWeight.w700),
-                      ),
+                      Text(m.subject, style: m.read ? k.body : k.tileTitle),
                       if (m.received != null)
                         Text(
                           '${formatDate(t, t.dateShort, m.received!)} '

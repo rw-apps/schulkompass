@@ -2309,12 +2309,13 @@
   "consentReminder": "Bitte öffne die App und bestätige den aktualisierten Datenschutzhinweis – bis dahin gibt es keine Benachrichtigungen.",
   "mailTestTitle": "E-Mail-Anmeldung testen",
   "mailTestDetail": "Eltern-E-Mail bei Microsoft 365 – Test für die Entwicklung",
-  "mailTestIntro": "Meldet sich über die Microsoft-Seite an und zeigt die letzten fünf Mails im Posteingang. Die App speichert dabei nichts; die Daten gehen nur zwischen diesem Gerät und Microsoft.",
+  "mailTestIntro": "Meldet sich über die Microsoft-Seite an und zeigt die letzten fünf Mails im Posteingang. Die App bewahrt dabei nichts auf; die Daten gehen nur zwischen diesem Gerät und Microsoft. Die Anmeldung merkt sich der Browser.",
   "mailTestRun": "Bei Microsoft anmelden",
   "mailTestOk": "Zugriff klappt: {account}",
   "@mailTestOk": {"placeholders": {"account": {"type": "String"}}},
   "mailTestEmpty": "Der Posteingang ist leer.",
   "mailTestFailed": "Anmeldung fehlgeschlagen",
   "mailTestCancelled": "Anmeldung abgebrochen.",
-  "mailTestAdminHint": "Zeigt Microsoft „Administratorgenehmigung erforderlich“, muss die IT der Schule die App einmal freigeben."
+  "mailTestAdminHint": "Zeigt Microsoft „Administratorgenehmigung erforderlich“, muss die IT der Schule die App einmal freigeben.",
+  "mailTestRunRead": "Nur Leserecht testen"
 }

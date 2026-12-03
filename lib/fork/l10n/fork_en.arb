@@ -910,11 +910,12 @@
   "consentReminder": "Please open the app and confirm the updated privacy notice – until then there are no notifications.",
   "mailTestTitle": "Test e-mail sign-in",
   "mailTestDetail": "Parent e-mail on Microsoft 365 – development test",
-  "mailTestIntro": "Signs in via the Microsoft page and shows the last five messages in the inbox. The app stores nothing; data only goes between this device and Microsoft.",
+  "mailTestIntro": "Signs in via the Microsoft page and shows the last five messages in the inbox. The app keeps nothing; data only goes between this device and Microsoft. The browser remembers the sign-in.",
   "mailTestRun": "Sign in with Microsoft",
   "mailTestOk": "Access works: {account}",
   "mailTestEmpty": "The inbox is empty.",
   "mailTestFailed": "Sign-in failed",
   "mailTestCancelled": "Sign-in cancelled.",
-  "mailTestAdminHint": "If Microsoft shows “Admin approval required”, the school's IT has to approve the app once."
+  "mailTestAdminHint": "If Microsoft shows “Admin approval required”, the school's IT has to approve the app once.",
+  "mailTestRunRead": "Test read-only access"
 }

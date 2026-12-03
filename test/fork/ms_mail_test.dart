@@ -1,5 +1,7 @@
 // Eltern-E-Mail über Microsoft 365 (Wunsch 03.12.26) – Auswertung der
 // Graph-Antworten und Testseite, ohne Netz; alle Daten erfunden.
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +52,13 @@ void main() {
   });
 
   test('Registrierung: Umleitung passt zum Android-Schema', () {
-    expect(MsMail.redirectUri, startsWith('io.github.rwapps.sph://'));
+    final gradle = File('android/app/build.gradle').readAsStringSync();
+    final scheme = RegExp(
+      r"appAuthRedirectScheme:\s*'([^']+)'",
+    ).firstMatch(gradle)?.group(1);
+    expect(scheme, isNotNull);
+    expect(MsMail.redirectUri, startsWith('$scheme://'));
+    expect(MsMail.readScopes, isNot(contains('Mail.Send')));
     expect(MsMail.scopes, containsAll(['Mail.ReadWrite', 'offline_access']));
   });
 
