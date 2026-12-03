@@ -60,12 +60,14 @@ class PaymentPreview {
   final DateTime? due;
 }
 
-/// „1.234,50 €“ ohne Währungszeichen: „1.234,50“.
-String formatCents(int cents) {
+/// „1.234,50 €“ ohne Währungszeichen: „1.234,50“; [group] false ohne
+/// Tausenderpunkt („1234,50“) zum Kopieren – manche Banking-Felder lesen
+/// den Punkt als Dezimaltrenner (Nachprüfung 04.12.26).
+String formatCents(int cents, {bool group = true}) {
   final euros = (cents ~/ 100).toString();
   final grouped = StringBuffer();
   for (var i = 0; i < euros.length; i++) {
-    if (i > 0 && (euros.length - i) % 3 == 0) grouped.write('.');
+    if (group && i > 0 && (euros.length - i) % 3 == 0) grouped.write('.');
     grouped.write(euros[i]);
   }
   return '$grouped,${(cents % 100).toString().padLeft(2, '0')}';
@@ -100,10 +102,17 @@ const _months = {
   'dezember': 12,
 };
 
+/// Frist hinter „überweisen“ (bzw. „in Höhe von“), nicht im ganzen Text:
+/// Ein Posten „Skifahrt vom 10. bis 15. März“ ergäbe sonst eine falsche,
+/// womöglich zu späte Frist (Nachprüfung 04.12.26). Ohne diesen Satz keine
+/// Frist.
 DateTime? _due(String flat) {
+  final anchor = RegExp(r'überweisen|in Höhe von').firstMatch(flat);
+  if (anchor == null) return null;
+  final tail = flat.substring(anchor.start);
   final named = RegExp(
-    r'bis(?: zum)? (\d{1,2})\. ?([A-Za-zÄäÖöÜü]+) (\d{4})',
-  ).firstMatch(flat);
+    r'\bbis(?: zum)? (\d{1,2})\. ?([A-Za-zÄäÖöÜü]+) (\d{4})',
+  ).firstMatch(tail);
   if (named != null) {
     final m = _months[named[2]!.toLowerCase()];
     if (m != null) {
@@ -111,8 +120,8 @@ DateTime? _due(String flat) {
     }
   }
   final num = RegExp(
-    r'bis(?: zum)? (\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b',
-  ).firstMatch(flat);
+    r'\bbis(?: zum)? (\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b',
+  ).firstMatch(tail);
   if (num != null) {
     var y = int.parse(num[3]!);
     if (y < 100) y += 2000;
@@ -127,28 +136,50 @@ DateTime? _date(int y, int m, int d) {
   return r.year == y && r.month == m && r.day == d ? r : null;
 }
 
-/// Posten zwischen „… für Ihr Kind an:“ und „Summe“; Summe aus „Summe“,
-/// sonst „in Höhe von“, sonst der einzige Posten.
-({List<PaymentItem> items, int? total}) _amounts(String flat) {
+/// Posten zwischen „… für Ihr Kind an:“ und „Summe“ (bzw. „Bitte
+/// überweisen“); Summe aus „Summe“, sonst „Betrag in Höhe von“.
+///
+/// Abgleich statt erstem Treffer (Nachprüfung 04.12.26: Summe 250 bei
+/// Posten 280 ergab 250 zum Kopieren): Widersprechen sich Summe, „in Höhe
+/// von“ und Summe der Posten, gilt die Mail nicht als Zahlung – lieber
+/// keine Karte als ein falscher Betrag. Ein negativer Posten (Gutschrift)
+/// ebenso. Nur mit [single] zählt ein einzelner Posten ohne Summe (nicht
+/// in der Vorschau: Dort kann nach dem ersten Posten abgeschnitten sein).
+({List<PaymentItem> items, int? total}) _amounts(
+  String flat, {
+  required bool single,
+}) {
+  const none = (items: <PaymentItem>[], total: null);
   final start = RegExp(r'(?:Kind|Kinder) an:').firstMatch(flat);
   final sum = RegExp('Summe:? ?$_amount').firstMatch(flat);
+  final hoehe = RegExp('Betrag in Höhe von ?$_amount').firstMatch(flat);
   final items = <PaymentItem>[];
+  var closed = false;
   if (start != null) {
-    final end = sum?.start ?? flat.length;
-    if (end > start.end) {
-      final section = flat.substring(start.end, end);
-      for (final m in RegExp('(.+?) ?$_amount').allMatches(section)) {
-        final label = m[1]!.trim();
-        if (label.isNotEmpty) items.add(PaymentItem(label, _cents(m[2]!)));
-      }
+    final ends = [
+      ?sum?.start,
+      ?RegExp(r'Bitte überweisen|Betrag in Höhe von').firstMatch(flat)?.start,
+    ].where((e) => e > start.end).toList()..sort();
+    closed = ends.isNotEmpty;
+    final section = flat.substring(
+      start.end,
+      closed ? ends.first : flat.length,
+    );
+    if (RegExp('[-−] ?$_amount').hasMatch(section)) return none;
+    for (final m in RegExp('(.+?) ?$_amount').allMatches(section)) {
+      final label = m[1]!.trim();
+      if (label.isNotEmpty) items.add(PaymentItem(label, _cents(m[2]!)));
     }
   }
-  int? total;
-  if (sum != null) {
-    total = _cents(sum[1]!);
-  } else if (RegExp('in Höhe von ?$_amount').firstMatch(flat) case final h?) {
-    total = _cents(h[1]!);
-  } else if (items.length == 1) {
+  final s = sum == null ? null : _cents(sum[1]!);
+  final h = hoehe == null ? null : _cents(hoehe[1]!);
+  if (s != null && h != null && s != h) return none;
+  var total = s ?? h;
+  final itemSum = items.fold(0, (a, i) => a + i.cents);
+  if (total != null && items.isNotEmpty && closed && itemSum != total) {
+    return none;
+  }
+  if (total == null && single && closed && items.length == 1) {
     total = items.single.cents;
   }
   return (items: items, total: total);
@@ -186,17 +217,12 @@ const _ibanLength = {
   'CZ': 24,
 };
 
-/// IBAN hinter „IBAN:“. Im flachen Text folgt direkt „BIC: …“; die
+/// Eine IBAN hinter „IBAN:“. Im flachen Text folgt direkt „BIC: …“; die
 /// Gruppen-Regel schluckte dabei Buchstaben von „BIC“ mit. Deshalb an der
 /// nächsten Angabe abschneiden und die Länge des Landes nehmen. Belegt:
 /// „…2051BI“ hat zufällig ebenfalls eine gültige Prüfziffer (Test
 /// payment_test.dart), die Prüfziffer allein reicht also nicht.
-String? _iban(String flat) {
-  final m = RegExp(
-    r'IBAN:? ?([A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,34})',
-  ).firstMatch(flat);
-  if (m == null) return null;
-  var raw = m[1]!;
+String? _ibanAt(String raw) {
   final stop = RegExp(r' ?(?:BIC|Bank|Kontoinhaber|SWIFT)').firstMatch(raw);
   if (stop != null) raw = raw.substring(0, stop.start);
   final compact = raw.replaceAll(' ', '');
@@ -214,58 +240,79 @@ String? _iban(String flat) {
   return null;
 }
 
+/// Genau eine gültige IBAN im Text, sonst null: Stehen zwei Konten da (z. B.
+/// Förderverein und Schule), wüsste die App nicht, welches gemeint ist
+/// (Nachprüfung 04.12.26).
+String? _iban(String flat) {
+  final found = <String>{
+    for (final m in RegExp(
+      r'IBAN:? ?([A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,34})',
+    ).allMatches(flat))
+      ?_ibanAt(m[1]!),
+  };
+  return found.length == 1 ? found.single : null;
+}
+
 String? _after(String flat, String label, String stop) {
   final m = RegExp('$label ?(.+?) ?(?=$stop|\$)').firstMatch(flat);
   final v = m?[1]?.trim();
   return v == null || v.isEmpty ? null : v;
 }
 
-/// Verwendungszweck: erste Zeile mit Text nach „Verwendungszweck …:“ –
-/// zeilenweise, weil der Zweck selbst Leerzeichen und Kommas trägt; ohne
-/// Zeilen der flache Text bis „Wenn Sie …“/„Mit freundlichen“. Höchstens
-/// 140 Zeichen (SEPA).
+const _closing =
+    r'Wenn Sie|Mit freundlichen|Vielen Dank|Bei Fragen|Bitte beachten';
+
+/// Verwendungszweck: Text nach „Verwendungszweck …:“ in derselben Zeile,
+/// sonst die nächste Zeile mit Text; besteht sie nur aus Ziffern, gehört
+/// die folgende Zeile (Name, Klasse) dazu – falls Microsoft beides trennt.
+///
+/// Lieber null als falsch (Nachprüfung 04.12.26): kein Zweck, eine
+/// Schlussformel als Zweck, mehr als 140 Zeichen (SEPA) oder ein ganzer
+/// Satz (Satzzeichen mitten im Text) ergeben null statt eines gekürzten
+/// oder zu langen Werts. Grenze: Verlangt mindestens vier Ziffern (Vorlage:
+/// Ziffernblock, dann Name); ein Zweck ohne Ziffern gilt nicht.
 String? _purpose(String body) {
   final lines = body.replaceAll(' ', ' ').split(RegExp(r'\r?\n'));
+  final closing = RegExp('^(?:$_closing)');
   for (var i = 0; i < lines.length; i++) {
     final at = lines[i].indexOf('Verwendungszweck');
     if (at < 0) continue;
     final colon = lines[i].indexOf(':', at);
-    final same = colon < 0
-        ? ''
-        : _endText(_flat(lines[i].substring(colon + 1)));
-    if (same.isNotEmpty) return _cap(same);
-    for (var j = i + 1; j < lines.length; j++) {
-      final v = _flat(lines[j]);
-      if (v.isEmpty) continue;
-      if (v.startsWith('Wenn Sie') || v.startsWith('Mit freundlichen')) {
-        break;
+    var v = colon < 0 ? '' : _endText(_flat(lines[i].substring(colon + 1)));
+    if (v.isEmpty) {
+      final next = [
+        for (var j = i + 1; j < lines.length; j++)
+          if (_flat(lines[j]) case final l when l.isNotEmpty) l,
+      ];
+      if (next.isEmpty || closing.hasMatch(next.first)) return null;
+      v = next.first;
+      if (RegExp(r'^[\d ]+$').hasMatch(v) &&
+          next.length > 1 &&
+          !closing.hasMatch(next[1])) {
+        v = '$v ${next[1]}';
       }
-      return _cap(v);
     }
-    break;
+    if (closing.hasMatch(v) || v.length > 140) return null;
+    if (RegExp(r'[!?]|\.\s+[A-ZÄÖÜ]').hasMatch(v)) return null;
+    if (RegExp(r'\d').allMatches(v).length < 4) return null;
+    return v;
   }
-  final m = RegExp(
-    r'Verwendungszweck[^:]*: ?(.+?) ?(?=Wenn Sie|Mit freundlichen|$)',
-  ).firstMatch(_flat(body));
-  final v = m?[1]?.trim();
-  return v == null || v.isEmpty ? null : _cap(v);
+  return null;
 }
 
 /// Schlussformeln abschneiden – steht alles in einer Zeile, folgen sie
 /// direkt auf den Zweck.
 String _endText(String s) {
-  final m = RegExp(r' ?(?:Wenn Sie|Mit freundlichen)').firstMatch(s);
+  final m = RegExp(' ?(?:$_closing)').firstMatch(s);
   return (m == null ? s : s.substring(0, m.start)).trim();
 }
-
-String _cap(String s) => s.length > 140 ? s.substring(0, 140) : s;
 
 PaymentRequest? parsePaymentRequest(String subject, String body) {
   if (!_mentions(subject, body)) return null;
   final flat = _flat(body);
   final iban = _iban(flat);
   final purpose = _purpose(body);
-  final a = _amounts(flat);
+  final a = _amounts(flat, single: true);
   if (iban == null || purpose == null || a.total == null) return null;
   final bic = RegExp(
     r'BIC:? ?([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b',
@@ -283,10 +330,13 @@ PaymentRequest? parsePaymentRequest(String subject, String body) {
   );
 }
 
+/// Liste (bodyPreview) und Rückfall der geöffneten Mail, wenn die
+/// Kontoangaben nicht sicher lesbar sind: nur Posten, Summe, Frist –
+/// Summe aus „Summe“ oder „in Höhe von“, nie aus einem einzelnen Posten.
 PaymentPreview? parsePaymentPreview(String subject, String preview) {
   if (!_mentions(subject, preview)) return null;
   final flat = _flat(preview);
-  final a = _amounts(flat);
+  final a = _amounts(flat, single: false);
   if (a.total == null) return null;
   return PaymentPreview(a.items, a.total!, _due(flat));
 }

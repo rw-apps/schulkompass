@@ -583,21 +583,23 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
       mail.preview,
     )) {
       // Zahlungsaufforderung (Entwurf zahlung-liste, Abnahme 03.12.26):
-      // Posten und Betrag statt Betreff, Stand statt Absender und Datum.
+      // Posten und Betrag statt Betreff, Stand statt Datum. Der Absender
+      // bleibt: Eine fremde Mail mit eigener IBAN sähe sonst aus wie die
+      // der Schule (Nachprüfung 04.12.26).
       final pay? => MessageItem(
         id: 'mail|${source.key}|${mail.id}',
         subject: t.payListSubject(
           paymentTitle(t, pay.items),
           formatCents(pay.totalCents),
         ),
-        sender: paymentStatus(
+        sender: mail.sender,
+        date: paymentStatus(
           t,
           pay.due,
           _marks.paidOn(source.address, mail.id),
           now,
           short: true,
         ),
-        date: '',
         unread: !mail.read && !_readIds.contains(mail.id),
         kidName: owners[source.address]?.kids,
         kidColor: owners[source.address]?.color ?? 0,

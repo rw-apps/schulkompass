@@ -294,14 +294,22 @@ class MailGraph {
     // bei erkannter Zahlung die Anhänge auch ohne hasAttachments holen.
     final d0 = parseMailDetail(m, const []);
     final payment = parsePaymentRequest(d0.subject, d0.body) != null;
-    if (m['hasAttachments'] == true || payment) {
-      final a = await _json(
-        address,
-        '/me/messages/$id/attachments',
-        query: {r'$select': 'id,name,size,contentType,isInline'},
-      );
-      atts = parseAttachments(a);
-      inline = parseInlineImages(a);
+    final files = m['hasAttachments'] == true;
+    if (files || payment) {
+      try {
+        final a = await _json(
+          address,
+          '/me/messages/$id/attachments',
+          query: {r'$select': 'id,name,size,contentType,isInline,contentId'},
+        );
+        atts = parseAttachments(a);
+        inline = parseInlineImages(a);
+      } catch (_) {
+        // Nur wegen der Zahlung abgefragt: Ohne Bild öffnet die Mail
+        // trotzdem, nur der GiroCode-Knopf fehlt (Nachprüfung 04.12.26).
+        // Mit echten Anhängen wie bisher ein Fehler.
+        if (files) rethrow;
+      }
     }
     return parseMailDetail(m, atts, inlineImages: inline);
   }
@@ -566,11 +574,15 @@ class MailAttachment {
     required this.name,
     required this.size,
     required this.contentType,
+    this.contentId = '',
   });
   final String id;
   final String name;
   final int size;
   final String contentType;
+
+  /// Kennung eines eingebetteten Bilds im HTML (cid:…), sonst leer.
+  final String contentId;
 }
 
 /// Anhänge ohne eingebettete Bilder (isInline, z. B. Logo in der
@@ -610,6 +622,7 @@ List<MailAttachment> parseInlineImages(Map<String, dynamic> j) => [
         name: (a['name'] as String?) ?? '',
         size: (a['size'] as int?) ?? 0,
         contentType: a['contentType'] as String,
+        contentId: (a['contentId'] as String?) ?? '',
       ),
 ];
 

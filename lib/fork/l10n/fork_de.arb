@@ -2360,6 +2360,7 @@
   "payMarkPaid": "Als bezahlt markieren",
   "payStillOpen": "Doch noch offen",
   "payHint": "Die App überweist nicht selbst: IBAN, Verwendungszweck und Betrag kopieren und in der Banking-App einfügen – das klappt mit jeder Bank.",
+  "payDetailsMissing": "Kontoangaben ließen sich nicht sicher lesen – bitte aus dem Text unten übernehmen.",
   "payGiroTitle": "GiroCode verwenden",
   "payGiroText": "Im Code stehen Empfänger, IBAN, Betrag und Verwendungszweck – die Banking-App füllt damit die Überweisung aus.",
   "payGiroScan": "Mit anderem Gerät scannen",

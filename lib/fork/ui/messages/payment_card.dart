@@ -42,17 +42,29 @@ String paymentStatus(
 /// Kopieren ist der Hauptweg (Rückmeldung 03.12.26: die App geht an viele
 /// Personen mit verschiedenen Banken): Einfügen kann jede Banking-App,
 /// einen GiroCode vom eigenen Bildschirm einlesen nicht jede.
+///
+/// Ohne sicher gelesene Kontoangaben ([details] null, Text weicht von der
+/// Vorlage ab) bleiben Betrag, Frist und „Als bezahlt markieren“; statt der
+/// Kopierfelder steht ein Hinweis auf den Text darunter. Ursache
+/// (Nachprüfung 04.12.26): Sonst zeigte die Liste „Offen“, ohne dass sich
+/// die Zahlung je als bezahlt markieren ließe.
 class PaymentCard extends StatelessWidget {
   const PaymentCard({
     super.key,
-    required this.request,
+    required this.items,
+    required this.totalCents,
+    required this.due,
+    required this.details,
     required this.paidOn,
     required this.onPaid,
     this.onGiroCode,
     this.now,
   });
 
-  final PaymentRequest request;
+  final List<PaymentItem> items;
+  final int totalCents;
+  final DateTime? due;
+  final PaymentRequest? details;
   final DateTime? paidOn;
   final void Function(bool paid) onPaid;
   final VoidCallback? onGiroCode;
@@ -100,12 +112,12 @@ class PaymentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final t = context.t;
-    final r = request;
+    final r = details;
     final paid = paidOn != null;
     // Offen: Ton für offene Aufgaben (grau, kit.dart todo). Bezahlt ohne
     // Farbfläche: Rot hieße in der App „Ausfall“ (Sichtprüfung 04.12.26).
     final tone = k.p.todo;
-    final amount = formatCents(r.totalCents);
+    final amount = formatCents(totalCents);
     return Material(
       color: k.p.card,
       borderRadius: BorderRadius.circular(Rad.row),
@@ -116,7 +128,7 @@ class PaymentCard extends StatelessWidget {
           children: [
             Text(upperFor(t, t.payCaption), style: k.tileCaption),
             const SizedBox(height: Sp.xs),
-            Text(paymentTitle(t, r.items), style: k.tileTitle),
+            Text(paymentTitle(t, items), style: k.tileTitle),
             const SizedBox(height: Sp.xs),
             Text('$amount €', style: k.planNowSubject),
             const SizedBox(height: Sp.xs),
@@ -129,7 +141,7 @@ class PaymentCard extends StatelessWidget {
                     child: Text(
                       paymentStatus(
                         t,
-                        r.due,
+                        due,
                         paidOn,
                         now ?? DateTime.now(),
                         short: false,
@@ -152,7 +164,7 @@ class PaymentCard extends StatelessWidget {
                 child: Text(
                   paymentStatus(
                     t,
-                    r.due,
+                    due,
                     paidOn,
                     now ?? DateTime.now(),
                     short: false,
@@ -161,8 +173,8 @@ class PaymentCard extends StatelessWidget {
                 ),
               ),
             if (!paid) ...[
-              if (r.items.length > 1)
-                for (final i in r.items)
+              if (items.length > 1)
+                for (final i in items)
                   Padding(
                     padding: const EdgeInsets.only(top: Sp.xs),
                     child: Text(
@@ -170,10 +182,24 @@ class PaymentCard extends StatelessWidget {
                       style: k.meta,
                     ),
                   ),
-              if (r.holder case final h?) _field(context, k, t.payRecipient, h),
-              _field(context, k, t.payIban, r.ibanGrouped, copy: r.iban),
-              _field(context, k, t.payPurpose, r.purpose, copy: r.purpose),
-              _field(context, k, t.payAmount, amount, copy: amount),
+              if (r != null) ...[
+                // Empfänger kopierbar: Die Empfängerüberprüfung der Banken
+                // vergleicht den Namen (Nachprüfung 04.12.26).
+                if (r.holder case final h?)
+                  _field(context, k, t.payRecipient, h, copy: h),
+                _field(context, k, t.payIban, r.ibanGrouped, copy: r.iban),
+                _field(context, k, t.payPurpose, r.purpose, copy: r.purpose),
+                _field(
+                  context,
+                  k,
+                  t.payAmount,
+                  amount,
+                  copy: formatCents(totalCents, group: false),
+                ),
+              ] else ...[
+                const SizedBox(height: Sp.s),
+                Text(t.payDetailsMissing, style: k.meta),
+              ],
               const SizedBox(height: Sp.m),
               if (onGiroCode != null) ...[
                 OutlinedButton.icon(
@@ -188,8 +214,10 @@ class PaymentCard extends StatelessWidget {
                 icon: const Icon(Icons.check),
                 label: Text(t.payMarkPaid),
               ),
-              const SizedBox(height: Sp.s),
-              Text(t.payHint, style: k.meta),
+              if (r != null) ...[
+                const SizedBox(height: Sp.s),
+                Text(t.payHint, style: k.meta),
+              ],
             ] else ...[
               const SizedBox(height: Sp.s),
               Align(

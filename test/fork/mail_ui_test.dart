@@ -467,7 +467,8 @@ void main() {
     await pump(t);
     final due = DateFormat('ccc d.M.', 'de').format(DateTime(2099, 1, 15));
     expect(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'), findsOneWidget);
-    expect(find.text('Offen · bis $due'), findsOneWidget);
+    // Absender bleibt (Schutz vor fremden Mails mit eigener IBAN).
+    expect(find.text('Sekretariat · Offen · bis $due'), findsOneWidget);
 
     await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));
     await settle(t);
@@ -496,7 +497,7 @@ void main() {
     expect(find.text('Doch noch offen'), findsOneWidget);
     await t.binding.handlePopRoute();
     await settle(t);
-    expect(find.text('Als bezahlt markiert'), findsOneWidget);
+    expect(find.text('Sekretariat · Als bezahlt markiert'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

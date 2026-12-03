@@ -108,20 +108,51 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
 
   PaymentMarks get _marks => PaymentMarks(mailStoreOf(ref).settings);
 
+  /// Zahlung mit Kontoangaben, sonst nur Betrag/Frist (wie in der Liste),
+  /// damit sich eine dort als „Offen“ gezeigte Zahlung immer markieren lässt.
+  ({
+    List<PaymentItem> items,
+    int totalCents,
+    DateTime? due,
+    PaymentRequest? details,
+  })?
+  _payment(MailDetail d) {
+    if (parsePaymentRequest(d.subject, d.body) case final r?) {
+      return (items: r.items, totalCents: r.totalCents, due: r.due, details: r);
+    }
+    if (parsePaymentPreview(d.subject, d.body) case final p?) {
+      return (
+        items: p.items,
+        totalCents: p.totalCents,
+        due: p.due,
+        details: null,
+      );
+    }
+    return null;
+  }
+
   /// GiroCode der Zahlungsaufforderung: das eingebettete Bild mit
-  /// „GiroCode“ im Namen, sonst das einzige eingebettete Bild. Ursache für
-  /// das Bild der Schule statt eines selbst erzeugten Codes: Ein Lesefehler
-  /// der App käme so nicht in die Überweisung (Abnahme 03.12.26).
+  /// „GiroCode“ oder „QR“ im Namen bzw. in der cid (Vorlage: cid:qrCode).
+  /// Kein Rückfall auf „das einzige Bild“: Das könnte ein Logo sein
+  /// (Nachprüfung 04.12.26). Ursache für das Bild der Schule statt eines
+  /// selbst erzeugten Codes: Ein Lesefehler der App käme so nicht in die
+  /// Überweisung (Abnahme 03.12.26).
   MailAttachment? _giroImage(MailDetail d) {
     for (final a in d.inlineImages) {
-      if (a.name.toLowerCase().contains('girocode')) return a;
+      final n = '${a.name} ${a.contentId}'.toLowerCase();
+      if (n.contains('girocode') || n.contains('qr')) return a;
     }
-    return d.inlineImages.length == 1 ? d.inlineImages.single : null;
+    return null;
   }
 
   Future<Uint8List?> _giroBytes(MailAttachment a) async {
     try {
-      return await mailGraphOf(ref).attachment(widget.address, widget.id, a.id);
+      final b = await mailGraphOf(
+        ref,
+      ).attachment(widget.address, widget.id, a.id);
+      // Leere Antwort: als Fehler melden statt ein leeres Bild zu zeigen.
+      if (b.isEmpty) throw StateError('leer');
+      return b;
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -339,10 +370,13 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                     '${formatTime(d.received!)}',
                     style: k.meta,
                   ),
-                if (parsePaymentRequest(d.subject, d.body) case final pay?) ...[
+                if (_payment(d) case final pay?) ...[
                   const SizedBox(height: Sp.l),
                   PaymentCard(
-                    request: pay,
+                    items: pay.items,
+                    totalCents: pay.totalCents,
+                    due: pay.due,
+                    details: pay.details,
                     paidOn: _marks.paidOn(widget.address, widget.id),
                     onPaid: (paid) => setState(
                       () => _marks.mark(
