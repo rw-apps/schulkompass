@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Schulkompass – Freigabe</title>
+<!--
+  Zielseite nach der Administrator-Freigabe bei Microsoft (Umleitungs-URI der
+  App-Registrierung „Schulkompass“). Ursache (03.12.26): Vorher landete die
+  Schul-IT auf der GitHub-Projektseite – ohne Bestätigung, ob die Freigabe
+  geklappt hat, und Fehler standen nur in der Adresszeile.
+  Microsoft hängt an: ?admin_consent=True&tenant=… bei Erfolg, sonst
+  ?error=…&error_description=…. Die Seite liest das nur im Browser aus;
+  nichts wird gesendet oder gespeichert, keine fremden Schriften/Skripte.
+-->
+<style>
+  :root {
+    --bg: #F6F5F1; --card: #FFFFFF; --ink: #141B26; --soft: #4A5568;
+    --accent: #5B4BC4; --ok: #1E7F4F; --warn: #A23B2A; --line: #E2E0D8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121826; --card: #1E2636; --ink: #F6F5F1; --soft: #C3CAD6;
+      --accent: #B9AEF8; --ok: #6FD3A0; --warn: #F2A08F; --line: #2C3547;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center;
+    justify-content: center; padding: 24px 16px; background: var(--bg);
+    color: var(--ink);
+    font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main {
+    width: 100%; max-width: 560px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 20px; padding: 32px 28px;
+  }
+  .brand { font-size: 14px; font-weight: 700; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--accent); margin: 0 0 16px; }
+  h1 { font-size: 26px; line-height: 1.25; margin: 0 0 12px; }
+  .mark { display: inline-flex; width: 44px; height: 44px; border-radius: 50%;
+    align-items: center; justify-content: center; font-size: 24px;
+    font-weight: 800; margin-bottom: 16px; color: var(--card); }
+  .ok .mark { background: var(--ok); }
+  .fail .mark { background: var(--warn); }
+  .info .mark { background: var(--accent); }
+  p { margin: 0 0 12px; color: var(--soft); }
+  code { display: block; white-space: pre-wrap; word-break: break-word;
+    background: var(--bg); border-radius: 10px; padding: 12px; margin: 8px 0 16px;
+    font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--ink); }
+  a { color: var(--accent); }
+  .foot { font-size: 14px; margin-top: 20px; border-top: 1px solid var(--line);
+    padding-top: 16px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Schulkompass</p>
+
+  <section id="ok" class="ok" hidden>
+    <div class="mark" aria-hidden="true">✓</div>
+    <h1>Vielen Dank – die Freigabe ist erteilt.</h1>
+    <p>Eltern Ihrer Schule können ihre Elternadresse jetzt in der App Schulkompass verbinden. Sie können dieses Fenster schließen.</p>
+    <p>Zurücknehmen lässt sich die Freigabe jederzeit im Microsoft Entra Admin Center unter Enterprise-Anwendungen → Schulkompass.</p>
+  </section>
+
+  <section id="fail" class="fail" hidden>
+    <div class="mark" aria-hidden="true">!</div>
+    <h1>Die Freigabe wurde nicht erteilt.</h1>
+    <p id="fail-text">Microsoft hat die Freigabe abgebrochen oder abgelehnt. Bitte versuchen Sie es erneut mit einem Konto mit der Rolle „Globaler Administrator“ oder „Cloudanwendungsadministrator“.</p>
+    <p>Meldung von Microsoft (zum Weitergeben):</p>
+    <code id="fail-detail"></code>
+  </section>
+
+  <section id="info" class="info" hidden>
+    <div class="mark" aria-hidden="true">i</div>
+    <h1>Freigabe für Schulkompass</h1>
+    <p>Diese Seite erscheint nach der einmaligen Freigabe der App durch die IT einer Schule bei Microsoft und zeigt, ob sie geklappt hat. Hier ist gerade keine Antwort von Microsoft angekommen.</p>
+  </section>
+
+  <p class="foot">Schulkompass ist eine quelloffene App für das Schulportal Hessen: <a href="https://github.com/rw-apps/schulkompass">Projekt</a> · <a href="https://github.com/rw-apps/schulkompass/blob/main/PRIVACY.md">Datenschutzhinweis</a></p>
+</main>
+<script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var error = q.get('error');
+    var consent = (q.get('admin_consent') || '').toLowerCase();
+    var show = function (id) { document.getElementById(id).hidden = false; };
+    if (error) {
+      // Abbruch durch die Person selbst: freundlicher Text statt Fehlercode.
+      if (error === 'access_denied' &&
+          /AADSTS65004/.test(q.get('error_description') || '')) {
+        document.getElementById('fail-text').textContent =
+          'Die Freigabe wurde abgelehnt. Sie können sie jederzeit über denselben Link erneut starten.';
+      }
+      document.getElementById('fail-detail').textContent =
+        error + (q.get('error_description') ? '\n' + q.get('error_description') : '');
+      show('fail');
+    } else if (consent === 'true') {
+      show('ok');
+    } else {
+      show('info');
+    }
+  })();
+</script>
+</body>
+</html>
