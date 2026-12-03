@@ -715,8 +715,9 @@ const maxOutgoingBytes = 2800 * 1024;
 /// Antworttext für Graphs `comment`. Ursache: Graph fügt ihn bei
 /// HTML-Mails als HTML ein – Zeilenumbrüche fielen zusammen, „<“ könnte
 /// verschwinden (Prüfbefund 03.12.26). Deshalb maskiert und mit <br>.
-/// Grenze: am echten Konto noch zu bestätigen; bei reinen Text-Mails wären
-/// die <br> sichtbar, Elternpost der Schulen ist aber HTML.
+/// Grenzen: am echten Konto noch zu bestätigen; bei reinen Text-Mails wären
+/// die <br> sichtbar (Elternpost der Schulen ist HTML); mehrfache
+/// Leerzeichen fallen im HTML zusammen.
 String replyCommentHtml(String text) => const HtmlEscape(
   HtmlEscapeMode.element,
 ).convert(text).replaceAll('\r\n', '\n').replaceAll('\n', '<br>');

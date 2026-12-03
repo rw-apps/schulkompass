@@ -44,16 +44,19 @@ class RecipientChoice {
   // (Prüfbefund 03.12.26: sonst leerer Knopf bzw. alles „Verteiler“).
   final mine = from != null && from.key == me;
   // „Antwort an“ vor dem Absender (noreply-Rundmails, Prüfbefund 03.12.26).
+  final replyTo = [
+    for (final r in d.replyTo)
+      if (r.key != me) r,
+  ];
   final primary = mine
       ? [
           for (final r in d.toRecipients)
             if (r.key != me) r,
         ]
-      : d.replyTo.isNotEmpty
-      ? [
-          for (final r in d.replyTo)
-            if (r.key != me) r,
-        ]
+      // Nur die eigene Adresse als „Antwort an“: dann der Absender
+      // (Nachprüfung 03.12.26).
+      : replyTo.isNotEmpty
+      ? replyTo
       : [?from];
   final seen = <String>{me};
   final to = <RecipientChoice>[

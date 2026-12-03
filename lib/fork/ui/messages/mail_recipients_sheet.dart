@@ -143,9 +143,12 @@ class _RecipientsSheetState extends ConsumerState<_RecipientsSheet> {
           (i, c),
     ];
     final selected = _list.where((c) => c.selected).length;
-    final bool? all = selected == 0
+    // Zustand aus den sichtbaren Treffern – das Antippen wirkt auf sie
+    // (Nachprüfung 03.12.26: sonst tat der Tipp bei Suche manchmal nichts).
+    final shownSelected = shown.where((e) => e.$2.selected).length;
+    final bool? all = shownSelected == 0
         ? false
-        : selected == _list.length
+        : shownSelected == shown.length
         ? true
         : null;
     final listHint = _list.any((c) => c.likelyList && !c.selected);

@@ -188,8 +188,10 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   /// der App ablegt (…/cache/file_picker/…), gleich wieder löschen – sonst
   /// blieben etwa ärztliche Atteste dort liegen (Prüfbefund 03.12.26). Nur
   /// diese eine Datei, nicht clearTemporaryFiles: das räumte auch die
-  /// Auswahl anderer Seiten (lib/utils/file_picker.dart). Grenze: Liefert
-  /// die Auswahl den Originalpfad, bleibt die Datei unberührt.
+  /// Auswahl anderer Seiten (lib/utils/file_picker.dart). Grenzen: Liefert
+  /// die Auswahl den Originalpfad (iOS, manche Dateimanager), bleibt die
+  /// Datei unberührt; schlägt das Lesen fehl, bleibt die Kopie; der leere
+  /// Zeitstempel-Ordner bleibt (räumt das System mit dem Zwischenspeicher).
   static void _dropPickerCopy(String? path) {
     if (path == null || !path.contains('/cache/file_picker/')) return;
     try {
@@ -202,12 +204,8 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
     if (_sending || _asking) return;
     final t = context.t;
     final to = _chosen(_to);
-    final toKeys = {for (final r in to) r.key};
     // Steht jemand unter „An“ und „Cc“, nur unter „An“.
-    final cc = [
-      for (final r in _chosen(_cc))
-        if (!toKeys.contains(r.key)) r,
-    ];
+    final cc = _ccWithoutTo();
     final n = to.length + cc.length;
     // Mindestens einer unter „An“: Ein leeres „An“ beim Antworten könnte
     // Graph als „nicht angegeben“ lesen und doch den Absender einsetzen
@@ -219,24 +217,28 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
     if (n >= manyRecipients) {
       final k = Kit.of(context);
       _asking = true;
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(t.mailConfirmMany(n), style: k.sheetTitle),
-          content: Text(t.mailConfirmManyText, style: k.body),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: Text(t.cancel, style: k.link),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(t.mailSend, style: k.link),
-            ),
-          ],
-        ),
-      );
-      _asking = false;
+      final bool? ok;
+      try {
+        ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text(t.mailConfirmMany(n), style: k.sheetTitle),
+            content: Text(t.mailConfirmManyText, style: k.body),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: Text(t.cancel, style: k.link),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: Text(t.mailSend, style: k.link),
+              ),
+            ],
+          ),
+        );
+      } finally {
+        _asking = false;
+      }
       if (ok != true || !mounted) return;
     }
     setState(() {
@@ -305,8 +307,18 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
     if (discard == true && mounted) Navigator.of(context).pop(false);
   }
 
+  /// Tatsächliche Empfänger wie beim Senden: „Cc“ ohne die schon unter
+  /// „An“ stehenden.
+  List<MailRecipient> _ccWithoutTo() {
+    final toKeys = {for (final r in _chosen(_to)) r.key};
+    return [
+      for (final r in _chosen(_cc))
+        if (!toKeys.contains(r.key)) r,
+    ];
+  }
+
   String _sendLine(ForkL10n t) {
-    final all = [..._chosen(_to), ..._chosen(_cc)];
+    final all = [..._chosen(_to), ..._ccWithoutTo()];
     if (all.isEmpty) return t.mailNoRecipients;
     if (all.length <= 2) {
       return t.mailSendTo(all.map((r) => r.label).join(t.mailAnd));
@@ -599,6 +611,7 @@ class _SummaryRow extends StatelessWidget {
     final k = Kit.of(context);
     return Semantics(
       button: true,
+      enabled: onTap != null,
       child: Material(
         color: k.p.card,
         borderRadius: BorderRadius.circular(Rad.row),
