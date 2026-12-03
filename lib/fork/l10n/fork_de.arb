@@ -2306,5 +2306,15 @@
   "updateCheckSettingHint": "Einmal am Tag bei GitHub nachsehen (GitHub sieht dabei deine IP-Adresse).",
   "updateText32": "Version {latest} ist da, du nutzt {installed}. „Aktualisieren“ öffnet die Download-Seite; dort die Datei mit „armeabi-v7a“ im Namen wählen.",
   "@updateText32": {"placeholders": {"latest": {"type": "String"}, "installed": {"type": "String"}}},
-  "consentReminder": "Bitte öffne die App und bestätige den aktualisierten Datenschutzhinweis – bis dahin gibt es keine Benachrichtigungen."
+  "consentReminder": "Bitte öffne die App und bestätige den aktualisierten Datenschutzhinweis – bis dahin gibt es keine Benachrichtigungen.",
+  "mailTestTitle": "E-Mail-Anmeldung testen",
+  "mailTestDetail": "Eltern-E-Mail bei Microsoft 365 – Test für die Entwicklung",
+  "mailTestIntro": "Meldet sich über die Microsoft-Seite an und zeigt die letzten fünf Mails im Posteingang. Die App speichert dabei nichts; die Daten gehen nur zwischen diesem Gerät und Microsoft.",
+  "mailTestRun": "Bei Microsoft anmelden",
+  "mailTestOk": "Zugriff klappt: {account}",
+  "@mailTestOk": {"placeholders": {"account": {"type": "String"}}},
+  "mailTestEmpty": "Der Posteingang ist leer.",
+  "mailTestFailed": "Anmeldung fehlgeschlagen",
+  "mailTestCancelled": "Anmeldung abgebrochen.",
+  "mailTestAdminHint": "Zeigt Microsoft „Administratorgenehmigung erforderlich“, muss die IT der Schule die App einmal freigeben."
 }

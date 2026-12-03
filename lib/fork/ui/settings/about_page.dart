@@ -19,6 +19,7 @@ import '../today/auto_report_prompt.dart' show reportOs;
 import '../kit.dart';
 import 'anon_export_page.dart';
 import 'error_report_page.dart';
+import 'mail_test_page.dart';
 import 'settings_widgets.dart';
 import 'share_app_page.dart';
 
@@ -247,6 +248,19 @@ class _AboutSettingsPageState extends State<AboutSettingsPage> {
                 detail: t.debugExportWarning,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(builder: (_) => const DebugExport()),
+                ),
+              ),
+            // Fork (03.12.26): Anmeldetest Eltern-E-Mail (Microsoft 365,
+            // ms_mail.dart) – nur für die Entwicklung, daher hinter der
+            // Freischaltung; im Demo-Modus nicht, dort verlässt nichts das
+            // Gerät.
+            if (_debugUnlocked && !demoActive)
+              SettingsRow(
+                icon: Icons.mark_email_unread_outlined,
+                label: t.mailTestTitle,
+                detail: t.mailTestDetail,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const MailTestPage()),
                 ),
               ),
           ],

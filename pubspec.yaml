@@ -86,6 +86,7 @@ dependencies:
   # damit ein Paket-Update die Kotlin-Seite (HomeWidgetPlugin) nicht
   # unbemerkt ändert.
   home_widget: 0.9.4
+  flutter_appauth: ^13.1.0
 
 
 

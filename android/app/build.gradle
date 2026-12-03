@@ -64,6 +64,12 @@ android {
         // pubspec-Build + ABI-Aufschlag (arm64 + 2000) des Flutter-Plugins.
         versionName "${flutterVersionName}+${flutterVersionCode}"
         multiDexEnabled true
+        // Anmeldung bei Microsoft (flutter_appauth, lib/fork/mail/ms_mail.dart):
+        // Rücksprung aus dem Browser über io.github.rwapps.sph://oauth. Muss
+        // genau so in der App-Registrierung bei Microsoft stehen; klein
+        // geschrieben (Hinweis im README von flutter_appauth). `+=`, nicht
+        // `=`, sonst gehen Platzhalter des Flutter-Plugins verloren.
+        manifestPlaceholders += [appAuthRedirectScheme: 'io.github.rwapps.sph']
     }
 
     signingConfigs {

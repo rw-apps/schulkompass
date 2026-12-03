@@ -907,5 +907,14 @@
   "updateCheckSetting": "Yeni sürümleri ara",
   "updateCheckSettingHint": "Günde bir kez GitHub'a sor (GitHub IP adresini görür).",
   "updateText32": "Sürüm {latest} çıktı, sen {installed} kullanıyorsun. “Güncelle” indirme sayfasını açar; orada adında “armeabi-v7a” olan dosyayı seç.",
-  "consentReminder": "Lütfen uygulamayı aç ve güncellenen gizlilik bildirimini onayla – o zamana kadar bildirim gelmez."
+  "consentReminder": "Lütfen uygulamayı aç ve güncellenen gizlilik bildirimini onayla – o zamana kadar bildirim gelmez.",
+  "mailTestTitle": "E-posta girişini test et",
+  "mailTestDetail": "Microsoft 365'teki veli e-postası – geliştirme testi",
+  "mailTestIntro": "Microsoft sayfası üzerinden giriş yapar ve gelen kutusundaki son beş e-postayı gösterir. Uygulama hiçbir şey kaydetmez; veriler yalnızca bu cihaz ile Microsoft arasında gider.",
+  "mailTestRun": "Microsoft ile giriş yap",
+  "mailTestOk": "Erişim çalışıyor: {account}",
+  "mailTestEmpty": "Gelen kutusu boş.",
+  "mailTestFailed": "Giriş başarısız",
+  "mailTestCancelled": "Giriş iptal edildi.",
+  "mailTestAdminHint": "Microsoft “Yönetici onayı gerekli” gösterirse, okulun BT birimi uygulamayı bir kez onaylamalıdır."
 }
