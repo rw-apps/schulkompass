@@ -955,5 +955,9 @@
   "mailRelogin": "Yeniden giriş yap",
   "mailDisconnectText": "Bağlantıyı kes: Uygulama oturumu unutur; posta kutusunun kendisinde hiçbir şey değişmez. Yeniden giriş: oturum süresi dolduysa veya şifre değiştiyse.",
   "mailHasAttachment": "ekli",
-  "mailReloginOther": "{address} ile giriş yapıldı – bağlanmadı. Mevcut adresle giriş yapın veya bağlantısını kesip yeniden bağlayın."
+  "mailReloginOther": "{address} ile giriş yapıldı – bağlanmadı. Mevcut adresle giriş yapın veya bağlantısını kesip yeniden bağlayın.",
+  "mailOnbLine": "Okulun veli adresi",
+  "mailOnbConnect": "Bağla",
+  "mailOnbHint": "Okul bir veli adresi oluşturduysa (Outlook'taki gibi), uygulama bu e-postaları da Mesajlar altında gösterir. Giriş Microsoft'un sayfasında yapılır. Bunu daha sonra Ayarlar'dan da yapabilirsiniz.",
+  "mailNeedsAdmin": "Okulun önce Schulkompass'ı Microsoft'ta onaylaması gerekir. Lütfen okulun BT birimine sorun ve ardından tekrar deneyin."
 }

@@ -219,7 +219,18 @@ class AccountAddedPage extends StatefulWidget {
     required this.accounts,
     this.classes = const [],
     this.onEditClass,
+    this.onConnectMail,
+    this.onDisconnectMail,
   });
+
+  /// Elternadresse je Konto verbinden (Entwurf einstieg-erstanmeldung,
+  /// Abnahme 03.12.26): liefert die verbundene Adresse oder null
+  /// (abgebrochen, Fehler – den zeigt der Aufrufer). Null = keine Zeile
+  /// (mailPublic aus, mail_access.dart).
+  final Future<String?> Function(int index)? onConnectMail;
+
+  /// Gerade verbundene Adresse wieder trennen.
+  final Future<void> Function(int index, String address)? onDisconnectMail;
 
   /// „Schule · Benutzer“ je eingerichtetem Konto.
   final List<String> accounts;
@@ -238,6 +249,10 @@ class AccountAddedPage extends StatefulWidget {
 
 class _AccountAddedPageState extends State<AccountAddedPage> {
   late final _classes = List.of(widget.classes);
+
+  /// Verbundene Elternadresse je Konto (nur auf dieser Seite verbunden).
+  late final _mails = List<String?>.filled(widget.accounts.length, null);
+  int? _connecting;
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +286,53 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
                 ),
               ),
             ),
+        ],
+      );
+    }
+
+    // Zweite Zeile wie die Klasse: „Elternadresse der Schule · Verbinden“
+    // bzw. „Adresse · Trennen“. Die Eingabe selbst passiert auf der Seite
+    // von Microsoft (MsMail.connect), nicht hier.
+    Widget mailLine(int i) {
+      final connect = widget.onConnectMail;
+      if (connect == null) return const SizedBox.shrink();
+      final mail = _mails[i];
+      final busy = _connecting == i;
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Sp.s,
+        children: [
+          Text(mail ?? t.mailOnbLine, style: k.planMeta(k.p.muted)),
+          InkWell(
+            onTap: _connecting != null
+                ? null
+                : () async {
+                    if (mail != null) {
+                      await widget.onDisconnectMail?.call(i, mail);
+                      if (mounted) setState(() => _mails[i] = null);
+                      return;
+                    }
+                    setState(() => _connecting = i);
+                    final a = await connect(i);
+                    if (mounted) {
+                      setState(() {
+                        _connecting = null;
+                        _mails[i] = a;
+                      });
+                    }
+                  },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Sp.xs),
+              child: Text(
+                busy
+                    ? t.loading
+                    : mail == null
+                    ? t.mailOnbConnect
+                    : t.mailDisconnect,
+                style: k.link,
+              ),
+            ),
+          ),
         ],
       );
     }
@@ -316,6 +378,7 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
                             children: [
                               Text(a, style: k.body),
                               classLine(i),
+                              mailLine(i),
                             ],
                           ),
                         ),
@@ -328,6 +391,10 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
           if (_classes.any((c) => c != null)) ...[
             const SizedBox(height: Sp.m),
             Text(t.classOnbHint, style: k.meta),
+          ],
+          if (widget.onConnectMail != null) ...[
+            const SizedBox(height: Sp.s),
+            Text(t.mailOnbHint, style: k.meta),
           ],
           const SizedBox(height: Sp.xl),
           Container(

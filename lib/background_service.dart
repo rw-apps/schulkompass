@@ -13,7 +13,8 @@ import 'package:lanis/fork/login_guard.dart';
 import 'package:lanis/fork/notify/notify_keys.dart';
 import 'package:lanis/fork/notify/notify_launch.dart';
 import 'package:lanis/fork/widget/launch_target.dart';
-import 'package:lanis/fork/notify/notify_task.dart' show showForkSummary;
+import 'package:lanis/fork/notify/notify_task.dart'
+    show forkMailSummary, showForkSummary;
 import 'package:lanis/fork/notify/notify_window.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:lanis/applets/definitions.dart';
@@ -423,6 +424,12 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       if (inWindow) {
         noteFullRun(sharedPolicy, DateTime.now());
       }
+
+      // Fork: neue Mails der Elternadressen (mail_notify.dart) – auch
+      // nachts, wie die Nachrichten des Portals.
+      await forkMailSummary(container, [
+        for (final a in accounts) a.localId,
+      ], parents: _parentIds(accounts));
 
       // Fork: Sammel-Benachrichtigung aus allen Konten (summary.dart).
       await showForkSummary(

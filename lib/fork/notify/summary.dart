@@ -146,6 +146,29 @@ void putSummaryItems(
   shared.setString(summaryItemsKey, jsonEncode(all));
 }
 
+/// Einen Eintrag sofort herausnehmen und die Meldung still neu zeichnen –
+/// etwa eine Mail, die gerade in der App gelesen wurde (mail_detail_page
+/// .dart). Sonst stünde sie bis zum nächsten Hintergrundlauf noch da.
+Future<void> dropSummaryItem(
+  TypedSettings shared,
+  String key,
+  ForkL10n t, {
+  FlutterLocalNotificationsPlugin? plugin,
+}) async {
+  final all = _read(shared, summaryItemsKey);
+  var changed = false;
+  for (final e in all.entries) {
+    final v = e.value;
+    if (v is! List) continue;
+    final before = v.length;
+    v.removeWhere((j) => j is Map && j['k'] == key);
+    changed |= v.length != before;
+  }
+  if (!changed) return;
+  shared.setString(summaryItemsKey, jsonEncode(all));
+  await showSummary(shared, t, alert: false, plugin: plugin);
+}
+
 Map<String, Set<String>> readSummaryAllowed(TypedSettings shared) => {
   for (final e in _read(shared, summaryAllowedKey).entries)
     e.key: {for (final x in (e.value as List? ?? const [])) '$x'},

@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_file/open_file.dart';
 import 'package:intl/intl.dart' show NumberFormat;
+import 'package:liblanis/liblanis.dart' show sharedOverAccountSettingsProvider;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../../../utils/safe_launch.dart';
 import '../../l10n/l10n.dart';
+import '../../notify/summary.dart' show dropSummaryItem;
 import '../../mail/mail_access.dart';
 import '../../mail/mail_graph.dart';
 import '../kit.dart';
@@ -59,6 +61,8 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
 
   Future<MailDetail> _load() async {
     final g = mailGraphOf(ref);
+    final shared = ref.read(sharedOverAccountSettingsProvider);
+    final t = context.t;
     final d = await g.message(widget.address, widget.id);
     // Nur, wenn die Seite noch offen ist: Wer vor dem Laden zurückgeht,
     // hat die Mail nicht gesehen (und die Liste behielte sonst einen Punkt
@@ -71,7 +75,13 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         g
             .markRead(widget.address, widget.id)
             .then(
-              (_) {},
+              // Gelesen: Zeile aus der Sammelmeldung nehmen (mail_notify
+              // .dart, gleicher Schlüssel wie messageSummaryItems).
+              (_) => dropSummaryItem(
+                shared,
+                'm|mail:${widget.address}|${widget.id}',
+                t,
+              ),
               onError: (Object _) {
                 _markFailed = true;
               },

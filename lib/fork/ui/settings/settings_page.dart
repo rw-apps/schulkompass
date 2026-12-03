@@ -25,7 +25,6 @@ import '../../demo/demo_mode.dart';
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
-import '../../mail/ms_mail.dart' show describeMsError;
 import '../font_step.dart';
 import '../language.dart';
 import '../kit.dart';
@@ -467,7 +466,7 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
           content: Text(
             e is MailOtherAccount
                 ? t.mailReloginOther(e.address)
-                : '${t.mailConnectFailed} ${describeMsError(e)}',
+                : mailConnectError(t, e),
           ),
         ),
       );

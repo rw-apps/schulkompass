@@ -41,6 +41,9 @@ import '../widget/home_widget_data.dart' show widgetDays, widgetFreeDays;
 import '../widget/home_widget_sync.dart' show updateHomeWidgetInBackground;
 import '../widget/widget_absence.dart';
 import '../widget/launch_target.dart';
+import '../mail/mail_graph.dart' show MailGraph;
+import '../mail/mail_notify.dart';
+import '../mail/mail_store.dart' show MailStore;
 import 'notices.dart';
 import 'notify_keys.dart';
 import 'summary.dart';
@@ -708,8 +711,57 @@ Set<String> summaryTopicsFor(TypedSettings account) {
   return {
     if (account.getBool('notification-vertretungsplan.php') ?? true) 'plan',
     if (account.getBool('notification-nachrichten.php') ?? true) 'messages',
+    // Elternadressen folgen dem Schalter für Nachrichten (mail_notify.dart):
+    // Für Eltern ist beides „Post von der Schule“.
+    if (account.getBool('notification-nachrichten.php') ?? true) 'mail',
     'meals',
   };
+}
+
+/// Neue Mails der Elternadressen in die Sammelmeldung (mail_notify.dart);
+/// im Hintergrundlauf nach den Konten, vor [showForkSummary]. Ohne
+/// verbundene Adresse sofort fertig (keine Abfrage). Fehler bleiben hier:
+/// Die Sammelmeldung danach soll trotzdem erscheinen.
+Future<void> forkMailSummary(
+  ProviderContainer container,
+  List<int> accounts, {
+  Set<int> parents = const {},
+}) async {
+  try {
+    final shared = container.read(sharedOverAccountSettingsProvider);
+    final store = MailStore(shared);
+    if (store.accounts().isEmpty) return;
+    final db = container.read(lanisDatabaseProvider);
+    final owners = <int, String>{
+      for (final id in accounts)
+        if (summaryTopicsFor(TypedSettings.account(db, id)).contains('mail'))
+          id: summaryName(
+            storedKidName(TypedSettings.account(db, id)),
+            multiAccount: accounts.length > 1,
+            parent: parents.contains(id),
+          ),
+    };
+    if (owners.isEmpty) return;
+    String? chosen;
+    try {
+      chosen = shared.getString(languageKey);
+    } catch (_) {}
+    final t = forkL10nFor(
+      resolveLanguage(chosen, PlatformDispatcher.instance.locale.languageCode),
+    );
+    final r = await buildMailSummary(
+      store: store,
+      graph: MailGraph(store),
+      owners: owners,
+      t: t,
+      now: DateTime.now(),
+    );
+    for (final e in r.entries) {
+      putSummaryItems(shared, '${e.key}/mail', e.value);
+    }
+  } catch (e) {
+    backgroundLogger.w('Elternadressen: ${e.runtimeType}');
+  }
 }
 
 /// Nach allen Konten (bzw. bei einem abgebrochenen Lauf mit [alert]

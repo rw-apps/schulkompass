@@ -6,7 +6,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liblanis/liblanis.dart';
 import 'package:lanis/fork/mail/mail_feed.dart';
+import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/mail_graph.dart';
+import 'package:lanis/fork/mail/mail_notify.dart';
+import 'package:lanis/fork/notify/summary.dart';
 import 'package:lanis/fork/mail/mail_store.dart';
 import 'package:lanis/fork/mail/ms_mail.dart';
 
@@ -438,6 +441,103 @@ void main() {
       final g = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
       final d = await g.message('a@example.org', 'm1');
       expect(d.attachments.single.name, 'a.pdf');
+    });
+  });
+
+  group('Hintergrund: Sammelmeldung', () {
+    test(
+      'ungelesen, Posteingang, letzte 7 Tage; geteilte Adresse einmal',
+      () async {
+        final store = MailStore(memSettings(), secrets: MemorySecretStore());
+        await store.link(1, 'a@example.org', 'rt');
+        await store.link(2, 'a@example.org', 'rt');
+        await store.link(3, 'c@example.org', 'rt');
+        store.markNeedsLogin('c@example.org', true);
+        final ad = FakeAdapter({
+          tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+          'GET /v1.0/me/mailFolders/inbox/messages': (o) => {
+            'value': [
+              {
+                'id': 'n',
+                'subject': 'Neu',
+                'isRead': false,
+                'receivedDateTime': '2026-12-02T08:00:00Z',
+                'from': {
+                  'emailAddress': {'name': 'Sekretariat'},
+                },
+              },
+              {
+                'id': 'g',
+                'subject': 'Gelesen',
+                'isRead': true,
+                'receivedDateTime': '2026-12-02T08:00:00Z',
+              },
+              {
+                'id': 'o',
+                'subject': 'Alt',
+                'isRead': false,
+                'receivedDateTime': '2026-11-01T08:00:00Z',
+              },
+            ],
+          },
+        });
+        final r = await buildMailSummary(
+          store: store,
+          graph: MailGraph(store, dio: Dio()..httpClientAdapter = ad),
+          owners: {1: 'Lena', 2: 'Tim', 3: 'Jonas'},
+          t: forkL10nFor('de'),
+          now: DateTime(2026, 12, 3, 12),
+        );
+        expect(r[1]!.map((i) => i.key), ['m|mail:a@example.org|n']);
+        expect(
+          r[1]!.single.line(forkL10nFor('de'), DateTime(2026, 12, 3)),
+          contains('Lena'),
+        );
+        expect(r[2], isEmpty); // gemeinsame Adresse nur beim ersten Konto
+        expect(r.containsKey(3), isFalse); // abgelaufen: Stand bleibt
+      },
+    );
+
+    test('gelesene Mail fällt sofort aus der Sammelmeldung', () async {
+      final shared = memSettings();
+      putSummaryItems(shared, '1/mail', [
+        const SummaryItem(
+          key: 'm|mail:a@example.org|n',
+          kind: SummaryKind.message,
+          name: '',
+          text: 'x',
+        ),
+        const SummaryItem(
+          key: 'm|mail:a@example.org|k',
+          kind: SummaryKind.message,
+          name: '',
+          text: 'y',
+        ),
+      ]);
+      await dropSummaryItem(
+        shared,
+        'm|mail:a@example.org|n',
+        forkL10nFor('de'),
+      );
+      expect(allSummaryItems(shared, DateTime(2026, 12, 3)).map((i) => i.key), [
+        'm|mail:a@example.org|k',
+      ]);
+    });
+
+    test('Fehler beim Abruf: Konto bleibt unverändert', () async {
+      final store = MailStore(memSettings(), secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      final ad = FakeAdapter({
+        tokenPath: (o) => (503, {'error': 'temporarily_unavailable'}),
+      });
+      final r = await buildMailSummary(
+        store: store,
+        graph: MailGraph(store, dio: Dio()..httpClientAdapter = ad),
+        owners: {1: ''},
+        t: forkL10nFor('de'),
+        now: DateTime(2026, 12, 3),
+      );
+      expect(r, isEmpty);
     });
   });
 

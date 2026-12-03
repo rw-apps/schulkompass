@@ -2369,5 +2369,9 @@
   "mailDisconnectText": "Trennen: Die App vergisst die Anmeldung; im Postfach selbst ändert sich nichts. Neu anmelden: bei abgelaufener Anmeldung oder geändertem Passwort.",
   "mailHasAttachment": "mit Anhang",
   "mailReloginOther": "Angemeldet war {address} – nicht verbunden. Bitte mit der bisherigen Adresse anmelden oder sie trennen und neu verbinden.",
-  "@mailReloginOther": {"placeholders": {"address": {"type": "String"}}}
+  "@mailReloginOther": {"placeholders": {"address": {"type": "String"}}},
+  "mailOnbLine": "Elternadresse der Schule",
+  "mailOnbConnect": "Verbinden",
+  "mailOnbHint": "Hat die Schule eine Elternadresse eingerichtet (wie in Outlook), zeigt die App deren Mails mit unter Nachrichten. Die Anmeldung läuft über die Seite von Microsoft. Geht auch später in den Einstellungen.",
+  "mailNeedsAdmin": "Die Schule muss Schulkompass zuerst bei Microsoft freigeben. Bitte die Schul-IT darum bitten und es dann erneut versuchen."
 }

@@ -6,7 +6,6 @@ import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
 import '../../mail/mail_graph.dart';
 import '../../mail/mail_store.dart';
-import '../../mail/ms_mail.dart' show describeMsError;
 import '../kit.dart';
 import '../live/family.dart';
 import '../today/today_from_lanis.dart' show shortSchoolName;
@@ -83,7 +82,8 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
         setState(() => _chosen.add(FolderSource(a, inboxAlias)));
       }
     } catch (e) {
-      if (mounted) setState(() => _connectError = describeMsError(e));
+      if (mounted)
+        setState(() => _connectError = mailConnectError(context.t, e));
     }
   }
 

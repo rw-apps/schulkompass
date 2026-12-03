@@ -89,3 +89,16 @@ Future<void> clearMailFiles() async {
     if (await d.exists()) await d.delete(recursive: true);
   } catch (_) {}
 }
+
+/// Meldung zu einem gescheiterten Verbinden. Fehlt die Freigabe der Schule
+/// (AADSTS90094 „Administratorgenehmigung erforderlich“, AADSTS65001
+/// „Zustimmung fehlt“), ein verständlicher Satz statt des Codes – das ist
+/// bei Schulen ohne Freigabe der häufigste Fall. Sonst der Code zum
+/// Weitergeben (describeMsError).
+String mailConnectError(ForkL10n t, Object e) {
+  final d = describeMsError(e);
+  if (d.contains('AADSTS90094') || d.contains('AADSTS65001')) {
+    return t.mailNeedsAdmin;
+  }
+  return '${t.mailConnectFailed} $d';
+}

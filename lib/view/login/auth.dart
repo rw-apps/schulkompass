@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liblanis/liblanis.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/mail/mail_access.dart';
 import 'package:lanis/fork/onboarding/onboarding_kit.dart';
 import 'package:lanis/fork/class_choice.dart' show storeClass;
 import 'package:lanis/fork/login_guard.dart' show handOverLoginUrl;
@@ -399,6 +400,25 @@ class LoginFormState extends ConsumerState<LoginForm> {
     return next;
   }
 
+  /// Elternadresse für das eben eingerichtete Konto [i] verbinden
+  /// (MsMail.connect über connectMailbox); Fehler als Hinweis unten.
+  Future<String?> _connectMail(int i) async {
+    try {
+      return await connectMailbox(ref, _setup[i].id);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(mailConnectError(context.t, e))));
+      }
+      return null;
+    }
+  }
+
+  Future<void> _disconnectMail(int i, String address) async {
+    await mailStoreOf(ref).unlink(_setup[i].id, address);
+  }
+
   /// „Konto eingerichtet“ als eigene Seite (Entwurf 18.10.26) statt des
   /// Dialogs; true = weiteres Konto.
   Future<bool?> _askForAnother() => Navigator.of(context).push<bool>(
@@ -407,6 +427,10 @@ class LoginFormState extends ConsumerState<LoginForm> {
         accounts: List.of(_added),
         classes: List.of(_classes),
         onEditClass: _editClass,
+        // Elternadresse verbinden erst, wenn für alle freigeschaltet
+        // (mail_access.dart mailPublic).
+        onConnectMail: mailPublic ? _connectMail : null,
+        onDisconnectMail: mailPublic ? _disconnectMail : null,
       ),
     ),
   );
