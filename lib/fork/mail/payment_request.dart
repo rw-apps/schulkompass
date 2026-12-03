@@ -102,16 +102,22 @@ const _months = {
   'dezember': 12,
 };
 
-/// Frist hinter „überweisen“ (bzw. „in Höhe von“), nicht im ganzen Text:
-/// Ein Posten „Skifahrt vom 10. bis 15. März“ ergäbe sonst eine falsche,
-/// womöglich zu späte Frist (Nachprüfung 04.12.26). Ohne diesen Satz keine
-/// Frist.
+/// Frist nur im Überweisungssatz („… überweisen … bis zum … auf unser
+/// Konto“), nicht im ganzen Text: Ein Posten „Skifahrt vom 10. bis 15.
+/// März“ oder „Rückfragen bis 1. Februar“ ergäbe sonst eine falsche,
+/// womöglich zu späte Frist (Nachprüfung 04.12.26). Der Satz endet an
+/// „Konto“, sonst nach 160 Zeichen. Ohne diesen Satz keine Frist.
 DateTime? _due(String flat) {
   final anchor = RegExp(r'überweisen|in Höhe von').firstMatch(flat);
   if (anchor == null) return null;
-  final tail = flat.substring(anchor.start);
+  var tail = flat.substring(anchor.start);
+  final end = tail.indexOf('Konto');
+  tail = tail.substring(
+    0,
+    end >= 0 ? end : (tail.length < 160 ? tail.length : 160),
+  );
   final named = RegExp(
-    r'\bbis(?: zum)? (\d{1,2})\. ?([A-Za-zÄäÖöÜü]+) (\d{4})',
+    r'\bbis(?: zum| spätestens| spätestens zum)? (\d{1,2})\. ?([A-Za-zÄäÖöÜü]+) (\d{4})',
   ).firstMatch(tail);
   if (named != null) {
     final m = _months[named[2]!.toLowerCase()];
@@ -120,7 +126,7 @@ DateTime? _due(String flat) {
     }
   }
   final num = RegExp(
-    r'\bbis(?: zum)? (\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b',
+    r'\bbis(?: zum| spätestens| spätestens zum)? (\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b',
   ).firstMatch(tail);
   if (num != null) {
     var y = int.parse(num[3]!);
@@ -240,17 +246,20 @@ String? _ibanAt(String raw) {
   return null;
 }
 
-/// Genau eine gültige IBAN im Text, sonst null: Stehen zwei Konten da (z. B.
-/// Förderverein und Schule), wüsste die App nicht, welches gemeint ist
-/// (Nachprüfung 04.12.26).
+/// Genau eine Fundstelle hinter „IBAN“ und diese gültig, sonst null:
+/// Stehen zwei Konten da (z. B. Förderverein und Schule), wüsste die App
+/// nicht, welches gemeint ist – auch wenn eins davon einen Tippfehler hat
+/// und nur das andere gültig wäre (Nachprüfung 04.12.26).
 String? _iban(String flat) {
-  final found = <String>{
+  final raw = <String>{
     for (final m in RegExp(
       r'IBAN:? ?([A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,34})',
     ).allMatches(flat))
-      ?_ibanAt(m[1]!),
+      m[1]!,
   };
-  return found.length == 1 ? found.single : null;
+  final found = {for (final r in raw) _ibanAt(r) ?? r};
+  if (found.length != 1) return null;
+  return _ibanAt(raw.first);
 }
 
 String? _after(String flat, String label, String stop) {
@@ -260,7 +269,8 @@ String? _after(String flat, String label, String stop) {
 }
 
 const _closing =
-    r'Wenn Sie|Mit freundlichen|Vielen Dank|Bei Fragen|Bitte beachten';
+    r'Wenn Sie|Mit freundlichen|Vielen Dank|Bei Fragen|Bitte|Hinweis|'
+    r'Herzliche|Viele Grüße|Liebe Grüße|Grüße|Gruß';
 
 /// Verwendungszweck: Text nach „Verwendungszweck …:“ in derselben Zeile,
 /// sonst die nächste Zeile mit Text; besteht sie nur aus Ziffern, gehört
@@ -286,10 +296,18 @@ String? _purpose(String body) {
       ];
       if (next.isEmpty || closing.hasMatch(next.first)) return null;
       v = next.first;
-      if (RegExp(r'^[\d ]+$').hasMatch(v) &&
-          next.length > 1 &&
-          !closing.hasMatch(next[1])) {
-        v = '$v ${next[1]}';
+      // Nur Ziffern: Die nächste Zeile gehört nur dazu, wenn sie wie
+      // „Name, Vorname Klasse“ aussieht (Komma, kein Satz); sonst null
+      // statt eines Zwecks mit angehängtem Hinweissatz.
+      if (RegExp(r'^[\d ]+$').hasMatch(v)) {
+        if (next.length < 2) return null;
+        final name = next[1];
+        if (closing.hasMatch(name) ||
+            !name.contains(',') ||
+            RegExp(r'[.!?:]$|\bSie\b').hasMatch(name)) {
+          return null;
+        }
+        v = '$v $name';
       }
     }
     if (closing.hasMatch(v) || v.length > 140) return null;

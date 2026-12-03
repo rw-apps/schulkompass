@@ -300,7 +300,11 @@ class MailGraph {
         final a = await _json(
           address,
           '/me/messages/$id/attachments',
-          query: {r'$select': 'id,name,size,contentType,isInline,contentId'},
+          // Ohne contentId: Das Feld hat nur der Untertyp fileAttachment;
+          // $select darauf kann Graph mit 400 ablehnen (Nachprüfung
+          // 04.12.26), dann öffnete keine Mail mit Anhang mehr. Der
+          // GiroCode wird am Namen erkannt (mail_detail_page.dart).
+          query: {r'$select': 'id,name,size,contentType,isInline'},
         );
         atts = parseAttachments(a);
         inline = parseInlineImages(a);

@@ -208,6 +208,61 @@ void main() {
       );
     });
 
+    test('Ziffernzeile mit Hinweissatz statt Name', () {
+      expect(
+        parse(
+          with_(
+            '1234 5678 9012        Muster, Lena 8B \n',
+            '1234 5678 9012\nBitte überweisen Sie für jedes Kind einzeln.\n',
+          ),
+        ),
+        isNull,
+      );
+      expect(
+        parse(
+          with_(
+            '1234 5678 9012        Muster, Lena 8B \n',
+            '1234 5678 9012\nHinweis zur Zahlung\n',
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('Grußformel direkt nach dem Zweck in einer Zeile', () {
+      final flat = with_(
+        'Wenn Sie mehrere',
+        'Herzliche Grüße Musterschule. Wenn Sie mehrere',
+      ).replaceAll('\n', ' ');
+      expect(parse(flat)?.purpose, '1234 5678 9012 Muster, Lena 8B');
+    });
+
+    test('„bis spätestens“ und spätere Daten nach „Konto“', () {
+      final p = parse(
+        with_('bis zum 15. Januar 2099', 'bis spätestens 15. Januar 2099'),
+      )!;
+      expect(p.due, DateTime(2099, 1, 15));
+      final q = parse(
+        with_('bis zum 15. Januar 2099 ', '').replaceAll(
+          'Musterschule\n',
+          'Musterschule\nRückfragen bis 1. Februar 2099\n',
+        ),
+      )!;
+      expect(q.due, isNull);
+    });
+
+    test('IBAN mit Tippfehler neben gültiger IBAN', () {
+      expect(
+        parse(
+          with_('DE02 1203', 'DE03 1203').replaceAll(
+            'Kontoinhaber:',
+            'Förderverein IBAN: DE89 3704 0044 0532 0130 00\nKontoinhaber:',
+          ),
+        ),
+        isNull,
+      );
+    });
+
     test('Betrag zum Kopieren ohne Tausenderpunkt', () {
       expect(formatCents(128000), '1.280,00');
       expect(formatCents(128000, group: false), '1280,00');
