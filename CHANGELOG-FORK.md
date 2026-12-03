@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9524** – Elternadresse: Schulportal wartet nicht mehr auf das Postfach (weiter nur für die Entwicklung)
+
+- **Sofort sichtbar:** Antwortet ein Postfach langsam, stehen die Schulportal-Nachrichten trotzdem gleich da; die Mails sortieren sich nach Zeit ein, sobald sie kommen. Bis dahin steht über der Liste „Elternadresse wird noch geladen …“ und oben „Wird geladen …“ statt „Alles gelesen“. Antwortet das Postfach nach 12 Sekunden nicht, steht wie bisher „… gerade nicht erreichbar“.
+- **Aktualisieren:** Der Kreis beim Herunterziehen endet, sobald das Schulportal neu ist; die Liste bleibt stehen, bis auch die Mails da sind.
+
 **4.1.0+9523** – Elternadresse: Antworten und neue E-Mail (weiter nur für die Entwicklung)
 
 - **Antworten / Allen antworten:** In einer geöffneten Mail stehen unten „Antworten“ und – wenn es weitere Empfänger gibt – „Allen antworten“. „An“ und „Kopie (Cc)“ stehen je als eine Zeile mit den ersten Namen und „n von m gewählt“; ein Tipp öffnet die Auswahl mit „Neuen Empfänger hinzufügen“ (Vorschläge aus früheren Mails), „In der Liste suchen“ und „Alle auswählen“. Gibt die Mail eine Antwortadresse an (z. B. Rundmail von einer noreply-Adresse), geht die Antwort dorthin; bei eigenen Mails an die ursprünglichen Empfänger.
