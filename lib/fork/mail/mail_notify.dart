@@ -71,6 +71,8 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
             .timeout(perAddress);
         out[owner]!.addAll(
           messageSummaryItems(
+            // Ergibt mailSummaryKey(address, id) – 'm|mail:<adresse>|<id>';
+            // geprüft in mail_data_test.dart („gelesene Mail fällt …“).
             scope: 'mail:${a.address}',
             name: name,
             mail: true,

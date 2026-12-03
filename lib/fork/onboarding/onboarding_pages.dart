@@ -334,7 +334,14 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
             if (mounted) setState(() => _mails[i] = a);
           }
         } catch (e) {
-          if (mounted) setState(() => _mailErrors[i] = mailConnectError(t, e));
+          // Trennen schlägt praktisch nie fehl (nur lokaler Speicher); dann
+          // nur der Fehler, ohne den Satz zum Verbinden.
+          if (mounted) {
+            setState(
+              () =>
+                  _mailErrors[i] = mail != null ? '$e' : mailConnectError(t, e),
+            );
+          }
         } finally {
           if (mounted) setState(() => _connecting = null);
         }

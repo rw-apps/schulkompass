@@ -407,23 +407,14 @@ class LoginFormState extends ConsumerState<LoginForm> {
   }
 
   /// Elternadresse für das eben eingerichtete Konto [i] verbinden
-  /// (MsMail.connect über connectMailbox); Fehler als Hinweis unten.
-  Future<String?> _connectMail(int i) async {
-    try {
-      return await connectMailbox(ref, _setup[i].id);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(mailConnectError(context.t, e))));
-      }
-      return null;
-    }
-  }
+  /// (MsMail.connect über connectMailbox). Fehler gehen weiter an
+  /// AccountAddedPage, die sie unter der Zeile zeigt (mailConnectError).
+  Future<String?> _connectMail(int i) => connectMailbox(ref, _setup[i].id);
 
-  Future<void> _disconnectMail(int i, String address) async {
-    await mailStoreOf(ref).unlink(_setup[i].id, address);
-  }
+  /// Trennen über die zentrale Stelle (forgetMailbox: Zuordnung, Token,
+  /// Anhänge, Zeilen der Sammelmeldung).
+  Future<void> _disconnectMail(int i, String address) =>
+      forgetMailbox(ref, _setup[i].id, address, context.t);
 
   /// „Konto eingerichtet“ als eigene Seite (Entwurf 18.10.26) statt des
   /// Dialogs; true = weiteres Konto.
