@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9520** – Anmeldetest für Eltern-E-Mail (Microsoft 365)
+
+- **Nur für die Entwicklung:** Unter „Über die App“ (nach 7× Antippen der Version) gibt es „E-Mail-Anmeldung testen“. Er meldet sich über die Microsoft-Seite bei einem Eltern-Postfach (Microsoft 365) an und zeigt die letzten fünf Betreffs. Die App bewahrt nichts auf; die Daten gehen nur zwischen Gerät und Microsoft. Zweiter Knopf: nur Leserecht, zum Vergleich.
+- **Hintergrund:** Vorstufe, um Mails einer Eltern-Adresse später in „Nachrichten“ beim Kind anzuzeigen. Die Schul-IT muss die App dafür einmal freigeben; vorher zeigt Microsoft „Administratorgenehmigung erforderlich“.
+
 **4.1.0+9519** – Abgegebene Abgaben unter „Erledigt“
 
 - **Abgabe mit Datei gilt als erledigt:** Sobald mindestens eine Datei hochgeladen ist, steht die Abgabe in „Unterricht“ nicht mehr bei den offenen Hausaufgaben, sondern unter „Erledigt“ – mit Fach, „N Dateien abgegeben“, Frist und „Ändern“ (öffnet bis zur Frist die Abgabeseite). Vorher führte das Portal sie bis zur Frist als „Abgabe aktuell möglich“, und die App zählte sie weiter als offen.
