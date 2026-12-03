@@ -331,6 +331,31 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('Suche während des Aktualisierens: Suchliste bleibt', (t) async {
+    await pump(t);
+    final gate = Completer<void>();
+    final inbox = ad.routes['GET /v1.0/me/mailFolders/inbox/messages']!;
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) async {
+      if (!o.uri.queryParameters.containsKey(r'$search')) await gate.future;
+      return inbox(o);
+    };
+    await t.fling(find.text('Elternbrief Januar'), const Offset(0, 400), 1000);
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await t.enterText(find.byType(TextField).first, 'Vokabel');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    gate.complete();
+    await settle(t);
+    // Das Aktualisieren setzt seinen Feed nicht über die Suche.
+    expect(find.text('Vokabeltest verschoben'), findsOneWidget);
+    expect(find.text('AG-Zeiten'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Auswahl: Unterordner anhaken, Portal von Tim abwählen', (
     t,
   ) async {

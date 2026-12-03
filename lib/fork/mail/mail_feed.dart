@@ -22,6 +22,12 @@
 /// unten in der Liste; die Scroll-Lage lädt dort sofort nach
 /// (combined_messages.dart, _nearEnd). Belegt im Test „langsamer Ordner
 /// schiebt die Grenze nach vorn“ (mail_data_test.dart).
+///
+/// Jede Quelle gehört genau einem Feed (eigener Seitenstand). Ursache
+/// (Prüfbefund 03.12.26): Mit über Feeds geteilten Ladern lasen ein alter
+/// und ein neuer Feed denselben Seitenzeiger – Mails erschienen doppelt,
+/// eine Seite fehlte. Ändert sich nur eine Quelle ohne Seiten (Portal),
+/// ersetzt [setItems] deren Einträge im bestehenden Feed.
 class MergedFeed<T> {
   MergedFeed(List<FeedLoader<T>> loaders)
     : _slots = [for (final l in loaders) _Slot(l)];

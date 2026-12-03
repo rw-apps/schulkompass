@@ -255,13 +255,15 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     unawaited(_more());
   }
 
+  static Set<int> _portalChosen(Set<MailSource> selection) => {
+    for (final s in selection)
+      if (s is PortalSource) s.accountId,
+  };
+
   ({Set<MailSource> selection, _PortalLoader portal, MergedFeed<_Entry> feed})
   _prepare() {
     final selection = _currentSelection();
-    final chosen = {
-      for (final s in selection)
-        if (s is PortalSource) s.accountId,
-    };
+    final chosen = _portalChosen(selection);
     final portal = _PortalLoader(_portalRows(chosen));
     final folders = [
       for (final s in selection)
@@ -375,6 +377,10 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     unawaited(
       all.then((_) {
         if (!mounted || !identical(_refreshing, p.feed)) return;
+        // Portal von jetzt, nicht vom Start des Ziehens: Änderungen im
+        // Wartefenster (z. B. Eintrag gelesen) kamen per setItems nur in
+        // den alten Feed (Nachprüfung 03.12.26).
+        p.feed.setItems(p.portal, _portalRows(_portalChosen(p.selection)));
         setState(() {
           _install(p);
           _firstDone = true;
