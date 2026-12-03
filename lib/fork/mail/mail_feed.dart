@@ -13,6 +13,14 @@
 /// Fehler einer Quelle: Sie zählt danach als erschöpft ([failed]), damit
 /// sie die Liste nicht blockiert; die Oberfläche nennt sie.
 ///
+/// Quellen ohne erste Seite ([waiting]) zählen für die Grenze nicht mit
+/// (Reinhard 03.12.26): Ein langsames Postfach hielt sonst die ganze Liste
+/// – auch das fertige Schulportal – bis zu 12 s leer. Grenze: Kommt die
+/// erste Mail-Seite, rückt die Grenze nach vorn; Portaleinträge älter als
+/// die älteste geladene Mail verschwinden bis zum Nachladen. Das trifft nur,
+/// wer in den ersten Sekunden schon weit nach unten gescrollt hat; die
+/// Scroll-Lage lädt dann sofort nach (combined_messages.dart, _nearEnd).
+///
 /// Jede Quelle gehört genau einem Feed (eigener Seitenstand). Ursache
 /// (Prüfbefund 03.12.26): Mit über Feeds geteilten Ladern lasen ein alter
 /// und ein neuer Feed denselben Seitenzeiger – Mails erschienen doppelt,
@@ -26,24 +34,26 @@ class MergedFeed<T> {
   bool _busy = false;
 
   /// Jüngster der ältesten geladenen Zeitpunkte aller Quellen, die noch
-  /// Seiten haben; null = alles geladen. Vor dem ersten Laden einer Quelle
-  /// gilt „unendlich neu“ – dann zeigt [visible] noch nichts.
+  /// Seiten haben; null = keine Grenze. Quellen ohne erste Seite zählen
+  /// nicht (siehe oben).
   DateTime? get frontier {
     DateTime? f;
     for (final s in _slots) {
       if (s.done) continue;
       final t = s.oldest;
-      if (t == null) return _future;
+      if (t == null) continue;
       if (f == null || t.isAfter(f)) f = t;
     }
     return f;
   }
 
-  static final _future = DateTime(9999);
-
   bool get hasMore => _slots.any((s) => !s.done);
 
   bool get loading => _busy;
+
+  /// Eine Quelle lädt gerade ihre erste Seite – die Liste ist noch nicht
+  /// vollständig (Hinweis „wird noch geladen“).
+  bool get waiting => _slots.any((s) => s.inFlight && s.items.isEmpty);
 
   /// Einträge bis zur [frontier], neueste zuerst; bei gleichem Zeitpunkt
   /// in der Reihenfolge der Quellen (stabil).
@@ -72,7 +82,9 @@ class MergedFeed<T> {
   /// alle). Läuft schon ein Laden oder ist alles geladen, kehrt der Aufruf
   /// sofort mit `false` zurück – der Aufrufer baut dann nicht neu auf
   /// (sonst Neuaufbau ohne neue Daten bei jedem Scroll-Ereignis).
-  Future<bool> loadMore() async {
+  /// [onSlot] meldet jede fertige Quelle einzeln, damit die Oberfläche das
+  /// Portal zeigt, während ein Postfach noch lädt.
+  Future<bool> loadMore({void Function()? onSlot}) async {
     if (_busy || !hasMore) return false;
     _busy = true;
     try {
@@ -81,7 +93,9 @@ class MergedFeed<T> {
         for (final s in _slots)
           if (!s.done && (s.oldest == null || s.oldest == f)) s,
       ];
-      await Future.wait([for (final s in due) s.next()]);
+      await Future.wait([
+        for (final s in due) s.next().whenComplete(() => onSlot?.call()),
+      ]);
       return true;
     } finally {
       _busy = false;
@@ -122,6 +136,7 @@ class _Slot<T> {
   final FeedLoader<T> loader;
   final items = <FeedEntry<T>>[];
   bool _end = false;
+  bool inFlight = false;
   Object? error;
 
   bool get done => _end || error != null;
@@ -136,6 +151,7 @@ class _Slot<T> {
   }
 
   Future<void> next() async {
+    inFlight = true;
     try {
       final p = await loader.next();
       for (final (t, d) in p.items) {
@@ -147,6 +163,8 @@ class _Slot<T> {
       if (p.items.isEmpty) _end = true;
     } catch (e) {
       error = e;
+    } finally {
+      inFlight = false;
     }
   }
 }

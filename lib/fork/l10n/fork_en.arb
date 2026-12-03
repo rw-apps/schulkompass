@@ -929,6 +929,7 @@
   "mailNeedsLoginNote": "{address}: sign-in expired – sign in again under the child in Settings.",
   "mailSourceFailed": "{address}: not reachable right now.",
   "mailLoadingMore": "Loading older messages …",
+  "mailStillLoading": "Parent address still loading …",
   "mailSearch": "Search",
   "mailSearchClear": "Clear search",
   "mailAttachmentFailed": "The attachment could not be opened.",

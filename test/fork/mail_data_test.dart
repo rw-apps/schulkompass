@@ -49,7 +49,9 @@ class FakeAdapter implements HttpClientAdapter {
         },
       );
     }
-    final r = h(o);
+    final r0 = h(o);
+    // Eine Future-Antwort hält die Abfrage an (langsames Postfach).
+    final r = r0 is Future ? await r0 : r0;
     final (status, body) = r is (int, Object) ? r : (200, r);
     return ResponseBody.fromString(
       jsonEncode(body),
@@ -812,6 +814,30 @@ void main() {
       },
     );
 
+    test(
+      'langsame Quelle hält fertige nicht auf, meldet jede einzeln',
+      () async {
+        final portal = PagedLoader([
+          [d(9), d(4)],
+        ]);
+        final slow = GateLoader([d(10), d(6)]);
+        final f = MergedFeed<String>([portal, slow]);
+        var slots = 0;
+        final run = f.loadMore(onSlot: () => slots++);
+        await Future<void>.delayed(Duration.zero);
+        // Portal fertig, Postfach lädt noch: Portal ganz sichtbar.
+        expect(slots, 1);
+        expect(f.waiting, isTrue);
+        expect(f.visible.map((e) => e.time.day), [9, 4]);
+        slow.gate.complete();
+        await run;
+        expect(slots, 2);
+        expect(f.waiting, isFalse);
+        // Postfach bis 6, hat weitere Seiten: Grenze 6.
+        expect(f.visible.map((e) => e.time.day), [10, 9, 6]);
+      },
+    );
+
     test('fehlerhafte Quelle blockiert nicht', () async {
       final a = PagedLoader([
         [d(9), d(2)],
@@ -835,6 +861,18 @@ class PagedLoader extends FeedLoader<String> {
   Future<({List<(DateTime, String)> items, bool more})> next() async {
     final p = pages[calls++];
     return (items: p, more: calls < pages.length);
+  }
+}
+
+/// Erste Seite erst, wenn [gate] öffnet; danach weitere Seiten.
+class GateLoader extends FeedLoader<String> {
+  GateLoader(this.page);
+  final List<(DateTime, String)> page;
+  final gate = Completer<void>();
+  @override
+  Future<({List<(DateTime, String)> items, bool more})> next() async {
+    await gate.future;
+    return (items: page, more: true);
   }
 }
 

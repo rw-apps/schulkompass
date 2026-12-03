@@ -106,10 +106,10 @@ class _FolderLoader extends FeedLoader<_Entry> {
   String? _next;
   bool _started = false;
 
-  /// Obergrenze je Seite: Ein hängendes Postfach soll die Liste nicht
-  /// endlos leer lassen (MergedFeed zeigt erst, wenn jede Quelle ihre
-  /// erste Seite hat). Danach gilt die Quelle als nicht erreichbar,
-  /// Ziehen zum Aktualisieren versucht es neu (Prüfbefund 03.12.26).
+  /// Obergrenze je Seite: Ein hängendes Postfach soll „wird noch geladen“
+  /// (bzw. bei leerem Portal „Wird geladen …“) nicht endlos stehen lassen.
+  /// Danach gilt die Quelle als nicht erreichbar, Ziehen zum Aktualisieren
+  /// versucht es neu (Prüfbefund 03.12.26).
   static const pageTimeout = Duration(seconds: 12);
 
   @override
@@ -307,7 +307,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   /// Ende und lädt weiter, bis sie es nicht mehr ist.
   Future<void> _more() async {
     final feed = _feed;
-    final worked = await feed.loadMore();
+    // Jede fertige Quelle sofort zeigen: das Portal steht, während ein
+    // Postfach noch lädt (Reinhard 03.12.26).
+    final worked = await feed.loadMore(
+      onSlot: () {
+        if (mounted && identical(feed, _feed)) setState(() {});
+      },
+    );
     if (!mounted || !identical(feed, _feed)) return;
     if (!_firstDone || worked) setState(() => _firstDone = true);
     if (!worked) return;
@@ -583,7 +589,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         // Zählt nur die geladenen Einträge – ältere ungelesene Mails, die
         // noch nicht nachgeladen sind, fehlen in der Zahl (Grenze bewusst:
         // die Zahl je Ordner kostete eine Abfrage mehr je Quelle).
-        headline: unread == 0 ? t.allRead : t.unreadShort(unread),
+        // „Alles gelesen“ erst, wenn jedes Postfach geantwortet hat – sonst
+        // stimmte es womöglich nicht.
+        headline: unread > 0
+            ? t.unreadShort(unread)
+            : _feed.waiting
+            ? t.loading
+            : t.allRead,
         loading: entries.isEmpty && (!_firstDone || page.loading),
         notes: _notes(t),
         toolbar: [
@@ -600,9 +612,12 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
               _runSearch('');
             },
           ),
+          // Nur neben schon sichtbaren Einträgen; bei leerer Liste steht
+          // „Wird geladen …“ in der Mitte.
+          if (_feed.waiting && entries.isNotEmpty) const _StillLoading(),
         ],
         items: items,
-        footer: _feed.hasMore && entries.isNotEmpty
+        footer: _feed.hasMore && entries.isNotEmpty && !_feed.waiting
             ? Center(
                 child: Text(t.mailLoadingMore, style: Kit.of(context).meta),
               )
@@ -630,6 +645,31 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
               break;
           }
         },
+      ),
+    );
+  }
+}
+
+/// „Elternadresse wird noch geladen …“ über der Liste, solange ein Postfach
+/// seine erste Seite lädt (höchstens _FolderLoader.pageTimeout).
+class _StillLoading extends StatelessWidget {
+  const _StillLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          const SizedBox(width: Sp.xs),
+          SizedBox.square(
+            dimension: Sz.iconSmall,
+            child: CircularProgressIndicator(strokeWidth: 2, color: k.p.muted),
+          ),
+          const SizedBox(width: Sp.s),
+          Expanded(child: Text(context.t.mailStillLoading, style: k.meta)),
+        ],
       ),
     );
   }

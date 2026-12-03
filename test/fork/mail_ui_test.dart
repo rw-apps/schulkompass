@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -194,7 +196,7 @@ void main() {
     _checkers.clear();
   });
 
-  Future<void> pump(WidgetTester t) async {
+  Future<void> pump(WidgetTester t, {bool wait = true}) async {
     t.view.physicalSize = const Size(1080, 2424);
     t.view.devicePixelRatio = 2.625;
     addTearDown(t.view.reset);
@@ -229,7 +231,7 @@ void main() {
         ),
       ),
     );
-    await settle(t);
+    if (wait) await settle(t);
   }
 
   double y(WidgetTester t, String text) => t.getTopLeft(find.text(text)).dy;
@@ -251,6 +253,36 @@ void main() {
     expect(find.byIcon(Icons.attach_file), findsOneWidget);
     expect(find.text('1 ungelesen'), findsOneWidget);
   });
+
+  testWidgets(
+    'langsames Postfach: Portal sofort, Hinweis bis die Mails da sind',
+    (t) async {
+      final gate = Completer<void>();
+      final inbox = ad.routes['GET /v1.0/me/mailFolders/inbox/messages']!;
+      ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) async {
+        await gate.future;
+        return inbox(o);
+      };
+      await pump(t, wait: false);
+      // Kein pumpAndSettle: Der Ladekreis dreht, bis das Postfach antwortet.
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Vokabeltest verschoben'), findsOneWidget);
+      expect(find.text('AG-Zeiten'), findsOneWidget);
+      expect(find.text('Elternadresse wird noch geladen …'), findsOneWidget);
+      expect(find.text('Elternbrief Januar'), findsNothing);
+      gate.complete();
+      await settle(t);
+      expect(find.text('Elternadresse wird noch geladen …'), findsNothing);
+      expect(find.text('Elternbrief Januar'), findsOneWidget);
+      expect(
+        y(t, 'Elternbrief Januar') < y(t, 'Vokabeltest verschoben'),
+        isTrue,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('Auswahl: Unterordner anhaken, Portal von Tim abwählen', (
     t,

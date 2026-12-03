@@ -929,6 +929,7 @@
   "mailNeedsLoginNote": "{address}: oturum süresi doldu – Ayarlar'da çocuğun altında yeniden giriş yapın.",
   "mailSourceFailed": "{address}: şu anda ulaşılamıyor.",
   "mailLoadingMore": "Eski mesajlar yükleniyor …",
+  "mailStillLoading": "Veli adresi hâlâ yükleniyor …",
   "mailSearch": "Ara",
   "mailSearchClear": "Aramayı temizle",
   "mailAttachmentFailed": "Ek açılamadı.",

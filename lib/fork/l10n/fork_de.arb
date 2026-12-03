@@ -2335,6 +2335,7 @@
   "mailSourceFailed": "{address}: gerade nicht erreichbar.",
   "@mailSourceFailed": {"placeholders": {"address": {"type": "String"}}},
   "mailLoadingMore": "Ältere Nachrichten werden geladen …",
+  "mailStillLoading": "Elternadresse wird noch geladen …",
   "mailSearch": "Suchen",
   "mailSearchClear": "Suche beenden",
   "mailAttachmentFailed": "Der Anhang ließ sich nicht öffnen.",
