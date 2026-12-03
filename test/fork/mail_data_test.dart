@@ -11,6 +11,7 @@ import 'package:lanis/fork/mail/mail_graph.dart';
 import 'package:lanis/fork/mail/mail_notify.dart';
 import 'package:lanis/fork/notify/summary.dart';
 import 'package:lanis/fork/mail/mail_store.dart';
+import 'package:lanis/fork/mail/reply_recipients.dart';
 import 'package:lanis/fork/mail/ms_mail.dart';
 
 // Nur erfundene Adressen (example.org) und Inhalte.
@@ -564,6 +565,145 @@ void main() {
         now: DateTime(2026, 12, 3),
       );
       expect(r[1]!.map((x) => x.key), [old.key]);
+    });
+  });
+
+  group('Antworten', () {
+    MailDetail detail({
+      List<MailRecipient> to = const [],
+      List<MailRecipient> cc = const [],
+    }) => MailDetail(
+      id: 'm',
+      subject: 'Skifahrt',
+      from: 'Sport',
+      to: const [],
+      cc: const [],
+      received: null,
+      body: '',
+      read: true,
+      attachments: const [],
+      fromRecipient: const MailRecipient('Sport', 'sport@example.org'),
+      toRecipients: to,
+      ccRecipients: cc,
+    );
+    const me = MailRecipient('Eltern Lena', 'Eltern.Lena@example.org');
+    const list = MailRecipient('Eltern 9c', 'eltern-9c@example.org');
+    const kl = MailRecipient('Klassenleitung', 'kl@example.org');
+
+    test('Antworten: nur Absender', () {
+      final r = replyRecipients(
+        detail(to: [list]),
+        'eltern.lena@example.org',
+        all: false,
+      );
+      expect(r.to.map((c) => c.recipient.address), ['sport@example.org']);
+      expect(r.cc, isEmpty);
+    });
+
+    test('Allen antworten, direkt adressiert: alle gewählt, ohne mich', () {
+      final r = replyRecipients(
+        detail(
+          to: [me, kl],
+          cc: [const MailRecipient('', 'SPORT@example.org')],
+        ),
+        'eltern.lena@example.org',
+        all: true,
+      );
+      expect(r.to.map((c) => c.recipient.address), [
+        'sport@example.org',
+        'kl@example.org',
+      ]);
+      expect(r.to.every((c) => c.selected && !c.likelyList), isTrue);
+      expect(r.cc, isEmpty); // Absender nicht doppelt
+    });
+
+    test('Allen antworten über Verteiler: Rest vermutet, nicht gewählt', () {
+      final r = replyRecipients(
+        detail(to: [list], cc: [kl]),
+        'eltern.lena@example.org',
+        all: true,
+      );
+      expect(r.to.first.selected, isTrue);
+      expect(r.to[1].recipient, list);
+      expect(r.to[1].selected, isFalse);
+      expect(r.to[1].likelyList, isTrue);
+      expect(r.cc.single.selected, isFalse);
+    });
+
+    test('Betreff und Adressprüfung', () {
+      expect(replySubject('Skifahrt'), 'AW: Skifahrt');
+      expect(replySubject('AW: Skifahrt'), 'AW: Skifahrt');
+      expect(replySubject('re:x'), 're:x');
+      expect(plausibleAddress('a@example.org'), isTrue);
+      expect(plausibleAddress('a@b'), isFalse);
+      expect(plausibleAddress('a b@example.org'), isFalse);
+    });
+
+    test('Graph: Antworten, neue Mail, Vorschläge', () async {
+      final store = MailStore(memSettings(), secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+        'POST /v1.0/me/messages/m1/reply': (o) => (202, {}),
+        'POST /v1.0/me/sendMail': (o) => (202, {}),
+        'GET /v1.0/me/messages': (o) {
+          expect(o.uri.queryParameters[r'$search'], '"ber"');
+          return {
+            'value': [
+              {
+                'from': {
+                  'emailAddress': {
+                    'name': 'Familie Berger',
+                    'address': 'berger@example.org',
+                  },
+                },
+                'toRecipients': [
+                  {
+                    'emailAddress': {'name': 'Ich', 'address': 'a@example.org'},
+                  },
+                  {
+                    'emailAddress': {
+                      'name': 'Andere',
+                      'address': 'x@example.org',
+                    },
+                  },
+                ],
+              },
+            ],
+          };
+        },
+      });
+      final g = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
+      await g.reply(
+        'a@example.org',
+        'm1',
+        to: [kl],
+        text: 'Hallo',
+        attachments: [
+          const OutgoingAttachment('a.txt', 'text/plain', [104, 105]),
+        ],
+      );
+      final r =
+          ad.calls.firstWhere((c) => c.uri.path.endsWith('/reply')).data as Map;
+      expect(r['comment'], 'Hallo');
+      expect((r['message'] as Map)['toRecipients'], [kl.toJson()]);
+      expect(
+        ((r['message'] as Map)['attachments'] as List).single['contentBytes'],
+        'aGk=',
+      );
+      await g.sendNew(
+        'a@example.org',
+        to: [kl],
+        subject: 'Krank',
+        text: 'Text',
+      );
+      final n =
+          ad.calls.firstWhere((c) => c.uri.path.endsWith('/sendMail')).data
+              as Map;
+      expect((n['message'] as Map)['subject'], 'Krank');
+      expect(n['saveToSentItems'], true);
+      final sug = await g.suggest('a@example.org', 'ber');
+      expect(sug.map((x) => x.address), ['berger@example.org']);
     });
   });
 

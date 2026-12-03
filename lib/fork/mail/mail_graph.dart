@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -308,6 +309,92 @@ class MailGraph {
     return Uint8List.fromList(r.data ?? const []);
   }
 
+  /// Antworten auf Mail [messageId] an genau [to]/[cc] (Antworten und
+  /// Allen antworten gleich: die Auswahl der Antwortseite gilt, nicht die
+  /// Voreinstellung von Microsoft). Graph hängt die ursprüngliche Nachricht
+  /// an, setzt den Betreff („AW:“ bzw. „RE:“ je Sprache des Postfachs) und
+  /// legt die Antwort unter „Gesendete Elemente“ ab.
+  Future<void> reply(
+    String address,
+    String messageId, {
+    required List<MailRecipient> to,
+    List<MailRecipient> cc = const [],
+    required String text,
+    List<OutgoingAttachment> attachments = const [],
+  }) => _send<void>(
+    address,
+    'POST',
+    '/me/messages/$messageId/reply',
+    data: {
+      'message': {
+        'toRecipients': [for (final r in to) r.toJson()],
+        'ccRecipients': [for (final r in cc) r.toJson()],
+        if (attachments.isNotEmpty)
+          'attachments': [for (final a in attachments) a.toJson()],
+      },
+      'comment': text,
+    },
+  );
+
+  /// Neue Mail als reiner Text; landet unter „Gesendete Elemente“.
+  Future<void> sendNew(
+    String address, {
+    required List<MailRecipient> to,
+    List<MailRecipient> cc = const [],
+    required String subject,
+    required String text,
+    List<OutgoingAttachment> attachments = const [],
+  }) => _send<void>(
+    address,
+    'POST',
+    '/me/sendMail',
+    data: {
+      'message': {
+        'subject': subject,
+        'body': {'contentType': 'Text', 'content': text},
+        'toRecipients': [for (final r in to) r.toJson()],
+        'ccRecipients': [for (final r in cc) r.toJson()],
+        if (attachments.isNotEmpty)
+          'attachments': [for (final a in attachments) a.toJson()],
+      },
+      'saveToSentItems': true,
+    },
+  );
+
+  /// Adressvorschläge beim Eintippen: Absender und Empfänger früherer Mails,
+  /// die zu [query] passen (Graph-Suche über das ganze Postfach). Ursache:
+  /// Die App fragt nur Mail-Rechte an, kein Adressbuch (People.Read) – jede
+  /// weitere Berechtigung bräuchte eine neue Freigabe der Schule.
+  Future<List<MailRecipient>> suggest(String address, String query) async {
+    final q = query.replaceAll('"', '').trim();
+    if (q.length < 2) return const [];
+    final j = await _json(
+      address,
+      '/me/messages',
+      query: {
+        r'$search': '"$q"',
+        r'$top': '25',
+        r'$select': 'from,toRecipients,ccRecipients',
+      },
+    );
+    final lower = q.toLowerCase();
+    final seen = <String>{address.toLowerCase()};
+    final out = <MailRecipient>[];
+    for (final m in (j['value'] as List? ?? const []).whereType<Map>()) {
+      for (final r in [
+        ?MailRecipient.fromJson(m['from']),
+        ...MailRecipient.listFromJson(m['toRecipients']),
+        ...MailRecipient.listFromJson(m['ccRecipients']),
+      ]) {
+        if (!seen.add(r.key)) continue;
+        if (r.key.contains(lower) || r.name.toLowerCase().contains(lower)) {
+          out.add(r);
+        }
+      }
+    }
+    return out;
+  }
+
   /// Als gelesen markieren – wirkt im Postfach, also auch in Outlook.
   Future<void> markRead(String address, String id) =>
       _send<void>(address, 'PATCH', '/me/messages/$id', data: {'isRead': true});
@@ -502,6 +589,9 @@ class MailDetail {
     required this.read,
     required this.attachments,
     this.webLink,
+    this.fromRecipient,
+    this.toRecipients = const [],
+    this.ccRecipients = const [],
   });
 
   final String id;
@@ -509,6 +599,11 @@ class MailDetail {
   final String from;
   final List<String> to;
   final List<String> cc;
+
+  /// Dieselben Personen mit Adresse – für Antworten (reply_recipients.dart).
+  final MailRecipient? fromRecipient;
+  final List<MailRecipient> toRecipients;
+  final List<MailRecipient> ccRecipients;
   final DateTime? received;
   final String body;
   final bool read;
@@ -541,5 +636,66 @@ MailDetail parseMailDetail(
     read: m['isRead'] == true,
     attachments: attachments,
     webLink: m['webLink'] as String?,
+    fromRecipient: MailRecipient.fromJson(m['from']),
+    toRecipients: MailRecipient.listFromJson(m['toRecipients']),
+    ccRecipients: MailRecipient.listFromJson(m['ccRecipients']),
   );
 }
+
+/// Eine Person in einer Mail: Anzeigename (wie vom Absender eingetragen)
+/// und Adresse. Gleichheit nur über die Adresse, ohne Groß-/Kleinschreibung.
+class MailRecipient {
+  const MailRecipient(this.name, this.address);
+
+  final String name;
+  final String address;
+
+  String get label => name.trim().isNotEmpty ? name.trim() : address;
+
+  String get key => address.trim().toLowerCase();
+
+  Map<String, dynamic> toJson() => {
+    'emailAddress': {'name': name, 'address': address},
+  };
+
+  static MailRecipient? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final e = j['emailAddress'];
+    if (e is! Map) return null;
+    final a = (e['address'] as String?)?.trim() ?? '';
+    if (a.isEmpty) return null;
+    return MailRecipient((e['name'] as String?)?.trim() ?? '', a);
+  }
+
+  static List<MailRecipient> listFromJson(Object? l) => [
+    if (l is List)
+      for (final r in l) ?MailRecipient.fromJson(r),
+  ];
+
+  @override
+  bool operator ==(Object other) => other is MailRecipient && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
+/// Ein Anhang zum Senden.
+class OutgoingAttachment {
+  const OutgoingAttachment(this.name, this.contentType, this.bytes);
+  final String name;
+  final String contentType;
+  final List<int> bytes;
+
+  Map<String, dynamic> toJson() => {
+    '@odata.type': '#microsoft.graph.fileAttachment',
+    'name': name,
+    'contentType': contentType,
+    'contentBytes': base64Encode(bytes),
+  };
+}
+
+/// Obergrenze aller Anhänge einer Mail. Ursache: Graph nimmt Anhänge im
+/// Sendeaufruf nur bis zu einer Anfrage von etwa 4 MB an (größere nur über
+/// eine Upload-Sitzung); Base64 macht 3 MB zu 4 MB. Grenze bewusst klein:
+/// Elternpost hat selten größere Anhänge.
+const maxOutgoingBytes = 3 * 1024 * 1024;

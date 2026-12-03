@@ -180,6 +180,8 @@ void main() {
         patched++;
         return {'id': 'm1'};
       },
+      'POST /v1.0/me/messages/m1/reply': (o) => (202, <String, dynamic>{}),
+      'POST /v1.0/me/sendMail': (o) => (202, <String, dynamic>{}),
     });
     debugMailGraph = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
   });
@@ -388,5 +390,124 @@ void main() {
     await settle(t);
     expect(find.text('Elternbrief Januar'), findsOneWidget);
     expect(find.textContaining('Anmeldung abgelaufen'), findsNothing);
+  });
+
+  Map<String, dynamic> body(String pathEnd) =>
+      ad.calls.lastWhere((c) => c.uri.path.endsWith(pathEnd)).data
+          as Map<String, dynamic>;
+
+  testWidgets('Antworten: an den Absender, Text, gesendet', (t) async {
+    await pump(t);
+    await t.tap(find.text('Elternbrief Januar'));
+    await settle(t);
+    await t.tap(find.text('Antworten'));
+    await settle(t);
+    expect(find.text('AW: Elternbrief Januar'), findsOneWidget);
+    expect(find.text('Sekretariat'), findsOneWidget);
+    expect(find.text('an Sekretariat'), findsOneWidget);
+    await t.enterText(find.byType(TextField).last, 'Danke!');
+    await t.tap(find.text('Senden'));
+    await settle(t);
+    final b = body('/reply');
+    expect(b['comment'], 'Danke!');
+    expect(((b['message'] as Map)['toRecipients'] as List).single, {
+      'emailAddress': {'name': 'Sekretariat', 'address': 's@example.org'},
+    });
+    expect(find.text('Gesendet.'), findsOneWidget);
+  });
+
+  testWidgets('Allen antworten: vermuteter Verteiler nicht gewählt', (t) async {
+    await pump(t);
+    await t.tap(find.text('Elternbrief Januar'));
+    await settle(t);
+    await t.tap(find.text('Allen antworten'));
+    await settle(t);
+    expect(find.text('1 von 2 gewählt'), findsOneWidget);
+    await t.tap(find.text('Sekretariat'));
+    await settle(t);
+    expect(find.textContaining('vermutlich Verteiler'), findsOneWidget);
+    expect(find.text('Alle auswählen'), findsOneWidget);
+    await t.tap(find.text('Fertig'));
+    await settle(t);
+    await t.enterText(find.byType(TextField).last, 'x');
+    await t.tap(find.text('Senden'));
+    await settle(t);
+    final to = (body('/reply')['message'] as Map)['toRecipients'] as List;
+    expect(to.map((r) => (r as Map)['emailAddress']['address']), [
+      's@example.org',
+    ]);
+  });
+
+  testWidgets('Neue E-Mail: Weg wählen, Empfänger hinzufügen, senden', (
+    t,
+  ) async {
+    await pump(t);
+    await t.tap(find.text('Neue Nachricht'));
+    await settle(t);
+    expect(find.text('Neue Nachricht – wie?'), findsOneWidget);
+    await t.tap(find.text('Als E-Mail'));
+    await settle(t);
+    expect(find.text('Neue E-Mail'), findsOneWidget);
+    await t.tap(find.text('Empfänger hinzufügen'));
+    await settle(t);
+    final sheetField = find
+        .descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(TextField),
+        )
+        .first;
+    await t.enterText(sheetField, 'kein-at');
+    await t.tap(find.text('Hinzufügen'));
+    await t.pump();
+    expect(find.text('Keine gültige E-Mail-Adresse.'), findsOneWidget);
+    await t.enterText(sheetField, 'lehrer@example.org');
+    await t.tap(find.text('Hinzufügen'));
+    await settle(t);
+    expect(find.text('lehrer@example.org'), findsWidgets);
+    await t.tap(find.text('Fertig'));
+    await settle(t);
+    final fields = find.byType(TextField);
+    await t.enterText(fields.at(0), 'Krankmeldung');
+    await t.enterText(fields.at(1), 'Lena ist krank.');
+    await t.tap(find.text('Senden'));
+    await settle(t);
+    final m = body('/sendMail')['message'] as Map;
+    expect(m['subject'], 'Krankmeldung');
+    expect((m['body'] as Map)['content'], 'Lena ist krank.');
+    expect(
+      (m['toRecipients'] as List).single['emailAddress']['address'],
+      'lehrer@example.org',
+    );
+  });
+
+  testWidgets('ab 10 Empfängern fragt Senden nach', (t) async {
+    ad.routes['GET /v1.0/me/messages/m1'] = (o) => {
+      ..._mail('m1', 'Elternbrief Januar', '2026-10-16T13:00:00Z'),
+      'toRecipients': [
+        {
+          'emailAddress': {'name': 'Ich', 'address': 'eltern.a@example.org'},
+        },
+        for (var i = 0; i < 11; i++)
+          {
+            'emailAddress': {
+              'name': 'Familie $i',
+              'address': 'f$i@example.org',
+            },
+          },
+      ],
+      'body': {'content': 'x'},
+    };
+    await pump(t);
+    await t.tap(find.text('Elternbrief Januar'));
+    await settle(t);
+    await t.tap(find.text('Allen antworten'));
+    await settle(t);
+    expect(find.text('an 12 Empfänger'), findsOneWidget);
+    await t.tap(find.text('Senden'));
+    await settle(t);
+    expect(find.text('An 12 Empfänger senden?'), findsOneWidget);
+    await t.tap(find.text('Abbrechen'));
+    await settle(t);
+    expect(ad.calls.where((c) => c.uri.path.endsWith('/reply')), isEmpty);
   });
 }

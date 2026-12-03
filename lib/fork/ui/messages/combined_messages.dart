@@ -11,6 +11,7 @@ import '../../mail/mail_store.dart';
 import '../kit.dart';
 import '../live/family.dart';
 import '../nav.dart';
+import 'mail_compose_page.dart';
 import 'mail_detail_page.dart';
 import 'mail_sources_sheet.dart';
 import 'messages_page.dart';
@@ -354,6 +355,107 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     });
   }
 
+  /// Absender für eine neue E-Mail: verbundene, nicht abgelaufene
+  /// Elternadressen der sichtbaren Kinder.
+  List<MailFrom> _fromChoices() {
+    final t = context.t;
+    final owners = _owners();
+    final ids = _ids;
+    return [
+      for (final a in _graph.store.accounts())
+        if (!a.needsLogin && a.accountIds.any(ids.contains))
+          MailFrom(
+            address: a.address,
+            origin: [
+              if (owners[a.address]?.kids case final k? when k.isNotEmpty) k,
+              t.mailAddress,
+            ].join(' · '),
+            color: owners[a.address]?.color ?? 0,
+          ),
+    ];
+  }
+
+  /// „Neue Nachricht“ mit Elternadresse: erst wählen, ob über das
+  /// Schulportal (bisheriger Weg) oder als E-Mail (Entwurf neue-wahl,
+  /// Abnahme 03.12.26). Ohne Portal-Postfach direkt die E-Mail.
+  Future<void> _compose() async {
+    final t = context.t;
+    final portal = widget.page.onCompose;
+    final from = _fromChoices();
+    var mail = portal == null;
+    if (!mail) {
+      final k = Kit.of(context);
+      Widget way(
+        BuildContext sheet,
+        IconData i,
+        String title,
+        String sub,
+        bool v,
+      ) => Padding(
+        padding: const EdgeInsets.only(bottom: Sp.s),
+        child: Material(
+          color: k.p.bg,
+          borderRadius: BorderRadius.circular(Rad.row),
+          child: ListTile(
+            leading: Icon(i, color: k.p.ink),
+            title: Text(title, style: k.planSubject(k.p.ink)),
+            subtitle: Text(sub, style: k.planMeta(k.p.muted)),
+            trailing: Icon(Icons.chevron_right, color: k.p.muted),
+            onTap: () => Navigator.of(sheet).pop(v),
+          ),
+        ),
+      );
+      final r = await showModalBottomSheet<bool>(
+        context: context,
+        useRootNavigator: true,
+        showDragHandle: true,
+        backgroundColor: k.p.card,
+        builder: (sheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, Sp.l),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(t.mailComposeWay, style: k.sheetTitle),
+                const SizedBox(height: Sp.m),
+                way(
+                  sheet,
+                  Icons.school_outlined,
+                  t.mailWayPortal,
+                  t.mailWayPortalDetail,
+                  false,
+                ),
+                way(
+                  sheet,
+                  Icons.alternate_email,
+                  t.mailWayMail,
+                  t.mailWayMailDetail,
+                  true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (r == null || !mounted) return;
+      mail = r;
+    }
+    if (!mail) {
+      portal?.call();
+      return;
+    }
+    final sent = await pushFullScreen<bool>(
+      context,
+      (_) => MailComposePage.newMail(fromChoices: from),
+    );
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(t.mailSent)));
+    }
+  }
+
   Future<void> _pick() async {
     final chosen = await showMailSourcesSheet(
       context,
@@ -470,7 +572,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
       child: MessagesPage(
         reports: page.reports,
         onOpenReports: page.onOpenReports,
-        onCompose: page.onCompose,
+        onCompose: _fromChoices().isEmpty ? page.onCompose : _compose,
         onRefresh: _refresh,
         // Zählt nur die geladenen Einträge – ältere ungelesene Mails, die
         // noch nicht nachgeladen sind, fehlen in der Zahl (Grenze bewusst:

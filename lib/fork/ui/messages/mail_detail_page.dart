@@ -14,7 +14,9 @@ import '../../l10n/l10n.dart';
 import '../../notify/summary.dart' show dropSummaryItems, mailSummaryKey;
 import '../../mail/mail_access.dart';
 import '../../mail/mail_graph.dart';
+import '../../mail/reply_recipients.dart';
 import '../kit.dart';
+import 'mail_compose_page.dart';
 
 /// Eine Mail einer Elternadresse (Entwurf mail-detail, Abnahme 03.12.26):
 /// Herkunft, Betreff, Von/An/Zeit, Anhänge, Text. Beim Öffnen einer
@@ -100,6 +102,27 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     return d;
   }
 
+  Future<void> _reply(MailDetail d, bool all) async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => MailComposePage.reply(
+          replyFrom: MailFrom(
+            address: widget.address,
+            origin: widget.origin,
+            color: widget.color,
+          ),
+          original: d,
+          all: all,
+        ),
+      ),
+    );
+    if (sent == true && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.t.mailSent)));
+    }
+  }
+
   Future<void> _open(MailAttachment a) async {
     setState(() {
       _opening = a.id;
@@ -155,6 +178,55 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       child: Scaffold(
         backgroundColor: k.p.bg,
         appBar: AppBar(backgroundColor: k.p.bg, surfaceTintColor: k.p.bg),
+        // Antworten unten (Stufe 2, Entwurf antwort-detail, Abnahme
+        // 03.12.26); „Allen antworten“ nur, wenn es mehr Empfänger gäbe
+        // als beim einfachen Antworten.
+        bottomNavigationBar: FutureBuilder<MailDetail>(
+          future: _mail,
+          builder: (context, snap) {
+            final d = snap.data;
+            if (d == null) return const SizedBox.shrink();
+            final one = replyRecipients(d, widget.address, all: false);
+            final all = replyRecipients(d, widget.address, all: true);
+            final more = all.to.length + all.cc.length > one.to.length;
+            return SafeArea(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(
+                  Sp.page,
+                  Sp.m,
+                  Sp.page,
+                  Sp.m,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: k.p.line)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: one.to.isEmpty
+                            ? null
+                            : () => _reply(d, false),
+                        icon: const Icon(Icons.reply),
+                        label: Text(t.mailReply),
+                      ),
+                    ),
+                    if (more) ...[
+                      const SizedBox(width: Sp.s),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _reply(d, true),
+                          icon: const Icon(Icons.reply_all),
+                          label: Text(t.mailReplyAll),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
         body: FutureBuilder<MailDetail>(
           future: _mail,
           builder: (context, snap) {
