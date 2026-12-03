@@ -26,7 +26,8 @@ Die App hat **keinen eigenen Server**. Sie verbindet sich direkt mit dem Schulpo
 | Benutzername und Passwort beim Caterer – **nur wenn du sie hinterlegst** | automatische Anmeldung nur auf dieser Bestellseite | bis du sie löschst oder die Adresse änderst |
 | Elternadresse der Schule, das Kind, dem sie zugeordnet ist, deine Auswahl der angezeigten Ordner und ein Anmeldeschlüssel von Microsoft – **nur wenn du die Adresse verbindest**; dein Passwort sieht und speichert die App nicht | Mails dieser Adresse unter „Nachrichten“ zeigen, ohne jedes Mal neu anzumelden | bis du die Adresse trennst oder das Konto entfernst |
 | Absender und Betreff neuer Mails der Elternadresse | Sammel-Benachrichtigung | bis die Mail gelesen, älter als 7 Tage oder die Adresse getrennt ist |
-| In der App geöffnete Anhänge von Mails | Öffnen mit einer passenden App | im Zwischenspeicher; gelöscht beim Trennen der Adresse oder vom System |
+| In der App geöffnete Anhänge von Mails und weitergegebene GiroCodes | Öffnen mit einer passenden App, Weitergabe an die Banking-App | im Zwischenspeicher; gelöscht beim Trennen der Adresse oder vom System |
+| Welche Zahlungsaufforderungen du als bezahlt markiert hast (Kennung der Mail und Tag) | Anzeige „Als bezahlt markiert“; die App überweist nie selbst | bis du die Markierung zurücknimmst oder die Adresse trennst |
 | Fehlerprotokoll **ohne Inhalte** (App-Version, Bereich, Fehlerart, Stelle im Code) | Fehlersuche | die letzten Einträge; gelöscht mit der App |
 | Fachbegriffe, die die App nicht kennt, und Kontext ohne Namen (Abschnitt 5) | Fehlersuche | höchstens 40 Begriffe; löschbar unter „Erkannte Probleme“, sonst mit der App |
 
