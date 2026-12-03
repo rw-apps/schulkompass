@@ -1,5 +1,14 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9521** – Elternadresse in „Nachrichten“ (Stufe 1, zunächst nur für die Entwicklung)
+
+- **Verbinden:** Unter „Über die App“ → „E-Mail-Anmeldung testen“ (nach 7× Antippen der Version) gibt es „Elternadresse verbinden“: Kind wählen, bei Microsoft anmelden. Die App merkt sich nur die Erneuerung der Anmeldung im geschützten Speicher des Geräts, kein Passwort. Auch bei Schülerkonten möglich; teilen sich Geschwister eine Adresse, erscheint sie einmal („Lena + Tim“).
+- **Eine Liste:** Sobald eine Adresse verbunden ist, zeigt „Nachrichten“ Schulportal und Mails zusammen, neueste zuerst; jede Zeile nennt Kind und Herkunft („Lena · Elternadresse · Klassenfahrt“), Mails mit Anhang tragen eine Büroklammer. Ältere Mails lädt die App beim Weiterscrollen nach, die Suche durchsucht Mails (bei Microsoft) und Portalnachrichten.
+- **Auswahl:** Der Knopf über der Liste öffnet „Was soll die Liste zeigen?“ – je Kind Schulportal und Elternadresse, jede Adresse aufklappbar mit ihren Ordnern und Unterordnern zum Anhaken. Am Anfang: Schulportal und Posteingang.
+- **Mail öffnen:** Von, An, Zeit, Anhänge (Antippen öffnet) und Text; Bilder und Tabellen im Text zeigt „In Outlook öffnen“. Beim Öffnen gilt die Mail als gelesen, auch in Outlook.
+- **Einstellungen:** Im Blatt des Kindes steht die verbundene Adresse mit „Neu anmelden“ und „Trennen“. Wer ein Konto entfernt, trennt auch dessen Adressen.
+- **Noch nicht:** Benachrichtigung bei neuen Mails, Antworten und Schreiben. Für alle sichtbar wird das Verbinden erst, wenn die Schule die App freigegeben hat und der Datenschutzhinweis Microsoft nennt.
+
 **4.1.0+9520** – Anmeldetest für Eltern-E-Mail (Microsoft 365)
 
 - **Nur für die Entwicklung:** Unter „Über die App“ (nach 7× Antippen der Version) gibt es „E-Mail-Anmeldung testen“. Er meldet sich über die Microsoft-Seite bei einem Eltern-Postfach (Microsoft 365) an und zeigt die letzten fünf Betreffs. Die App bewahrt nichts auf; die Daten gehen nur zwischen Gerät und Microsoft. Zweiter Knopf: nur Leserecht, zum Vergleich.
