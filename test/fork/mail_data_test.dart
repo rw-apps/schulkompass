@@ -455,30 +455,30 @@ void main() {
         store.markNeedsLogin('c@example.org', true);
         final ad = FakeAdapter({
           tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
-          'GET /v1.0/me/mailFolders/inbox/messages': (o) => {
-            'value': [
-              {
-                'id': 'n',
-                'subject': 'Neu',
-                'isRead': false,
-                'receivedDateTime': '2026-12-02T08:00:00Z',
-                'from': {
-                  'emailAddress': {'name': 'Sekretariat'},
+          'GET /v1.0/me/mailFolders/inbox/messages': (o) {
+            final f = o.uri.queryParameters[r'$filter']!;
+            expect(f, startsWith('receivedDateTime ge 2026-11-26'));
+            expect(f, endsWith('and isRead eq false'));
+            expect(o.uri.queryParameters[r'$orderby'], 'receivedDateTime desc');
+            return {
+              'value': [
+                {
+                  'id': 'n',
+                  'subject': 'Neu',
+                  'isRead': false,
+                  'receivedDateTime': '2026-12-02T08:00:00Z',
+                  'from': {
+                    'emailAddress': {'name': 'Sekretariat'},
+                  },
                 },
-              },
-              {
-                'id': 'g',
-                'subject': 'Gelesen',
-                'isRead': true,
-                'receivedDateTime': '2026-12-02T08:00:00Z',
-              },
-              {
-                'id': 'o',
-                'subject': 'Alt',
-                'isRead': false,
-                'receivedDateTime': '2026-11-01T08:00:00Z',
-              },
-            ],
+                {
+                  'id': 'g',
+                  'subject': 'Gelesen',
+                  'isRead': true,
+                  'receivedDateTime': '2026-12-02T08:00:00Z',
+                },
+              ],
+            };
           },
         });
         final r = await buildMailSummary(
@@ -491,10 +491,10 @@ void main() {
         expect(r[1]!.map((i) => i.key), ['m|mail:a@example.org|n']);
         expect(
           r[1]!.single.line(forkL10nFor('de'), DateTime(2026, 12, 3)),
-          contains('Lena'),
+          'Lena + Tim: E-Mail von Sekretariat: Neu',
         );
         expect(r[2], isEmpty); // gemeinsame Adresse nur beim ersten Konto
-        expect(r.containsKey(3), isFalse); // abgelaufen: Stand bleibt
+        expect(r[3], isEmpty); // abgelaufen: Zeilen fallen weg
       },
     );
 
@@ -514,30 +514,56 @@ void main() {
           text: 'y',
         ),
       ]);
-      await dropSummaryItem(
+      await dropSummaryItems(
         shared,
-        'm|mail:a@example.org|n',
         forkL10nFor('de'),
+        key: 'm|mail:a@example.org|n',
+      );
+      putSummaryItems(shared, '2/mail', [
+        const SummaryItem(
+          key: 'm|mail:b@example.org|z',
+          kind: SummaryKind.message,
+          name: '',
+          text: 'z',
+        ),
+      ]);
+      await dropSummaryItems(
+        shared,
+        forkL10nFor('de'),
+        prefix: mailSummaryPrefix('b@example.org'),
       );
       expect(allSummaryItems(shared, DateTime(2026, 12, 3)).map((i) => i.key), [
         'm|mail:a@example.org|k',
       ]);
     });
 
-    test('Fehler beim Abruf: Konto bleibt unverändert', () async {
+    test('Fehler beim Abruf: nur Zeilen dieser Adresse bleiben', () async {
       final store = MailStore(memSettings(), secrets: MemorySecretStore());
       await store.link(1, 'a@example.org', 'rt');
       final ad = FakeAdapter({
         tokenPath: (o) => (503, {'error': 'temporarily_unavailable'}),
       });
+      const old = SummaryItem(
+        key: 'm|mail:a@example.org|x',
+        kind: SummaryKind.message,
+        name: '',
+        text: 'x',
+      );
+      const other = SummaryItem(
+        key: 'm|mail:weg@example.org|y',
+        kind: SummaryKind.message,
+        name: '',
+        text: 'y',
+      );
       final r = await buildMailSummary(
         store: store,
         graph: MailGraph(store, dio: Dio()..httpClientAdapter = ad),
+        previous: (_) => [old, other],
         owners: {1: ''},
         t: forkL10nFor('de'),
         now: DateTime(2026, 12, 3),
       );
-      expect(r, isEmpty);
+      expect(r[1]!.map((x) => x.key), [old.key]);
     });
   });
 

@@ -244,6 +244,31 @@ class MailGraph {
     return parseMailPage(j);
   }
 
+  /// Ungelesene Mails des Posteingangs seit [since], neueste zuerst, höchstens
+  /// [top] (Hintergrund, mail_notify.dart). Filter bei Microsoft statt der
+  /// neuesten Seite: Sonst fehlte eine ältere ungelesene Mail, wenn darüber
+  /// viele gelesene liegen (Prüfbefund 03.12.26). Graph-Regel: Felder in
+  /// $orderby müssen zuerst und in derselben Reihenfolge im $filter stehen.
+  Future<List<MailSummary>> unreadSince(
+    String address,
+    DateTime since, {
+    int top = 25,
+  }) async {
+    final j = await _json(
+      address,
+      '/me/mailFolders/inbox/messages',
+      query: {
+        r'$top': '$top',
+        r'$select': 'id,subject,from,receivedDateTime,isRead,hasAttachments',
+        r'$filter':
+            'receivedDateTime ge ${since.toUtc().toIso8601String()} '
+            'and isRead eq false',
+        r'$orderby': 'receivedDateTime desc',
+      },
+    );
+    return parseMailPage(j).items;
+  }
+
   /// Eine Mail mit Text (als reiner Text angefordert: kein HTML, keine
   /// nachgeladenen Bilder, also auch keine Zählpixel) und Anhangsliste.
   Future<MailDetail> message(String address, String id) async {

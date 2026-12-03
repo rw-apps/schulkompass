@@ -53,6 +53,33 @@ void main() {
     expect(find.text('Elternadresse der Schule'), findsNWidgets(2));
   });
 
+  testWidgets('Anfangsstand, Lehrkraft ohne Zeile, Fehler unter der Zeile', (
+    t,
+  ) async {
+    await pump(
+      t,
+      AccountAddedPage(
+        accounts: const ['Schule 1 · Lena', 'Schule 2 · Tim', 'Schule 3 · L'],
+        mails: const ['eltern.lena@example.org'],
+        mailOffered: const [true, true, false],
+        onConnectMail: (i) async => throw FlutterAppAuthPlatformException(
+          code: 'x',
+          message: 'x',
+          platformErrorDetails: FlutterAppAuthPlatformErrorDetails(
+            errorDescription: 'AADSTS90094: Admin approval required.',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('eltern.lena@example.org'), findsOneWidget);
+    expect(find.text('Elternadresse der Schule'), findsOneWidget);
+    await t.tap(find.text('Verbinden'));
+    await t.pumpAndSettle();
+    expect(find.text(forkL10nFor('de').mailNeedsAdmin), findsOneWidget);
+    // Zeile wieder bedienbar
+    expect(find.text('Verbinden'), findsOneWidget);
+  });
+
   testWidgets('ohne Freischaltung keine Zeile', (t) async {
     await pump(t, const AccountAddedPage(accounts: ['Schule 1 · Lena']));
     expect(find.text('Elternadresse der Schule'), findsNothing);

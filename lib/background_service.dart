@@ -295,6 +295,13 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
 
       final accounts = await container.read(accountsProvider.future);
 
+      // Fork: neue Mails der Elternadressen (mail_notify.dart) – auch nachts
+      // wie die Nachrichten des Portals. Gleichzeitig mit der Kontenschleife
+      // (eigene Verbindung zu Microsoft), abgewartet vor der Sammelmeldung.
+      final mailRun = forkMailSummary(container, [
+        for (final a in accounts) a.localId,
+      ], parents: _parentIds(accounts));
+
       // One shared activeAccount/session — must run accounts sequentially.
       //
       // Fork: jedes Konto für sich abgesichert. Ursache (Prüfbefund
@@ -425,11 +432,8 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
         noteFullRun(sharedPolicy, DateTime.now());
       }
 
-      // Fork: neue Mails der Elternadressen (mail_notify.dart) – auch
-      // nachts, wie die Nachrichten des Portals.
-      await forkMailSummary(container, [
-        for (final a in accounts) a.localId,
-      ], parents: _parentIds(accounts));
+      // Fork: Elternadressen (forkMailSummary), vor der Schleife gestartet.
+      await mailRun;
 
       // Fork: Sammel-Benachrichtigung aus allen Konten (summary.dart).
       await showForkSummary(

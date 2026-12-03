@@ -417,8 +417,9 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                         onTap: () =>
                             Navigator.of(sheet).pop('mail:${a.address}'),
                       ),
-                    // Lehrkräfte haben keine Elternadresse.
-                    if (mailPublic && mails.isEmpty && !teacher)
+                    if (mailPublic &&
+                        mails.isEmpty &&
+                        mailOffered(s.session.accountTypeOrNull))
                       SettingsRow(
                         icon: Icons.alternate_email,
                         label: t.mailConnect,
@@ -504,8 +505,7 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
       case 'login':
         await _mailConnect(m, expect: address);
       case 'unlink':
-        await mailStoreOf(ref).unlink(m.accountId, address);
-        await clearMailFiles();
+        await forgetMailbox(ref, m.accountId, address, t);
     }
   }
 

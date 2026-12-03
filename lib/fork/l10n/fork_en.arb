@@ -959,5 +959,6 @@
   "mailOnbLine": "School parent address",
   "mailOnbConnect": "Connect",
   "mailOnbHint": "If the school set up a parent address (as in Outlook), the app shows its emails under Messages too. Sign-in happens on Microsoft's page. You can also do this later in Settings.",
-  "mailNeedsAdmin": "The school must first approve Schulkompass at Microsoft. Please ask the school's IT and try again afterwards."
+  "mailNeedsAdmin": "The school must first approve Schulkompass at Microsoft. Please ask the school's IT and try again afterwards.",
+  "summaryMail": "Email from {from}: {subject}"
 }

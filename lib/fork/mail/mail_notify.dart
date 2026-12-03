@@ -11,70 +11,91 @@ import 'mail_store.dart';
 /// (callbackDispatcher, background_service.dart).
 ///
 /// Was zählt: ungelesene Mails im Posteingang der letzten [recent] Tage,
-/// höchstens die neuesten 25 (eine Graph-Seite). Ursache: Viele
-/// Elternpostfächer haben hunderte alte ungelesene Rundmails; ohne
-/// Zeitgrenze stünde die Meldung beim ersten Lauf voll davon. Wie beim
-/// Portal gilt der aktuelle Stand: Was gelesen ist (in der App oder in
-/// Outlook), fällt beim nächsten Lauf heraus.
+/// höchstens 25 je Adresse (MailGraph.unreadSince, Filter bei Microsoft).
+/// Ursache der Zeitgrenze: Viele Elternpostfächer haben hunderte alte
+/// ungelesene Rundmails; ohne sie stünde die Meldung beim ersten Lauf voll
+/// davon. Wie beim Portal gilt der aktuelle Stand: Was gelesen ist (in der
+/// App oder in Outlook), fällt beim nächsten Lauf heraus.
 ///
 /// Zuordnung: Die Zeilen stehen unter dem ersten Konto der Adresse, für
 /// das Nachrichten-Benachrichtigungen erlaubt sind (Quelle `<Konto>/mail`,
-/// summaryTopicsFor). Eine gemeinsame Adresse von Geschwistern erscheint
-/// so nur einmal.
+/// summaryTopicsFor); eine gemeinsame Adresse von Geschwistern erscheint so
+/// nur einmal, mit beiden Namen („Lena + Tim“).
 ///
-/// Grenzen: Unterordner melden nichts (die Schule sortiert dorthin meist
-/// Erledigtes, Regeln der Eltern ebenso). Schlägt der Abruf einer Adresse
-/// fehl (Netz, abgelaufene Anmeldung), bleiben die bisherigen Zeilen dieses
-/// Kontos stehen, bis ein Lauf klappt – lieber eine alte Zeile als eine
-/// verschwundene ungelesene Mail.
+/// Grenzen (Prüfbefund 03.12.26, je Adresse statt je Konto):
+/// - Unterordner melden nichts (die Schule sortiert dorthin meist
+///   Erledigtes, Regeln der Eltern ebenso).
+/// - Schlägt der Abruf einer Adresse fehl (Netz, Zeitlimit), bleiben genau
+///   ihre bisherigen Zeilen stehen; die anderen Adressen des Kontos werden
+///   neu geschrieben.
+/// - Abgelaufene Anmeldung ([MailAccount.needsLogin]): Ihre Zeilen fallen
+///   weg – sie ließen sich in der App nicht öffnen, und der Zustand endet
+///   erst mit „Neu anmelden“; den Hinweis zeigt „Nachrichten“.
+/// - Alle Adressen laufen gleichzeitig mit je [perAddress] Zeitlimit,
+///   damit der Hintergrundlauf (Android gibt etwa 30 s) die Sammelmeldung
+///   noch zeigt.
 const recent = Duration(days: 7);
+const perAddress = Duration(seconds: 15);
 
-/// Je Konto ([owners]: erlaubt, Name in der Zeile) die Zeilen seiner
-/// Adressen. Fehlt ein Konto im Ergebnis, ist sein Stand unbekannt (Fehler)
-/// und soll unverändert bleiben; eine leere Liste leert die Quelle.
+/// Je Konto in [owners] (Wert: Name des Kindes für die Zeile, leer = ohne)
+/// die neuen Zeilen der Quelle `<Konto>/mail`. [previous] liefert die
+/// bisher abgelegten Zeilen eines Kontos (summaryItemsOf).
 Future<Map<int, List<SummaryItem>>> buildMailSummary({
   required MailStore store,
   required MailGraph graph,
   required Map<int, String> owners,
   required ForkL10n t,
   required DateTime now,
+  List<SummaryItem> Function(int account)? previous,
 }) async {
   final out = <int, List<SummaryItem>>{
     for (final id in owners.keys) id: <SummaryItem>[],
   };
-  final failed = <int>{};
+  final keep = <int, Set<String>>{};
+  final jobs = <Future<void>>[];
   for (final a in store.accounts()) {
-    final owner = a.accountIds.where(owners.containsKey).firstOrNull;
-    if (owner == null) continue;
-    if (a.needsLogin) {
-      failed.add(owner);
-      continue;
-    }
-    try {
-      final page = await graph
-          .messages(a.address, inboxAlias)
-          .timeout(const Duration(seconds: 20));
-      out[owner]!.addAll(
-        messageSummaryItems(
-          scope: 'mail:${a.address}',
-          name: owners[owner]!,
-          unread: [
-            for (final m in page.items)
-              if (!m.read &&
-                  m.received != null &&
-                  now.difference(m.received!) <= recent)
-                (id: m.id, from: m.sender, subject: m.subject),
-          ],
-          t: t,
-        ),
-      );
-    } catch (e) {
-      debugPrint('Elternadresse im Hintergrund übersprungen: ${e.runtimeType}');
-      failed.add(owner);
+    final mine = [
+      for (final id in a.accountIds)
+        if (owners.containsKey(id)) id,
+    ];
+    if (mine.isEmpty || a.needsLogin) continue;
+    final owner = mine.first;
+    final name = [
+      for (final id in mine)
+        if (owners[id]!.isNotEmpty) owners[id]!,
+    ].join(' + ');
+    jobs.add(() async {
+      try {
+        final unread = await graph
+            .unreadSince(a.address, now.subtract(recent))
+            .timeout(perAddress);
+        out[owner]!.addAll(
+          messageSummaryItems(
+            scope: 'mail:${a.address}',
+            name: name,
+            mail: true,
+            unread: [
+              for (final m in unread)
+                if (!m.read) (id: m.id, from: m.sender, subject: m.subject),
+            ],
+            t: t,
+          ),
+        );
+      } on MailNeedsLogin {
+        // Gerade abgelehnt: Zeilen fallen weg wie bei needsLogin oben.
+      } catch (e) {
+        debugPrint(
+          'Elternadresse im Hintergrund übersprungen: ${e.runtimeType}',
+        );
+        keep.putIfAbsent(owner, () => {}).add(mailSummaryPrefix(a.address));
+      }
+    }());
+  }
+  await Future.wait(jobs);
+  for (final e in keep.entries) {
+    for (final i in previous?.call(e.key) ?? const <SummaryItem>[]) {
+      if (e.value.any(i.key.startsWith)) out[e.key]!.add(i);
     }
   }
-  return {
-    for (final e in out.entries)
-      if (!failed.contains(e.key)) e.key: e.value,
-  };
+  return out;
 }

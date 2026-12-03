@@ -23,7 +23,7 @@ import '../ui/today/today_page.dart' show dayDiff, relativeDay;
 /// 27.10.26: „Ja“ – sie kamen vorher als Einzelmeldung).
 ///
 /// Aufbau: Jede Quelle (`<Konto>/plan`, `<Konto>/messages`,
-/// `<Konto>/meals`) legt ihren AKTUELLEN Stand ab ([putSummaryItems]);
+/// `<Konto>/meals`, `<Konto>/mail` – Elternadressen, mail_notify.dart) legt ihren AKTUELLEN Stand ab ([putSummaryItems]);
 /// [showSummary] fasst alle zusammen. Erledigtes fällt so von selbst weg,
 /// vergangene Tage ebenfalls ([SummaryItem.day]).
 ///
@@ -114,7 +114,7 @@ const summaryAlertedKey = 'fork-summary/alerted';
 
 /// Konten und Themen, für die Benachrichtigungen erlaubt sind (gesetzt vom
 /// Hintergrund bzw. beim Einrichten, background_service.dart):
-/// {Konto: ["plan", "messages", "meals"]}. Die offene App gleicht nur
+/// {Konto: ["plan", "messages", "mail", "meals"]}. Die offene App gleicht nur
 /// diese ab (Prüfung 27.10.26: sonst kam die Meldung trotz Abschalten).
 const summaryAllowedKey = 'fork-summary/allowed';
 
@@ -146,27 +146,47 @@ void putSummaryItems(
   shared.setString(summaryItemsKey, jsonEncode(all));
 }
 
-/// Einen Eintrag sofort herausnehmen und die Meldung still neu zeichnen –
-/// etwa eine Mail, die gerade in der App gelesen wurde (mail_detail_page
-/// .dart). Sonst stünde sie bis zum nächsten Hintergrundlauf noch da.
-Future<void> dropSummaryItem(
+/// Einträge sofort herausnehmen und die Meldung still neu zeichnen: genau
+/// [key] (eine in der App gelesene Mail, mail_detail_page.dart) bzw. alle
+/// mit [prefix] (alle Mails einer getrennten Adresse, mail_access.dart
+/// forgetMailbox). Sonst stünden sie bis zum nächsten Hintergrundlauf da –
+/// nach dem Trennen sogar für immer, weil dann kein Mail-Lauf mehr kommt
+/// (Prüfbefund 03.12.26).
+Future<void> dropSummaryItems(
   TypedSettings shared,
-  String key,
   ForkL10n t, {
+  String? key,
+  String? prefix,
   FlutterLocalNotificationsPlugin? plugin,
 }) async {
+  bool hit(Object? j) {
+    if (j is! Map) return false;
+    final k = '${j['k']}';
+    return k == key || (prefix != null && k.startsWith(prefix));
+  }
+
   final all = _read(shared, summaryItemsKey);
   var changed = false;
   for (final e in all.entries) {
     final v = e.value;
     if (v is! List) continue;
     final before = v.length;
-    v.removeWhere((j) => j is Map && j['k'] == key);
+    v.removeWhere(hit);
     changed |= v.length != before;
   }
   if (!changed) return;
   shared.setString(summaryItemsKey, jsonEncode(all));
   await showSummary(shared, t, alert: false, plugin: plugin);
+}
+
+/// Abgelegte Einträge einer Quelle (für Teil-Aktualisierungen,
+/// mail_notify.dart).
+List<SummaryItem> summaryItemsOf(TypedSettings shared, String source) {
+  final v = _read(shared, summaryItemsKey)[source];
+  return [
+    if (v is List)
+      for (final j in v) ?SummaryItem.fromJson(j),
+  ];
 }
 
 Map<String, Set<String>> readSummaryAllowed(TypedSettings shared) => {
@@ -351,15 +371,26 @@ List<SummaryItem> messageSummaryItems({
   required String name,
   required List<({String id, String from, String subject})> unread,
   required ForkL10n t,
+  bool mail = false,
 }) => [
   for (final m in unread)
     SummaryItem(
       key: 'm|$scope|${m.id}',
       kind: SummaryKind.message,
       name: name,
-      text: t.summaryMessage(m.from, m.subject),
+      // Mails sichtbar unterschieden („E-Mail von …“), Prüfbefund 03.12.26.
+      text: mail
+          ? t.summaryMail(m.from, m.subject)
+          : t.summaryMessage(m.from, m.subject),
     ),
 ];
+
+/// Schlüssel der Mail [id] der Adresse [address] in der Sammelmeldung –
+/// EINE Stelle für Hintergrund (mail_notify.dart) und Detailseite.
+String mailSummaryKey(String address, String id) => 'm|mail:$address|$id';
+
+/// Vorsilbe aller Mails einer Adresse.
+String mailSummaryPrefix(String address) => 'm|mail:$address|';
 
 /// Nicht bestelltes Essen (mealReminderDays).
 List<SummaryItem> mealSummaryItems({

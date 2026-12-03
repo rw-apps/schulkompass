@@ -705,23 +705,30 @@ String _keySubject(String k) {
 
 /// Themen der Sammelmeldung, die für ein Konto erlaubt sind: Konto
 /// nicht abgeschaltet (`notifications-allow`), „plan“ und „messages“ nur
-/// mit eingeschalteter Applet-Benachrichtigung, „meals“ immer.
+/// mit eingeschalteter Applet-Benachrichtigung, „mail“ wie „messages“,
+/// „meals“ immer.
 Set<String> summaryTopicsFor(TypedSettings account) {
   if (account.getBool('notifications-allow') == false) return const {};
   return {
     if (account.getBool('notification-vertretungsplan.php') ?? true) 'plan',
     if (account.getBool('notification-nachrichten.php') ?? true) 'messages',
-    // Elternadressen folgen dem Schalter für Nachrichten (mail_notify.dart):
-    // Für Eltern ist beides „Post von der Schule“.
+    // Elternadressen (Quelle `<Konto>/mail`, mail_notify.dart) folgen dem
+    // Schalter für Nachrichten: Für Eltern ist beides „Post von der Schule“,
+    // ein eigener Schalter wäre eine Zeile mehr ohne Nutzen (03.12.26).
     if (account.getBool('notification-nachrichten.php') ?? true) 'mail',
     'meals',
   };
 }
 
-/// Neue Mails der Elternadressen in die Sammelmeldung (mail_notify.dart);
-/// im Hintergrundlauf nach den Konten, vor [showForkSummary]. Ohne
-/// verbundene Adresse sofort fertig (keine Abfrage). Fehler bleiben hier:
-/// Die Sammelmeldung danach soll trotzdem erscheinen.
+/// Neue Mails der Elternadressen in die Sammelmeldung (mail_notify.dart).
+/// Startet vor der Kontenschleife und wird vor [showForkSummary]
+/// abgewartet (background_service.dart): eigene Verbindung zu Microsoft,
+/// keine Portalsitzung – so läuft sie neben den Portal-Anmeldungen statt
+/// danach (Prüfbefund 03.12.26, Zeitbudget des Hintergrundlaufs). Ohne
+/// verbundene Adresse: keine Abfrage, aber alte Mail-Zeilen leeren – nach
+/// dem Trennen der letzten Adresse blieben sie sonst für immer stehen
+/// (Prüfbefund 03.12.26). Fehler bleiben hier; die Sammelmeldung danach
+/// soll trotzdem erscheinen.
 Future<void> forkMailSummary(
   ProviderContainer container,
   List<int> accounts, {
@@ -730,7 +737,12 @@ Future<void> forkMailSummary(
   try {
     final shared = container.read(sharedOverAccountSettingsProvider);
     final store = MailStore(shared);
-    if (store.accounts().isEmpty) return;
+    if (store.accounts().isEmpty) {
+      for (final id in accounts) {
+        putSummaryItems(shared, '$id/mail', const []);
+      }
+      return;
+    }
     final db = container.read(lanisDatabaseProvider);
     final owners = <int, String>{
       for (final id in accounts)
@@ -755,6 +767,7 @@ Future<void> forkMailSummary(
       owners: owners,
       t: t,
       now: DateTime.now(),
+      previous: (id) => summaryItemsOf(shared, '$id/mail'),
     );
     for (final e in r.entries) {
       putSummaryItems(shared, '${e.key}/mail', e.value);

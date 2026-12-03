@@ -65,6 +65,9 @@ class LoginFormState extends ConsumerState<LoginForm> {
   final _setup = <({int id, String school, SetupClass cls})>[];
   final _classes = <({String value, bool detected})?>[];
 
+  /// Elternadresse für das Konto anbieten (mailOffered: nicht Lehrkräfte).
+  final _mailOffered = <bool>[];
+
   /// Neu erzeugt den Schulwähler je Runde (ValueKey), damit er leer beginnt.
   int _round = 0;
 
@@ -279,6 +282,9 @@ class LoginFormState extends ConsumerState<LoginForm> {
         final c = cls ?? (detected: '', kidName: '', show: false);
         _setup.add((id: newID, school: selectedSchoolName, cls: c));
         _classes.add(c.show ? (value: c.detected, detected: true) : null);
+        _mailOffered.add(
+          mailOffered(ref.read(activeAccountProvider)?.accountType),
+        );
         if (_restore case final b?) {
           // Eingaben dieses Kontos sofort übernehmen, dann das nächste.
           final key = transferAccountKey(schoolId, username);
@@ -431,6 +437,11 @@ class LoginFormState extends ConsumerState<LoginForm> {
         // (mail_access.dart mailPublic).
         onConnectMail: mailPublic ? _connectMail : null,
         onDisconnectMail: mailPublic ? _disconnectMail : null,
+        mails: [
+          for (final e in _setup)
+            mailStoreOf(ref).of(e.id).firstOrNull?.address,
+        ],
+        mailOffered: List.of(_mailOffered),
       ),
     ),
   );

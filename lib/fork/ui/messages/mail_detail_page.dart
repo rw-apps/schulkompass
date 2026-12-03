@@ -11,7 +11,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../../../utils/safe_launch.dart';
 import '../../l10n/l10n.dart';
-import '../../notify/summary.dart' show dropSummaryItem;
+import '../../notify/summary.dart' show dropSummaryItems, mailSummaryKey;
 import '../../mail/mail_access.dart';
 import '../../mail/mail_graph.dart';
 import '../kit.dart';
@@ -67,7 +67,20 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     // Nur, wenn die Seite noch offen ist: Wer vor dem Laden zurückgeht,
     // hat die Mail nicht gesehen (und die Liste behielte sonst einen Punkt
     // für eine im Postfach gelesene Mail).
-    if (widget.unread && !d.read && mounted) {
+    if (!mounted) return d;
+    // Zeile aus der Sammelmeldung nehmen (mail_notify.dart) – auch wenn die
+    // Mail schon anderswo gelesen war; Fehler dabei bleiben folgenlos.
+    Future<void> drop() async {
+      try {
+        await dropSummaryItems(
+          shared,
+          t,
+          key: mailSummaryKey(widget.address, widget.id),
+        );
+      } catch (_) {}
+    }
+
+    if (widget.unread && !d.read) {
       // Nicht abwarten: Die Mail soll sofort erscheinen; schlägt das
       // Markieren fehl, bleibt der Punkt in der Liste (ehrlich).
       _markFailed = false;
@@ -75,18 +88,14 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         g
             .markRead(widget.address, widget.id)
             .then(
-              // Gelesen: Zeile aus der Sammelmeldung nehmen (mail_notify
-              // .dart, gleicher Schlüssel wie messageSummaryItems).
-              (_) => dropSummaryItem(
-                shared,
-                'm|mail:${widget.address}|${widget.id}',
-                t,
-              ),
+              (_) => drop(),
               onError: (Object _) {
                 _markFailed = true;
               },
             ),
       );
+    } else {
+      unawaited(drop());
     }
     return d;
   }

@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:liblanis/liblanis.dart' show sharedOverAccountSettingsProvider;
+import 'package:liblanis/liblanis.dart'
+    show AccountType, sharedOverAccountSettingsProvider;
 
 import '../l10n/l10n.dart';
+import '../notify/summary.dart' show dropSummaryItems, mailSummaryPrefix;
 import 'mail_graph.dart';
 import 'mail_store.dart';
 import 'ms_mail.dart';
@@ -97,8 +99,44 @@ Future<void> clearMailFiles() async {
 /// Weitergeben (describeMsError).
 String mailConnectError(ForkL10n t, Object e) {
   final d = describeMsError(e);
-  if (d.contains('AADSTS90094') || d.contains('AADSTS65001')) {
+  // 90095: Freigabe-Anfrage an Administratoren ist eingerichtet, gleiche
+  // Lage für Eltern (Prüfbefund 03.12.26).
+  if (d.contains('AADSTS90094') ||
+      d.contains('AADSTS90095') ||
+      d.contains('AADSTS65001')) {
     return t.mailNeedsAdmin;
   }
   return '${t.mailConnectFailed} $d';
+}
+
+/// Kann dieses Konto eine Elternadresse tragen? Alle außer Lehrkräften –
+/// EINE Regel für Kindblatt, Auswahl unter Nachrichten und Erstanmeldung
+/// (Prüfbefund 03.12.26: vorher nur im Kindblatt). Ursache: Lehrkräfte
+/// bekommen von der Schule keine Elternadresse; der Eintrag führte nur zu
+/// einer Microsoft-Anmeldung, die nichts bringt. Grenze: Kontoart
+/// unbekannt (null) zählt als möglich.
+bool mailOffered(AccountType? type) => type != AccountType.teacher;
+
+/// Elternadresse von Konto [accountId] trennen: Zuordnung und Token
+/// (MailStore.unlink), geöffnete Anhänge und ihre Zeilen in der
+/// Sammelmeldung – sonst stünden sie nach dem Trennen für immer da, weil
+/// kein Mail-Lauf mehr kommt (Prüfbefund 03.12.26). Die Zeilen bleiben,
+/// solange die Adresse noch einem Geschwister gehört.
+Future<void> forgetMailbox(
+  WidgetRef ref,
+  int accountId,
+  String address,
+  ForkL10n t,
+) async {
+  final store = mailStoreOf(ref);
+  await store.unlink(accountId, address);
+  await clearMailFiles();
+  if (store.accounts().any((a) => a.address == address)) return;
+  try {
+    await dropSummaryItems(
+      ref.read(sharedOverAccountSettingsProvider),
+      t,
+      prefix: mailSummaryPrefix(address),
+    );
+  } catch (_) {}
 }

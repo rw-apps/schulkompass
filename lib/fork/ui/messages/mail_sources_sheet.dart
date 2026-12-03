@@ -131,7 +131,9 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
                     for (final a in store.of(m.accountId))
                       if (_firstOwner(a) == m.accountId)
                         ..._mailbox(k, t, a, byId),
-                    if (mailPublic && store.of(m.accountId).isEmpty)
+                    if (mailPublic &&
+                        store.of(m.accountId).isEmpty &&
+                        mailOffered(m.snapshot.session.accountTypeOrNull))
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.add, color: k.p.muted),

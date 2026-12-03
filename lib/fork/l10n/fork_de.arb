@@ -2373,5 +2373,7 @@
   "mailOnbLine": "Elternadresse der Schule",
   "mailOnbConnect": "Verbinden",
   "mailOnbHint": "Hat die Schule eine Elternadresse eingerichtet (wie in Outlook), zeigt die App deren Mails mit unter Nachrichten. Die Anmeldung läuft über die Seite von Microsoft. Geht auch später in den Einstellungen.",
-  "mailNeedsAdmin": "Die Schule muss Schulkompass zuerst bei Microsoft freigeben. Bitte die Schul-IT darum bitten und es dann erneut versuchen."
+  "mailNeedsAdmin": "Die Schule muss Schulkompass zuerst bei Microsoft freigeben. Bitte die Schul-IT darum bitten und es dann erneut versuchen.",
+  "summaryMail": "E-Mail von {from}: {subject}",
+  "@summaryMail": {"placeholders": {"from": {"type": "String"}, "subject": {"type": "String"}}}
 }

@@ -959,5 +959,6 @@
   "mailOnbLine": "Okulun veli adresi",
   "mailOnbConnect": "Bağla",
   "mailOnbHint": "Okul bir veli adresi oluşturduysa (Outlook'taki gibi), uygulama bu e-postaları da Mesajlar altında gösterir. Giriş Microsoft'un sayfasında yapılır. Bunu daha sonra Ayarlar'dan da yapabilirsiniz.",
-  "mailNeedsAdmin": "Okulun önce Schulkompass'ı Microsoft'ta onaylaması gerekir. Lütfen okulun BT birimine sorun ve ardından tekrar deneyin."
+  "mailNeedsAdmin": "Okulun önce Schulkompass'ı Microsoft'ta onaylaması gerekir. Lütfen okulun BT birimine sorun ve ardından tekrar deneyin.",
+  "summaryMail": "{from} e-postası: {subject}"
 }
