@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import 'mail_store.dart';
 import 'ms_mail.dart';
+import 'payment_request.dart';
 
 /// Zugriff auf die Postfächer der Elternadressen über Microsoft Graph
 /// (Stufe 1, Abnahme 03.12.26: lesen, Ordner, ältere Mails, Anhänge, als
@@ -236,8 +237,11 @@ class MailGraph {
             '/me/mailFolders/$folderId/messages',
             query: {
               r'$top': '$top',
+              // bodyPreview: Zahlungsaufforderungen zeigen Betrag und Frist
+              // schon in der Liste (payment_request.dart PaymentPreview).
               r'$select':
-                  'id,subject,from,receivedDateTime,isRead,hasAttachments',
+                  'id,subject,from,receivedDateTime,isRead,hasAttachments,'
+                  'bodyPreview',
               if (term == null) r'$orderby': 'receivedDateTime desc',
               if (term != null) r'$search': '"$term"',
             },
@@ -284,15 +288,22 @@ class MailGraph {
       headers: const {'Prefer': 'outlook.body-content-type="text"'},
     );
     var atts = const <MailAttachment>[];
-    if (m['hasAttachments'] == true) {
+    var inline = const <MailAttachment>[];
+    // hasAttachments zählt eingebettete Bilder nicht mit (Graph); der
+    // GiroCode einer Zahlungsaufforderung ist eins (cid:qrCode). Deshalb
+    // bei erkannter Zahlung die Anhänge auch ohne hasAttachments holen.
+    final d0 = parseMailDetail(m, const []);
+    final payment = parsePaymentRequest(d0.subject, d0.body) != null;
+    if (m['hasAttachments'] == true || payment) {
       final a = await _json(
         address,
         '/me/messages/$id/attachments',
         query: {r'$select': 'id,name,size,contentType,isInline'},
       );
       atts = parseAttachments(a);
+      inline = parseInlineImages(a);
     }
-    return parseMailDetail(m, atts);
+    return parseMailDetail(m, atts, inlineImages: inline);
   }
 
   Future<Uint8List> attachment(
@@ -491,6 +502,7 @@ class MailSummary {
     required this.received,
     required this.read,
     required this.attachments,
+    this.preview = '',
   });
 
   final String id;
@@ -500,6 +512,10 @@ class MailSummary {
   final bool read;
   final bool attachments;
 
+  /// Textanfang (Graph bodyPreview, höchstens 255 Zeichen); nur in der
+  /// Liste gefüllt.
+  final String preview;
+
   MailSummary asRead() => MailSummary(
     id: id,
     subject: subject,
@@ -507,6 +523,7 @@ class MailSummary {
     received: received,
     read: true,
     attachments: attachments,
+    preview: preview,
   );
 }
 
@@ -539,6 +556,7 @@ MailPage parseMailPage(Map<String, dynamic> j) => MailPage([
         )?.toLocal(),
         read: m['isRead'] == true,
         attachments: m['hasAttachments'] == true,
+        preview: (m['bodyPreview'] as String?) ?? '',
       ),
 ], j['@odata.nextLink'] as String?);
 
@@ -577,6 +595,24 @@ List<MailAttachment> parseAttachments(Map<String, dynamic> j) => [
       ),
 ];
 
+/// Eingebettete Bilder (isInline) – nur für den GiroCode einer
+/// Zahlungsaufforderung (mail_detail_page.dart), nicht als Anhang gezeigt.
+List<MailAttachment> parseInlineImages(Map<String, dynamic> j) => [
+  for (final a
+      in (j['value'] as List? ?? const []).whereType<Map<String, dynamic>>())
+    if (a['id'] is String &&
+        a['isInline'] == true &&
+        ((a['contentType'] as String?) ?? '').startsWith('image/') &&
+        (a['@odata.type'] == null ||
+            a['@odata.type'] == '#microsoft.graph.fileAttachment'))
+      MailAttachment(
+        id: a['id'] as String,
+        name: (a['name'] as String?) ?? '',
+        size: (a['size'] as int?) ?? 0,
+        contentType: a['contentType'] as String,
+      ),
+];
+
 class MailDetail {
   const MailDetail({
     required this.id,
@@ -593,7 +629,11 @@ class MailDetail {
     this.toRecipients = const [],
     this.ccRecipients = const [],
     this.replyTo = const [],
+    this.inlineImages = const [],
   });
+
+  /// Eingebettete Bilder (parseInlineImages).
+  final List<MailAttachment> inlineImages;
 
   /// „Antwort an“ der Mail (z. B. Rundmail von einer noreply-Adresse mit
   /// Antwortadresse des Sekretariats); leer = an den Absender.
@@ -620,8 +660,9 @@ class MailDetail {
 
 MailDetail parseMailDetail(
   Map<String, dynamic> m,
-  List<MailAttachment> attachments,
-) {
+  List<MailAttachment> attachments, {
+  List<MailAttachment> inlineImages = const [],
+}) {
   List<String> people(Object? l) => [
     if (l is List)
       for (final r in l)
@@ -640,6 +681,7 @@ MailDetail parseMailDetail(
     body: body is Map ? ((body['content'] as String?) ?? '').trim() : '',
     read: m['isRead'] == true,
     attachments: attachments,
+    inlineImages: inlineImages,
     webLink: m['webLink'] as String?,
     fromRecipient: MailRecipient.fromJson(m['from']),
     replyTo: MailRecipient.listFromJson(m['replyTo']),

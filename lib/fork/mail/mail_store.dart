@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:liblanis/liblanis.dart' show SecretStore, TypedSettings;
 
 import '../../bridge/flutter_secret_store.dart';
+import 'payment_request.dart';
 
 /// Verbundene Elternadressen (Microsoft 365) und die Auswahl der Liste
 /// „Nachrichten“ (Entwurf mail-alle/mail-auswahl-familie, Abnahme 03.12.26).
@@ -210,6 +211,7 @@ class MailStore {
     list.removeAt(i);
     _save(list);
     await _secrets.delete(_tokenKey(address));
+    PaymentMarks(settings).dropAddress(address);
     final st = _stored();
     if (st.folders != null) {
       _store(st.hiddenPortals, {

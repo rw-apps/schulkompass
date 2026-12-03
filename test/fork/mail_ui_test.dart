@@ -14,6 +14,9 @@ import 'package:lanis/fork/ui/messages/live_messages_page.dart';
 import 'package:liblanis/liblanis.dart';
 
 import 'mail_data_test.dart' show FakeAdapter, memSettings, tokenPath;
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
+import 'payment_test.dart' as pay show lined;
 
 // Erfundene Konten, Adressen (example.org) und Inhalte.
 final _checkers = <ConnectionChecker>[];
@@ -407,6 +410,94 @@ void main() {
     await settle(t);
     expect(find.text('Alles gelesen'), findsOneWidget);
     expect(ad.calls.length, before);
+  });
+
+  testWidgets('Zahlungsaufforderung: Liste, Karte, kopieren, bezahlt', (
+    t,
+  ) async {
+    final preview = pay.lined.replaceAll(RegExp(r'\s+'), ' ');
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) => {
+      'value': [
+        {
+          ..._mail(
+            'z1',
+            'Musterschule: Zahlungsaufforderung',
+            '2026-10-20T08:00:00Z',
+          ),
+          'bodyPreview': preview.substring(0, 255),
+        },
+      ],
+    };
+    ad.routes['GET /v1.0/me/messages/z1'] = (o) => {
+      ..._mail(
+        'z1',
+        'Musterschule: Zahlungsaufforderung',
+        '2026-10-20T08:00:00Z',
+      ),
+      'body': {'contentType': 'text', 'content': pay.lined},
+    };
+    ad.routes['GET /v1.0/me/messages/z1/attachments'] = (o) => {
+      'value': [
+        {
+          'id': 'g1',
+          'name': 'GiroCode Musterschule.png',
+          'contentType': 'image/png',
+          'size': 3000,
+          'isInline': true,
+        },
+      ],
+    };
+    ad.routes['PATCH /v1.0/me/messages/z1'] = (o) => {'id': 'z1'};
+    final clip = <String>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clip.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pump(t);
+    final due = DateFormat('ccc d.M.', 'de').format(DateTime(2099, 1, 15));
+    expect(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'), findsOneWidget);
+    expect(find.text('Offen · bis $due'), findsOneWidget);
+
+    await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));
+    await settle(t);
+    expect(find.text('280,00 €'), findsOneWidget);
+    expect(find.text('DE02 1203 0000 0000 2020 51'), findsOneWidget);
+    await t.tap(find.byTooltip('IBAN kopieren'));
+    await t.pump();
+    expect(clip.last, 'DE02120300000000202051');
+    expect(find.text('IBAN kopiert'), findsOneWidget);
+    await t.tap(find.byTooltip('Verwendungszweck kopieren'));
+    await t.pump();
+    expect(clip.last, '1234 5678 9012 Muster, Lena 8B');
+
+    await t.ensureVisible(find.text('GiroCode verwenden'));
+    await t.tap(find.text('GiroCode verwenden'));
+    await settle(t);
+    expect(find.text('Mit anderem Gerät scannen'), findsOneWidget);
+    expect(find.text('An Banking-App geben oder speichern'), findsOneWidget);
+    await t.tapAt(const Offset(20, 20));
+    await settle(t);
+
+    await t.ensureVisible(find.text('Als bezahlt markieren'));
+    await t.tap(find.text('Als bezahlt markieren'));
+    await settle(t);
+    expect(find.textContaining('Als bezahlt markiert am'), findsOneWidget);
+    expect(find.text('Doch noch offen'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await settle(t);
+    expect(find.text('Als bezahlt markiert'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('Suche: Mails per Graph, Portal lokal', (t) async {

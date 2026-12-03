@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:open_file/open_file.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:liblanis/liblanis.dart' show sharedOverAccountSettingsProvider;
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../../../utils/safe_launch.dart';
@@ -14,9 +16,11 @@ import '../../l10n/l10n.dart';
 import '../../notify/summary.dart' show dropSummaryItems, mailSummaryKey;
 import '../../mail/mail_access.dart';
 import '../../mail/mail_graph.dart';
+import '../../mail/payment_request.dart';
 import '../../mail/reply_recipients.dart';
 import '../kit.dart';
 import 'mail_compose_page.dart';
+import 'payment_card.dart';
 
 /// Eine Mail einer Elternadresse (Entwurf mail-detail, Abnahme 03.12.26):
 /// Herkunft, Betreff, Von/An/Zeit, Anhänge, Text. Beim Öffnen einer
@@ -100,6 +104,64 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       unawaited(drop());
     }
     return d;
+  }
+
+  PaymentMarks get _marks => PaymentMarks(mailStoreOf(ref).settings);
+
+  /// GiroCode der Zahlungsaufforderung: das eingebettete Bild mit
+  /// „GiroCode“ im Namen, sonst das einzige eingebettete Bild. Ursache für
+  /// das Bild der Schule statt eines selbst erzeugten Codes: Ein Lesefehler
+  /// der App käme so nicht in die Überweisung (Abnahme 03.12.26).
+  MailAttachment? _giroImage(MailDetail d) {
+    for (final a in d.inlineImages) {
+      if (a.name.toLowerCase().contains('girocode')) return a;
+    }
+    return d.inlineImages.length == 1 ? d.inlineImages.single : null;
+  }
+
+  Future<Uint8List?> _giroBytes(MailAttachment a) async {
+    try {
+      return await mailGraphOf(ref).attachment(widget.address, widget.id, a.id);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.t.payGiroFailed)));
+      }
+      return null;
+    }
+  }
+
+  Future<void> _giroShow(MailAttachment a) async {
+    final png = await _giroBytes(a);
+    if (png == null || !mounted) return;
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => GiroCodePage(png: png)));
+  }
+
+  /// Teilen-Menü mit dem Bild als Datei – im selben Zwischenspeicher-Ordner
+  /// wie geöffnete Anhänge („mail/“), den clearMailFiles beim Trennen leert.
+  Future<void> _giroShare(MailAttachment a) async {
+    final png = await _giroBytes(a);
+    if (png == null || !mounted) return;
+    try {
+      final dir = Directory(
+        '${(await getTemporaryDirectory()).path}/mail/${widget.id.hashCode}',
+      );
+      await dir.create(recursive: true);
+      final f = File('${dir.path}/GiroCode.png');
+      await f.writeAsBytes(png, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(files: [XFile(f.path, mimeType: 'image/png')]),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.t.payGiroFailed)));
+      }
+    }
   }
 
   Future<void> _reply(MailDetail d, bool all) async {
@@ -277,6 +339,28 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                     '${formatTime(d.received!)}',
                     style: k.meta,
                   ),
+                if (parsePaymentRequest(d.subject, d.body) case final pay?) ...[
+                  const SizedBox(height: Sp.l),
+                  PaymentCard(
+                    request: pay,
+                    paidOn: _marks.paidOn(widget.address, widget.id),
+                    onPaid: (paid) => setState(
+                      () => _marks.mark(
+                        widget.address,
+                        widget.id,
+                        paid ? DateTime.now() : null,
+                      ),
+                    ),
+                    onGiroCode: switch (_giroImage(d)) {
+                      final a? => () => showGiroCodeSheet(
+                        context,
+                        onShow: () => unawaited(_giroShow(a)),
+                        onShare: () => unawaited(_giroShare(a)),
+                      ),
+                      null => null,
+                    },
+                  ),
+                ],
                 if (d.attachments.isNotEmpty) const SizedBox(height: Sp.l),
                 for (final a in d.attachments)
                   Padding(

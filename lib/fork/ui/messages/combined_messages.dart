@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
 import '../../mail/mail_feed.dart';
+import '../../mail/payment_request.dart';
 import '../../mail/mail_graph.dart';
 import '../../mail/mail_store.dart';
 import '../kit.dart';
@@ -15,6 +16,7 @@ import 'mail_compose_page.dart';
 import 'mail_detail_page.dart';
 import 'mail_sources_sheet.dart';
 import 'messages_page.dart';
+import 'payment_card.dart';
 
 /// Eine Portalnachricht für die gemischte Liste: Zeitpunkt (zum Sortieren),
 /// Zeile und Konto.
@@ -171,6 +173,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   final _search = TextEditingController();
 
   MailGraph get _graph => mailGraphOf(ref);
+  PaymentMarks get _marks => PaymentMarks(_graph.store.settings);
+
+  /// „Als bezahlt markiert“ in der geöffneten Mail: Zeile sofort anpassen.
+  void _onPayment() {
+    if (mounted) setState(() {});
+  }
+
   Set<int> get _ids => {for (final m in widget.members) m.accountId};
 
   /// Konten mit Postfach im Portal; nur deren Schulportal zählt als Quelle
@@ -183,6 +192,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   @override
   void initState() {
     super.initState();
+    paymentRevision.addListener(_onPayment);
     _rebuild();
   }
 
@@ -225,6 +235,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
 
   @override
   void dispose() {
+    paymentRevision.removeListener(_onPayment);
     _search.dispose();
     super.dispose();
   }
@@ -567,17 +578,44 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
       kidColor: row.item.kidColor ?? row.member.colorIndex,
       source: t.mailPortal,
     ),
-    _MailEntry(:final source, :final mail) => MessageItem(
-      id: 'mail|${source.key}|${mail.id}',
-      subject: mail.subject,
-      sender: mail.sender,
-      date: mailDateLabel(t, mail.received, now),
-      unread: !mail.read && !_readIds.contains(mail.id),
-      kidName: owners[source.address]?.kids,
-      kidColor: owners[source.address]?.color ?? 0,
-      source: _sourceLabel(t, source),
-      attachment: mail.attachments,
-    ),
+    _MailEntry(:final source, :final mail) => switch (parsePaymentPreview(
+      mail.subject,
+      mail.preview,
+    )) {
+      // Zahlungsaufforderung (Entwurf zahlung-liste, Abnahme 03.12.26):
+      // Posten und Betrag statt Betreff, Stand statt Absender und Datum.
+      final pay? => MessageItem(
+        id: 'mail|${source.key}|${mail.id}',
+        subject: t.payListSubject(
+          paymentTitle(t, pay.items),
+          formatCents(pay.totalCents),
+        ),
+        sender: paymentStatus(
+          t,
+          pay.due,
+          _marks.paidOn(source.address, mail.id),
+          now,
+          short: true,
+        ),
+        date: '',
+        unread: !mail.read && !_readIds.contains(mail.id),
+        kidName: owners[source.address]?.kids,
+        kidColor: owners[source.address]?.color ?? 0,
+        source: _sourceLabel(t, source),
+        attachment: mail.attachments,
+      ),
+      null => MessageItem(
+        id: 'mail|${source.key}|${mail.id}',
+        subject: mail.subject,
+        sender: mail.sender,
+        date: mailDateLabel(t, mail.received, now),
+        unread: !mail.read && !_readIds.contains(mail.id),
+        kidName: owners[source.address]?.kids,
+        kidColor: owners[source.address]?.color ?? 0,
+        source: _sourceLabel(t, source),
+        attachment: mail.attachments,
+      ),
+    },
   };
 
   List<String> _notes(ForkL10n t) {

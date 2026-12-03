@@ -1,0 +1,319 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../l10n/l10n.dart';
+import '../../mail/payment_request.dart';
+import '../kit.dart';
+
+/// Überschrift einer Zahlung: der einzige Posten, sonst „erster + n
+/// weitere“, ohne erkannte Posten „Zahlungsaufforderung“.
+String paymentTitle(ForkL10n t, List<PaymentItem> items) => switch (items) {
+  [] => t.payTitleFallback,
+  [final one] => one.label,
+  [final first, ...] => t.payTitleMore(first.label, items.length - 1),
+};
+
+/// Stand in einer Zeile: bezahlt markiert, offen mit Frist, Frist vorbei,
+/// offen ohne Frist. [short] = Liste („Fr 15.01.“), sonst lang.
+String paymentStatus(
+  ForkL10n t,
+  DateTime? due,
+  DateTime? paidOn,
+  DateTime now, {
+  required bool short,
+}) {
+  if (paidOn != null) {
+    return short ? t.payPaid : t.payPaidOn(formatDate(t, 'dd.MM.yyyy', paidOn));
+  }
+  if (due == null) return t.payOpen;
+  final date = formatDate(t, short ? t.dateShort : t.payDateLong, due);
+  final today = DateTime(now.year, now.month, now.day);
+  return due.isBefore(today) ? t.payOverdue(date) : t.payOpenUntil(date);
+}
+
+/// Karte über dem Text einer Zahlungsaufforderung (Entwurf zahlung-detail,
+/// Abnahme 03.12.26): Posten, Betrag, Stand; Empfänger, IBAN,
+/// Verwendungszweck und Betrag zum Kopieren; „GiroCode verwenden“ (nur
+/// mit Bild in der Mail) und „Als bezahlt markieren“. Bezahlt markiert
+/// schrumpft sie auf eine Zeile mit „Doch noch offen“.
+///
+/// Kopieren ist der Hauptweg (Rückmeldung 03.12.26: die App geht an viele
+/// Personen mit verschiedenen Banken): Einfügen kann jede Banking-App,
+/// einen GiroCode vom eigenen Bildschirm einlesen nicht jede.
+class PaymentCard extends StatelessWidget {
+  const PaymentCard({
+    super.key,
+    required this.request,
+    required this.paidOn,
+    required this.onPaid,
+    this.onGiroCode,
+    this.now,
+  });
+
+  final PaymentRequest request;
+  final DateTime? paidOn;
+  final void Function(bool paid) onPaid;
+  final VoidCallback? onGiroCode;
+
+  /// Für Tests; sonst jetzt.
+  final DateTime? now;
+
+  void _copy(BuildContext context, String label, String value) {
+    Clipboard.setData(ClipboardData(text: value));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(context.t.payCopied(label))));
+  }
+
+  Widget _field(
+    BuildContext context,
+    Kit k,
+    String label,
+    String shown, {
+    String? copy,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: Sp.s),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(upperFor(context.t, label), style: k.tileCaption),
+              SelectableText(shown, style: k.rowSubject(k.p.ink)),
+            ],
+          ),
+        ),
+        if (copy != null)
+          IconButton(
+            tooltip: context.t.payCopy(label),
+            onPressed: () => _copy(context, label, copy),
+            icon: Icon(Icons.copy, size: Sz.iconSmall, color: k.p.muted),
+          ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    final r = request;
+    final paid = paidOn != null;
+    // Offen: Ton für offene Aufgaben (grau, kit.dart todo). Bezahlt ohne
+    // Farbfläche: Rot hieße in der App „Ausfall“ (Sichtprüfung 04.12.26).
+    final tone = k.p.todo;
+    final amount = formatCents(r.totalCents);
+    return Material(
+      color: k.p.card,
+      borderRadius: BorderRadius.circular(Rad.row),
+      child: Padding(
+        padding: const EdgeInsets.all(Sp.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(upperFor(t, t.payCaption), style: k.tileCaption),
+            const SizedBox(height: Sp.xs),
+            Text(paymentTitle(t, r.items), style: k.tileTitle),
+            const SizedBox(height: Sp.xs),
+            Text('$amount €', style: k.planNowSubject),
+            const SizedBox(height: Sp.xs),
+            if (paid)
+              Row(
+                children: [
+                  Icon(Icons.check, size: Sz.iconSmall, color: k.p.muted),
+                  const SizedBox(width: Sp.xs),
+                  Expanded(
+                    child: Text(
+                      paymentStatus(
+                        t,
+                        r.due,
+                        paidOn,
+                        now ?? DateTime.now(),
+                        short: false,
+                      ),
+                      style: k.planMeta(k.p.muted),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Sp.s,
+                  vertical: Sp.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: tone.bg,
+                  borderRadius: BorderRadius.circular(Rad.pill),
+                ),
+                child: Text(
+                  paymentStatus(
+                    t,
+                    r.due,
+                    paidOn,
+                    now ?? DateTime.now(),
+                    short: false,
+                  ),
+                  style: k.boxStrong(tone),
+                ),
+              ),
+            if (!paid) ...[
+              if (r.items.length > 1)
+                for (final i in r.items)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Sp.xs),
+                    child: Text(
+                      '${i.label} · ${formatCents(i.cents)} €',
+                      style: k.meta,
+                    ),
+                  ),
+              if (r.holder case final h?) _field(context, k, t.payRecipient, h),
+              _field(context, k, t.payIban, r.ibanGrouped, copy: r.iban),
+              _field(context, k, t.payPurpose, r.purpose, copy: r.purpose),
+              _field(context, k, t.payAmount, amount, copy: amount),
+              const SizedBox(height: Sp.m),
+              if (onGiroCode != null) ...[
+                OutlinedButton.icon(
+                  onPressed: onGiroCode,
+                  icon: const Icon(Icons.qr_code_2),
+                  label: Text(t.payGiroCode),
+                ),
+                const SizedBox(height: Sp.s),
+              ],
+              FilledButton.icon(
+                onPressed: () => onPaid(true),
+                icon: const Icon(Icons.check),
+                label: Text(t.payMarkPaid),
+              ),
+              const SizedBox(height: Sp.s),
+              Text(t.payHint, style: k.meta),
+            ] else ...[
+              const SizedBox(height: Sp.s),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => onPaid(false),
+                  child: Text(t.payStillOpen),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// „GiroCode verwenden“ (Entwurf zahlung-girocode): groß anzeigen zum
+/// Scannen mit einem zweiten Gerät, oder über das Teilen-Menü an die
+/// Banking-App geben bzw. speichern. Ursache für beide Wege: Die Kamera
+/// kann den eigenen Bildschirm nicht scannen, und ob eine Banking-App ein
+/// Bild einliest, hängt von der Bank ab.
+Future<void> showGiroCodeSheet(
+  BuildContext context, {
+  required VoidCallback onShow,
+  required VoidCallback onShare,
+}) {
+  final k = Kit.of(context);
+  final t = context.t;
+  Widget row(
+    BuildContext sheet,
+    IconData i,
+    String title,
+    String sub,
+    VoidCallback go,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: Sp.s),
+    child: Material(
+      color: k.p.card,
+      borderRadius: BorderRadius.circular(Rad.row),
+      child: ListTile(
+        leading: Icon(i, color: k.p.ink),
+        title: Text(title, style: k.planSubject(k.p.ink)),
+        subtitle: Text(sub, style: k.planMeta(k.p.muted)),
+        onTap: () {
+          Navigator.of(sheet).pop();
+          go();
+        },
+      ),
+    ),
+  );
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    showDragHandle: true,
+    backgroundColor: k.p.bg,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, Sp.l),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(t.payGiroTitle, style: k.sheetTitle),
+            const SizedBox(height: Sp.xs),
+            Text(t.payGiroText, style: k.meta),
+            const SizedBox(height: Sp.m),
+            row(
+              sheet,
+              Icons.qr_code_scanner,
+              t.payGiroScan,
+              t.payGiroScanDetail,
+              onShow,
+            ),
+            row(
+              sheet,
+              Icons.share,
+              t.payGiroShare,
+              t.payGiroShareDetail,
+              onShare,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Der GiroCode groß auf weißem Grund (Scanner brauchen hellen Rand);
+/// ohne Glättung vergrößert, damit die Module scharf bleiben.
+class GiroCodePage extends StatelessWidget {
+  const GiroCodePage({super.key, required this.png});
+  final Uint8List png;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    return Scaffold(
+      backgroundColor: k.p.bg,
+      appBar: AppBar(
+        backgroundColor: k.p.bg,
+        foregroundColor: k.p.ink,
+        title: Text(context.t.payGiroScan, style: k.sheetTitle),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Sp.page),
+          // Weiß unabhängig vom Farbschema: Scanner brauchen dunkle Module
+          // auf hellem Grund, im dunklen Modus fänden sie den Code nicht.
+          child: Container(
+            color: Colors.white,
+            padding: const EdgeInsets.all(Sp.l),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Image.memory(
+                png,
+                filterQuality: FilterQuality.none,
+                fit: BoxFit.contain,
+                semanticLabel: context.t.payGiroCode,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
