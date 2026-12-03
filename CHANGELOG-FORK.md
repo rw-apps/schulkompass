@@ -1,5 +1,12 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9522** – Elternadresse: Benachrichtigung und Erstanmeldung (weiter nur für die Entwicklung)
+
+- **Benachrichtigung:** Neue ungelesene Mails im Posteingang einer verbundenen Elternadresse (letzte 7 Tage) stehen in der Sammel-Benachrichtigung „Das Wichtigste“ – als „E-Mail von …“, mit dem Namen des Kindes; eine gemeinsame Adresse von Geschwistern einmal mit beiden Namen. Folgt dem Schalter für Nachrichten. Gelesene Mails (in der App oder in Outlook) fallen heraus, in der App sofort beim Öffnen. Nach „Trennen“ verschwinden die Zeilen der Adresse.
+- **Hintergrund:** Der Abruf läuft gleichzeitig mit den Portal-Anmeldungen, je Adresse höchstens 15 Sekunden; scheitert eine Adresse, bleiben nur ihre bisherigen Zeilen stehen.
+- **Erstanmeldung (vorbereitet):** Auf „Konten eingerichtet“ je Kind „Elternadresse der Schule · Verbinden“; Fehler stehen unter der Zeile, fehlt die Freigabe der Schule, ein verständlicher Satz. Nicht bei Lehrkräften. Sichtbar erst mit der Freischaltung für alle.
+- **Freigabeseite:** Nach der Freigabe durch die Schul-IT zeigt eine eigene Seite, ob es geklappt hat.
+
 **4.1.0+9521** – Elternadresse in „Nachrichten“ (Stufe 1, zunächst nur für die Entwicklung)
 
 - **Verbinden:** Unter „Über die App“ → „E-Mail-Anmeldung testen“ (nach 7× Antippen der Version) gibt es „Elternadresse verbinden“: Kind wählen, bei Microsoft anmelden. Die App merkt sich nur die Erneuerung der Anmeldung im geschützten Speicher des Geräts, kein Passwort. Auch bei Schülerkonten möglich; teilen sich Geschwister eine Adresse, erscheint sie einmal („Lena + Tim“).
