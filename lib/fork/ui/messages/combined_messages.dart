@@ -382,6 +382,12 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     final t = context.t;
     final portal = widget.page.onCompose;
     final from = _fromChoices();
+    // Zwischen Aufbau und Tipp kann eine Adresse abgelaufen sein
+    // (Prüfbefund 03.12.26): dann der bisherige Weg.
+    if (from.isEmpty) {
+      portal?.call();
+      return;
+    }
     var mail = portal == null;
     if (!mail) {
       final k = Kit.of(context);

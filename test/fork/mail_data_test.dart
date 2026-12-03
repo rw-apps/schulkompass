@@ -630,6 +630,62 @@ void main() {
       expect(r.cc.single.selected, isFalse);
     });
 
+    test('eigene Mail (Gesendet): an die ursprünglichen Empfänger, direkt', () {
+      final d = MailDetail(
+        id: 'm',
+        subject: 's',
+        from: 'Ich',
+        to: const [],
+        cc: const [],
+        received: null,
+        body: '',
+        read: true,
+        attachments: const [],
+        fromRecipient: me,
+        toRecipients: const [kl, list],
+        ccRecipients: const [],
+      );
+      final one = replyRecipients(d, 'eltern.lena@example.org', all: false);
+      expect(one.to.map((c) => c.recipient), [kl, list]);
+      final all = replyRecipients(d, 'eltern.lena@example.org', all: true);
+      expect(all.to.every((c) => c.selected && !c.likelyList), isTrue);
+    });
+
+    test('„Antwort an“ vor dem Absender, Absender abgewählt dazu', () {
+      final d = MailDetail(
+        id: 'm',
+        subject: 's',
+        from: 'noreply',
+        to: const [],
+        cc: const [],
+        received: null,
+        body: '',
+        read: true,
+        attachments: const [],
+        fromRecipient: const MailRecipient('System', 'noreply@example.org'),
+        replyTo: const [MailRecipient('Sekretariat', 'sek@example.org')],
+        toRecipients: const [me],
+        ccRecipients: const [],
+      );
+      expect(
+        replyRecipients(d, me.address, all: false).to.single.recipient.address,
+        'sek@example.org',
+      );
+      final all = replyRecipients(d, me.address, all: true).to;
+      expect(all.map((c) => c.recipient.address), [
+        'sek@example.org',
+        'noreply@example.org',
+      ]);
+      expect(all[1].selected, isFalse);
+    });
+
+    test('Antworttext als HTML mit Zeilenumbrüchen', () {
+      expect(
+        replyCommentHtml('Hallo <Frau> A & B\nZeile 2'),
+        'Hallo &lt;Frau&gt; A &amp; B<br>Zeile 2',
+      );
+    });
+
     test('Betreff und Adressprüfung', () {
       expect(replySubject('Skifahrt'), 'AW: Skifahrt');
       expect(replySubject('AW: Skifahrt'), 'AW: Skifahrt');
@@ -686,6 +742,9 @@ void main() {
       final r =
           ad.calls.firstWhere((c) => c.uri.path.endsWith('/reply')).data as Map;
       expect(r['comment'], 'Hallo');
+      expect(MailRecipient('', 'x@example.org').toJson(), {
+        'emailAddress': {'address': 'x@example.org'},
+      });
       expect((r['message'] as Map)['toRecipients'], [kl.toJson()]);
       expect(
         ((r['message'] as Map)['attachments'] as List).single['contentBytes'],

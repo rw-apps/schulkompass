@@ -978,7 +978,7 @@
   "mailReplyHint": "Yanıtınız",
   "mailAttach": "Dosya ekle",
   "mailRemove": "Kaldır",
-  "mailAttachTooBig": "Ekler toplamda en fazla 3 MB.",
+  "mailAttachTooBig": "Ekler toplamda en fazla 2,8 MB.",
   "mailSend": "Gönder",
   "mailSendTo": "alıcı: {names}",
   "mailAnd": " ve ",
@@ -1006,5 +1006,5 @@
   "mailDiscard": "Sil",
   "mailKeepEditing": "Yazmaya devam et",
   "mailQuoted": "Orijinal mesaj eklenir.",
-  "mailNeedRecipient": "Lütfen en az bir alıcı seçin."
+  "mailNeedRecipient": "Lütfen „Kime“ altında en az bir alıcı seçin."
 }

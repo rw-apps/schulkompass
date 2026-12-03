@@ -978,7 +978,7 @@
   "mailReplyHint": "Your reply",
   "mailAttach": "Attach file",
   "mailRemove": "Remove",
-  "mailAttachTooBig": "Attachments together at most 3 MB.",
+  "mailAttachTooBig": "Attachments together at most 2.8 MB.",
   "mailSend": "Send",
   "mailSendTo": "to {names}",
   "mailAnd": " and ",
@@ -1006,5 +1006,5 @@
   "mailDiscard": "Discard",
   "mailKeepEditing": "Keep writing",
   "mailQuoted": "The original message is attached below.",
-  "mailNeedRecipient": "Please choose at least one recipient."
+  "mailNeedRecipient": "Please choose at least one recipient under “To”."
 }

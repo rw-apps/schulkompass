@@ -21,6 +21,10 @@ class RecipientChoice {
 /// antworten“ (Absender, „An“ und „Kopie“ der Mail, ohne die eigene
 /// Adresse [own], ohne Doppelte) – Abnahme 03.12.26.
 ///
+/// Grenze: Ging die Mail an einen Alias statt an die gespeicherte Adresse,
+/// gilt alles als vermuteter Verteiler – das scheitert in die sichere
+/// Richtung (nichts gewählt).
+///
 /// Verteiler: Microsoft verrät nicht, ob eine Adresse eine Liste ist. Steht
 /// die eigene Adresse weder bei „An“ noch bei „Kopie“, kam die Mail über
 /// einen Verteiler oder als Blindkopie; dann gelten die übrigen Empfänger
@@ -35,14 +39,37 @@ class RecipientChoice {
 }) {
   final me = own.trim().toLowerCase();
   final from = d.fromRecipient;
+  // Eigene Mail (Ordner „Gesendet“): Antworten gehen wie in Outlook an die
+  // ursprünglichen Empfänger, und alles gilt als direkt adressiert
+  // (Prüfbefund 03.12.26: sonst leerer Knopf bzw. alles „Verteiler“).
+  final mine = from != null && from.key == me;
+  // „Antwort an“ vor dem Absender (noreply-Rundmails, Prüfbefund 03.12.26).
+  final primary = mine
+      ? [
+          for (final r in d.toRecipients)
+            if (r.key != me) r,
+        ]
+      : d.replyTo.isNotEmpty
+      ? [
+          for (final r in d.replyTo)
+            if (r.key != me) r,
+        ]
+      : [?from];
+  final seen = <String>{me};
   final to = <RecipientChoice>[
-    if (from != null && from.key != me) RecipientChoice(from),
+    for (final r in primary)
+      if (seen.add(r.key)) RecipientChoice(r),
   ];
   if (!all) return (to: to, cc: const []);
-  final direct = [...d.toRecipients, ...d.ccRecipients].any((r) => r.key == me);
-  final seen = {for (final c in to) c.recipient.key, me};
+  final direct =
+      mine || [...d.toRecipients, ...d.ccRecipients].any((r) => r.key == me);
   RecipientChoice choice(MailRecipient r) =>
       RecipientChoice(r, selected: direct, likelyList: !direct);
+  if (!mine && from != null && seen.add(from.key)) {
+    // Bei gesetztem „Antwort an“ der Absender zusätzlich, nicht gewählt
+    // (meist noreply).
+    to.add(RecipientChoice(from, selected: false));
+  }
   for (final r in d.toRecipients) {
     if (seen.add(r.key)) to.add(choice(r));
   }

@@ -2393,7 +2393,7 @@
   "mailReplyHint": "Ihre Antwort",
   "mailAttach": "Datei anhängen",
   "mailRemove": "Entfernen",
-  "mailAttachTooBig": "Anhänge zusammen höchstens 3 MB.",
+  "mailAttachTooBig": "Anhänge zusammen höchstens 2,8 MB.",
   "mailSend": "Senden",
   "mailSendTo": "an {names}",
   "@mailSendTo": {"placeholders": {"names": {"type": "String"}}},
@@ -2425,5 +2425,5 @@
   "mailDiscard": "Verwerfen",
   "mailKeepEditing": "Weiter schreiben",
   "mailQuoted": "Die ursprüngliche Nachricht wird angehängt.",
-  "mailNeedRecipient": "Bitte mindestens einen Empfänger wählen."
+  "mailNeedRecipient": "Bitte mindestens einen Empfänger unter „An“ wählen."
 }

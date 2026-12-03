@@ -87,7 +87,8 @@ class _RecipientsSheetState extends ConsumerState<_RecipientsSheet> {
           ].take(5).toList(),
         );
       } catch (_) {
-        // Ohne Vorschläge geht es auch.
+        // Ohne Vorschläge geht es auch; alte nicht stehen lassen.
+        if (mounted) setState(() => _suggestions = const []);
       }
     });
   }
@@ -104,6 +105,20 @@ class _RecipientsSheetState extends ConsumerState<_RecipientsSheet> {
       _suggestions = const [];
       _adding = false;
     });
+  }
+
+  /// „Fertig“: eine noch eingetippte Adresse übernehmen statt still zu
+  /// verwerfen (Prüfbefund 03.12.26); ungültig → Hinweis, Blatt bleibt.
+  void _done(ForkL10n t) {
+    final v = _add.text.trim();
+    if (_adding && v.isNotEmpty) {
+      if (!plausibleAddress(v)) {
+        setState(() => _addError = t.mailInvalidAddress);
+        return;
+      }
+      _addRecipient(MailRecipient('', v));
+    }
+    Navigator.of(context).pop(_list);
   }
 
   void _addTyped(ForkL10n t) {
@@ -187,9 +202,10 @@ class _RecipientsSheetState extends ConsumerState<_RecipientsSheet> {
                   child: CheckboxListTile(
                     value: all,
                     tristate: true,
+                    // Bei aktiver Suche nur die Treffer (Prüfbefund 03.12.26).
                     onChanged: (_) => setState(() {
                       final on = all != true;
-                      for (var i = 0; i < _list.length; i++) {
+                      for (final (i, _) in shown) {
                         _list[i] = _list[i].withSelected(on);
                       }
                     }),
@@ -245,7 +261,7 @@ class _RecipientsSheetState extends ConsumerState<_RecipientsSheet> {
                   Sp.l,
                 ),
                 child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(_list),
+                  onPressed: () => _done(t),
                   child: Text(t.mailDone),
                 ),
               ),

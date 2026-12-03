@@ -406,6 +406,7 @@ void main() {
     expect(find.text('Sekretariat'), findsOneWidget);
     expect(find.text('an Sekretariat'), findsOneWidget);
     await t.enterText(find.byType(TextField).last, 'Danke!');
+    await t.pump();
     await t.tap(find.text('Senden'));
     await settle(t);
     final b = body('/reply');
@@ -430,6 +431,7 @@ void main() {
     await t.tap(find.text('Fertig'));
     await settle(t);
     await t.enterText(find.byType(TextField).last, 'x');
+    await t.pump();
     await t.tap(find.text('Senden'));
     await settle(t);
     final to = (body('/reply')['message'] as Map)['toRecipients'] as List;
@@ -460,15 +462,14 @@ void main() {
     await t.tap(find.text('Hinzufügen'));
     await t.pump();
     expect(find.text('Keine gültige E-Mail-Adresse.'), findsOneWidget);
+    // „Fertig“ übernimmt die eingetippte Adresse ohne „Hinzufügen“.
     await t.enterText(sheetField, 'lehrer@example.org');
-    await t.tap(find.text('Hinzufügen'));
-    await settle(t);
-    expect(find.text('lehrer@example.org'), findsWidgets);
     await t.tap(find.text('Fertig'));
     await settle(t);
     final fields = find.byType(TextField);
     await t.enterText(fields.at(0), 'Krankmeldung');
     await t.enterText(fields.at(1), 'Lena ist krank.');
+    await t.pump();
     await t.tap(find.text('Senden'));
     await settle(t);
     final m = body('/sendMail')['message'] as Map;
@@ -503,6 +504,12 @@ void main() {
     await t.tap(find.text('Allen antworten'));
     await settle(t);
     expect(find.text('an 12 Empfänger'), findsOneWidget);
+    // ohne Text ist Senden gesperrt
+    await t.tap(find.text('Senden'));
+    await settle(t);
+    expect(find.text('An 12 Empfänger senden?'), findsNothing);
+    await t.enterText(find.byType(TextField).last, 'Gern dabei.');
+    await t.pump();
     await t.tap(find.text('Senden'));
     await settle(t);
     expect(find.text('An 12 Empfänger senden?'), findsOneWidget);

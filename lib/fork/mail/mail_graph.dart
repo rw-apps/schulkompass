@@ -278,8 +278,8 @@ class MailGraph {
       '/me/messages/$id',
       query: {
         r'$select':
-            'id,subject,from,toRecipients,ccRecipients,receivedDateTime,'
-            'body,isRead,hasAttachments,webLink',
+            'id,subject,from,replyTo,toRecipients,ccRecipients,'
+            'receivedDateTime,body,isRead,hasAttachments,webLink',
       },
       headers: const {'Prefer': 'outlook.body-content-type="text"'},
     );
@@ -332,7 +332,7 @@ class MailGraph {
         if (attachments.isNotEmpty)
           'attachments': [for (final a in attachments) a.toJson()],
       },
-      'comment': text,
+      'comment': replyCommentHtml(text),
     },
   );
 
@@ -592,7 +592,12 @@ class MailDetail {
     this.fromRecipient,
     this.toRecipients = const [],
     this.ccRecipients = const [],
+    this.replyTo = const [],
   });
+
+  /// „Antwort an“ der Mail (z. B. Rundmail von einer noreply-Adresse mit
+  /// Antwortadresse des Sekretariats); leer = an den Absender.
+  final List<MailRecipient> replyTo;
 
   final String id;
   final String subject;
@@ -637,6 +642,7 @@ MailDetail parseMailDetail(
     attachments: attachments,
     webLink: m['webLink'] as String?,
     fromRecipient: MailRecipient.fromJson(m['from']),
+    replyTo: MailRecipient.listFromJson(m['replyTo']),
     toRecipients: MailRecipient.listFromJson(m['toRecipients']),
     ccRecipients: MailRecipient.listFromJson(m['ccRecipients']),
   );
@@ -655,7 +661,11 @@ class MailRecipient {
   String get key => address.trim().toLowerCase();
 
   Map<String, dynamic> toJson() => {
-    'emailAddress': {'name': name, 'address': address},
+    'emailAddress': {
+      // Ohne Anzeigenamen (eingetippte Adresse) kein leeres Feld senden.
+      if (name.trim().isNotEmpty) 'name': name,
+      'address': address,
+    },
   };
 
   static MailRecipient? fromJson(Object? j) {
@@ -696,6 +706,17 @@ class OutgoingAttachment {
 
 /// Obergrenze aller Anhänge einer Mail. Ursache: Graph nimmt Anhänge im
 /// Sendeaufruf nur bis zu einer Anfrage von etwa 4 MB an (größere nur über
-/// eine Upload-Sitzung); Base64 macht 3 MB zu 4 MB. Grenze bewusst klein:
-/// Elternpost hat selten größere Anhänge.
-const maxOutgoingBytes = 3 * 1024 * 1024;
+/// eine Upload-Sitzung). Base64 macht aus n Byte 4·⌈n/3⌉ Zeichen, also aus
+/// 2,8 MB rund 3,7 MB; der Rest bleibt für Text, Empfänger und JSON
+/// (Prüfbefund 03.12.26: mit 3 MiB blieb kein Puffer). Grenze bewusst
+/// klein: Elternpost hat selten größere Anhänge.
+const maxOutgoingBytes = 2800 * 1024;
+
+/// Antworttext für Graphs `comment`. Ursache: Graph fügt ihn bei
+/// HTML-Mails als HTML ein – Zeilenumbrüche fielen zusammen, „<“ könnte
+/// verschwinden (Prüfbefund 03.12.26). Deshalb maskiert und mit <br>.
+/// Grenze: am echten Konto noch zu bestätigen; bei reinen Text-Mails wären
+/// die <br> sichtbar, Elternpost der Schulen ist aber HTML.
+String replyCommentHtml(String text) => const HtmlEscape(
+  HtmlEscapeMode.element,
+).convert(text).replaceAll('\r\n', '\n').replaceAll('\n', '<br>');

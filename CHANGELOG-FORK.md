@@ -1,5 +1,12 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9523** – Elternadresse: Antworten und neue E-Mail (weiter nur für die Entwicklung)
+
+- **Antworten / Allen antworten:** In einer geöffneten Mail stehen unten „Antworten“ und – wenn es weitere Empfänger gibt – „Allen antworten“. „An“ und „Kopie (Cc)“ stehen je als eine Zeile mit den ersten Namen und „n von m gewählt“; ein Tipp öffnet die Auswahl mit „Neuen Empfänger hinzufügen“ (Vorschläge aus früheren Mails), „In der Liste suchen“ und „Alle auswählen“. Gibt die Mail eine Antwortadresse an (z. B. Rundmail von einer noreply-Adresse), geht die Antwort dorthin; bei eigenen Mails an die ursprünglichen Empfänger.
+- **Verteilerschutz:** Kam die Mail nicht direkt an die Elternadresse, gelten die übrigen Empfänger als vermutlicher Verteiler – gelb markiert und nicht gewählt. Ab 10 Empfängern fragt „Senden“ einmal nach.
+- **Neue E-Mail:** „Neue Nachricht“ fragt „Über das Schulportal“ oder „Als E-Mail“; Absender wählbar bei mehreren Kindern, Betreff, Text, Anhänge bis zusammen 2,8 MB.
+- **Senden:** fest unten, darunter an wen; gesperrt ohne Text oder Anhang, mindestens ein Empfänger unter „An“. Antworten und Mails stehen danach auch in Outlook unter „Gesendete Elemente“. Angefangene Mails fragen beim Schließen „Entwurf verwerfen?“.
+
 **4.1.0+9522** – Elternadresse: Benachrichtigung und Erstanmeldung (weiter nur für die Entwicklung)
 
 - **Benachrichtigung:** Neue ungelesene Mails im Posteingang einer verbundenen Elternadresse (letzte 7 Tage) stehen in der Sammel-Benachrichtigung „Das Wichtigste“ – als „E-Mail von …“, mit dem Namen des Kindes; eine gemeinsame Adresse von Geschwistern einmal mit beiden Namen. Folgt dem Schalter für Nachrichten. Gelesene Mails (in der App oder in Outlook) fallen heraus, in der App sofort beim Öffnen. Nach „Trennen“ verschwinden die Zeilen der Adresse.

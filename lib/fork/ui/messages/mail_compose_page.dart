@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,6 +69,7 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   final _text = TextEditingController();
   final _files = <OutgoingAttachment>[];
   bool _sending = false;
+  bool _asking = false;
   String? _error;
 
   @override
@@ -93,7 +96,15 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
   bool get _dirty =>
       _text.text.trim().isNotEmpty ||
       _files.isNotEmpty ||
-      (!widget.isReply && _subject.text.trim().isNotEmpty);
+      (!widget.isReply &&
+          (_subject.text.trim().isNotEmpty ||
+              _to.isNotEmpty ||
+              _cc.isNotEmpty));
+
+  /// Ohne Text und Anhang nicht senden – ein versehentlicher Tipp schickte
+  /// sonst eine leere Antwort (Prüfbefund 03.12.26).
+  bool get _canSend => !_sending && (!_textEmpty || _files.isNotEmpty);
+  bool _textEmpty = true;
 
   List<MailRecipient> _chosen(List<RecipientChoice> l) => [
     for (final c in l)
@@ -140,16 +151,24 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
 
   Future<void> _attach() async {
     final t = context.t;
+    setState(() => _error = null);
     try {
       final files = await FilePicker.pickFiles(type: FileType.any);
       var total = _files.fold<int>(0, (n, f) => n + f.bytes.length);
       for (final f in files) {
-        final bytes = await f.readAsBytes();
-        if (total + bytes.length > maxOutgoingBytes) {
-          setState(() => _error = t.mailAttachTooBig);
+        // Größe vor dem Lesen prüfen: Ein Handyvideo von 200 MB ganz in
+        // den Speicher zu laden, nur um es abzulehnen, kann die App
+        // beenden (Prüfbefund 03.12.26).
+        final size = f.lengthSync() ?? await f.length();
+        if (total + size > maxOutgoingBytes) {
+          if (mounted) setState(() => _error = t.mailAttachTooBig);
+          _dropPickerCopy(f.path);
           break;
         }
+        final bytes = await f.readAsBytes();
+        _dropPickerCopy(f.path);
         total += bytes.length;
+        if (!mounted) return;
         setState(
           () => _files.add(
             OutgoingAttachment(
@@ -165,17 +184,41 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
     }
   }
 
+  /// Kopie, die der Dateiauswahl-Dienst unter Android im Zwischenspeicher
+  /// der App ablegt (…/cache/file_picker/…), gleich wieder löschen – sonst
+  /// blieben etwa ärztliche Atteste dort liegen (Prüfbefund 03.12.26). Nur
+  /// diese eine Datei, nicht clearTemporaryFiles: das räumte auch die
+  /// Auswahl anderer Seiten (lib/utils/file_picker.dart). Grenze: Liefert
+  /// die Auswahl den Originalpfad, bleibt die Datei unberührt.
+  static void _dropPickerCopy(String? path) {
+    if (path == null || !path.contains('/cache/file_picker/')) return;
+    try {
+      File(path).deleteSync();
+    } catch (_) {}
+  }
+
   Future<void> _send() async {
+    // Doppelter Tipp, auch während der Rückfrage unten.
+    if (_sending || _asking) return;
     final t = context.t;
     final to = _chosen(_to);
-    final cc = _chosen(_cc);
+    final toKeys = {for (final r in to) r.key};
+    // Steht jemand unter „An“ und „Cc“, nur unter „An“.
+    final cc = [
+      for (final r in _chosen(_cc))
+        if (!toKeys.contains(r.key)) r,
+    ];
     final n = to.length + cc.length;
-    if (n == 0) {
+    // Mindestens einer unter „An“: Ein leeres „An“ beim Antworten könnte
+    // Graph als „nicht angegeben“ lesen und doch den Absender einsetzen
+    // (Prüfbefund 03.12.26, nicht belegt – lieber ausschließen).
+    if (to.isEmpty) {
       setState(() => _error = t.mailNeedRecipient);
       return;
     }
     if (n >= manyRecipients) {
       final k = Kit.of(context);
+      _asking = true;
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -193,6 +236,7 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
           ],
         ),
       );
+      _asking = false;
       if (ok != true || !mounted) return;
     }
     setState(() {
@@ -224,7 +268,11 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
-        setState(() => _error = '${t.mailSendFailed} ${describeMsError(e)}');
+        setState(
+          () => _error = e is MailNeedsLogin
+              ? t.mailNeedsLoginNote(e.address)
+              : '${t.mailSendFailed} ${describeMsError(e)}',
+        );
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -387,7 +435,13 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
                       maxLines: 20,
                       style: k.body,
                       textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => setState(() {}),
+                      // Nur neu aufbauen, wenn „leer“ wechselt (Senden an/aus).
+                      onChanged: (v) {
+                        final empty = v.trim().isEmpty;
+                        if (empty != _textEmpty) {
+                          setState(() => _textEmpty = empty);
+                        }
+                      },
                       decoration: field(
                         o != null ? t.mailReplyHint : t.mailBodyHint,
                       ),
@@ -403,7 +457,10 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
                           icon: Icon(Icons.close, color: k.p.muted),
                           onPressed: _sending
                               ? null
-                              : () => setState(() => _files.removeAt(i)),
+                              : () => setState(() {
+                                  _files.removeAt(i);
+                                  _error = null;
+                                }),
                         ),
                       ),
                     Align(
@@ -418,14 +475,6 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
                       Padding(
                         padding: const EdgeInsets.only(left: Sp.xs),
                         child: Text(t.mailQuoted, style: k.meta),
-                      ),
-                    if (_error case final e?)
-                      Padding(
-                        padding: const EdgeInsets.only(left: Sp.xs, top: Sp.s),
-                        child: SelectableText(
-                          e,
-                          style: k.planMeta(k.p.change.ink),
-                        ),
                       ),
                   ],
                 ),
@@ -446,30 +495,50 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Material(
-                      color: k.p.strong,
-                      borderRadius: BorderRadius.circular(Rad.button),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(Rad.button),
-                        onTap: _sending ? null : _send,
-                        child: SizedBox(
-                          height: Sz.button,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (_sending)
-                                SizedBox.square(
-                                  dimension: Sz.icon,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: k.p.onStrong,
+                    // Fehler hier im festen Balken: unten in der Liste sah man
+                    // sie bei offener Tastatur nicht (Prüfbefund 03.12.26).
+                    if (_error case final e?)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: Sp.s),
+                        child: SelectableText(
+                          e,
+                          style: k.planMeta(k.p.change.ink),
+                        ),
+                      ),
+                    Semantics(
+                      button: true,
+                      enabled: _canSend,
+                      child: Opacity(
+                        opacity: _canSend || _sending ? 1 : 0.4,
+                        child: Material(
+                          color: k.p.strong,
+                          borderRadius: BorderRadius.circular(Rad.button),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(Rad.button),
+                            onTap: _canSend ? _send : null,
+                            child: SizedBox(
+                              height: Sz.button,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (_sending)
+                                    SizedBox.square(
+                                      dimension: Sz.icon,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: k.p.onStrong,
+                                      ),
+                                    )
+                                  else
+                                    Icon(Icons.send, color: k.p.onStrong),
+                                  const SizedBox(width: Sp.s),
+                                  Text(
+                                    t.mailSend,
+                                    style: k.button(k.p.onStrong),
                                   ),
-                                )
-                              else
-                                Icon(Icons.send, color: k.p.onStrong),
-                              const SizedBox(width: Sp.s),
-                              Text(t.mailSend, style: k.button(k.p.onStrong)),
-                            ],
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -528,37 +597,45 @@ class _SummaryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
-    return Material(
-      color: k.p.card,
-      borderRadius: BorderRadius.circular(Rad.row),
-      child: InkWell(
+    return Semantics(
+      button: true,
+      child: Material(
+        color: k.p.card,
         borderRadius: BorderRadius.circular(Rad.row),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(Sp.m),
-          child: Row(
-            children: [
-              SizedBox(
-                width: Sz.avatar,
-                child: Text(label, style: k.meta),
-              ),
-              if (lead != null) ...[lead!, const SizedBox(width: Sp.s)],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      text,
-                      style: muted ? k.meta : k.body,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (sub != null) Text(sub!, style: k.meta),
-                  ],
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Rad.row),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(Sp.m),
+            child: Row(
+              children: [
+                // Mindestbreite statt fester Breite: „Kimden“ (tr) bräche
+                // sonst um (Prüfbefund 03.12.26).
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: Sz.avatar),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: Sp.s),
+                    child: Text(label, style: k.meta),
+                  ),
                 ),
-              ),
-              Icon(Icons.chevron_right, color: k.p.muted),
-            ],
+                if (lead != null) ...[lead!, const SizedBox(width: Sp.s)],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        text,
+                        style: muted ? k.meta : k.body,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (sub != null) Text(sub!, style: k.meta),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: k.p.muted),
+              ],
+            ),
           ),
         ),
       ),
