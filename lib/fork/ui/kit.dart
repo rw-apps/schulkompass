@@ -75,6 +75,9 @@ abstract final class Sp {
 /// Feste Größen von Bausteinen.
 abstract final class Sz {
   static const double icon = 18;
+
+  /// Strichstärke kleiner Ladekreise (in Zeilen und Knöpfen, Sz.iconSmall).
+  static const double spinnerStroke = 2;
   static const double navIcon = 22;
   static const double avatar = 44;
 

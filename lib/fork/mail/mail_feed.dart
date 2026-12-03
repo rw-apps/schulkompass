@@ -16,16 +16,12 @@
 /// Quellen ohne erste Seite ([waiting]) zählen für die Grenze nicht mit
 /// (Reinhard 03.12.26): Ein langsames Postfach hielt sonst die ganze Liste
 /// – auch das fertige Schulportal – bis zu 12 s leer. Grenze: Kommt die
-/// erste Mail-Seite, rückt die Grenze nach vorn; Portaleinträge älter als
-/// die älteste geladene Mail verschwinden bis zum Nachladen. Das trifft nur,
-/// wer in den ersten Sekunden schon weit nach unten gescrollt hat; die
-/// Scroll-Lage lädt dann sofort nach (combined_messages.dart, _nearEnd).
-///
-/// Jede Quelle gehört genau einem Feed (eigener Seitenstand). Ursache
-/// (Prüfbefund 03.12.26): Mit über Feeds geteilten Ladern lasen ein alter
-/// und ein neuer Feed denselben Seitenzeiger – Mails erschienen doppelt,
-/// eine Seite fehlte. Ändert sich nur eine Quelle ohne Seiten (Portal),
-/// ersetzt [setItems] deren Einträge im bestehenden Feed.
+/// erste Seite der langsamen Quelle, kann die Grenze nach vorn rücken;
+/// schon gezeigte Einträge älter als ihre älteste Mail (Portal und andere
+/// Ordner) fallen bis zum Nachladen heraus. Sichtbar ist das nur weit
+/// unten in der Liste; die Scroll-Lage lädt dort sofort nach
+/// (combined_messages.dart, _nearEnd). Belegt im Test „langsamer Ordner
+/// schiebt die Grenze nach vorn“ (mail_data_test.dart).
 class MergedFeed<T> {
   MergedFeed(List<FeedLoader<T>> loaders)
     : _slots = [for (final l in loaders) _Slot(l)];
@@ -104,7 +100,10 @@ class MergedFeed<T> {
 
   /// Alle Einträge der Quelle [loader] ersetzen und sie als vollständig
   /// führen – für das Portal, das seine Liste immer ganz liefert. Die
-  /// Mail-Seiten bleiben, die Liste springt nicht.
+  /// Mail-Seiten bleiben, die Liste springt nicht. Grenze: Liefe [next]
+  /// dieser Quelle noch, hängte es danach die alten Zeilen an; beim Portal
+  /// ausgeschlossen, weil _PortalLoader.next im selben Microtask-Durchlauf
+  /// antwortet und setItems erst mit einem neuen Bild kommt.
   void setItems(FeedLoader<T> loader, List<(DateTime, T)> items) {
     for (final s in _slots) {
       if (!identical(s.loader, loader)) continue;

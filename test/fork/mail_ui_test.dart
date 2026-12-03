@@ -272,6 +272,10 @@ void main() {
       expect(find.text('AG-Zeiten'), findsOneWidget);
       expect(find.text('Elternadresse wird noch geladen …'), findsOneWidget);
       expect(find.text('Elternbrief Januar'), findsNothing);
+      // Kein „Alles gelesen“ und kein „Ältere … werden geladen“ beim Warten.
+      expect(find.text('Wird geladen …'), findsOneWidget);
+      expect(find.text('Alles gelesen'), findsNothing);
+      expect(find.text('Ältere Nachrichten werden geladen …'), findsNothing);
       gate.complete();
       await settle(t);
       expect(find.text('Elternadresse wird noch geladen …'), findsNothing);
@@ -283,6 +287,49 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+
+  testWidgets('Postfach antwortet nie: nach dem Zeitlimit nicht erreichbar', (
+    t,
+  ) async {
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) =>
+        Completer<Object>().future;
+    await pump(t, wait: false);
+    await t.pump(const Duration(milliseconds: 50));
+    expect(find.text('Elternadresse wird noch geladen …'), findsOneWidget);
+    await t.pump(const Duration(seconds: 13));
+    await t.pump();
+    expect(find.text('Elternadresse wird noch geladen …'), findsNothing);
+    expect(
+      find.text('eltern.a@example.org: gerade nicht erreichbar.'),
+      findsOneWidget,
+    );
+    expect(find.text('Vokabeltest verschoben'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Aktualisieren: alte Liste bleibt, bis das Postfach antwortet', (
+    t,
+  ) async {
+    await pump(t);
+    final gate = Completer<void>();
+    final inbox = ad.routes['GET /v1.0/me/mailFolders/inbox/messages']!;
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) async {
+      await gate.future;
+      return inbox(o);
+    };
+    await t.fling(find.text('Elternbrief Januar'), const Offset(0, 400), 1000);
+    for (var i = 0; i < 20; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(RefreshProgressIndicator), findsNothing);
+    expect(find.text('Elternadresse wird noch geladen …'), findsOneWidget);
+    expect(find.text('Elternbrief Januar'), findsOneWidget);
+    gate.complete();
+    await settle(t);
+    expect(find.text('Elternadresse wird noch geladen …'), findsNothing);
+    expect(find.text('Elternbrief Januar'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('Auswahl: Unterordner anhaken, Portal von Tim abwählen', (
     t,

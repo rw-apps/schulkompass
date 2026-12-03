@@ -315,7 +315,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                                   ? const SizedBox.square(
                                       dimension: Sz.iconSmall,
                                       child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                                        strokeWidth: Sz.spinnerStroke,
                                       ),
                                     )
                                   : Icon(

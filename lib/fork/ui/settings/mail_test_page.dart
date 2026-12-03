@@ -117,7 +117,9 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
             icon: _busy
                 ? const SizedBox.square(
                     dimension: Sz.navIcon,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: Sz.spinnerStroke,
+                    ),
                   )
                 : const Icon(Icons.login),
             label: Text(t.mailTestRun),

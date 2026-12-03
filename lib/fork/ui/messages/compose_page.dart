@@ -529,7 +529,9 @@ class _ComposePageState extends State<ComposePage> {
                 icon: _searching
                     ? const SizedBox.square(
                         dimension: Sz.icon,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: Sz.spinnerStroke,
+                        ),
                       )
                     : Icon(Icons.search, color: k.p.muted),
                 onPressed: _runSearch,
@@ -699,7 +701,9 @@ class _CandidateTile extends StatelessWidget {
               if (state == _State.resolving)
                 const SizedBox.square(
                   dimension: Sz.icon,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: Sz.spinnerStroke,
+                  ),
                 )
               else
                 Icon(

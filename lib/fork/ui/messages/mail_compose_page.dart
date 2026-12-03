@@ -537,7 +537,7 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
                                     SizedBox.square(
                                       dimension: Sz.icon,
                                       child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                                        strokeWidth: Sz.spinnerStroke,
                                         color: k.p.onStrong,
                                       ),
                                     )

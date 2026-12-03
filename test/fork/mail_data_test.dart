@@ -838,6 +838,37 @@ void main() {
       },
     );
 
+    test('langsamer Ordner schiebt die Grenze nach vorn (Grenze)', () async {
+      final portal = PagedLoader([
+        [d(20), d(3)],
+      ]);
+      final a = PagedLoader([
+        [d(19), d(5)],
+        [d(2)],
+      ]);
+      final b = GateLoader([d(25), d(15)]);
+      final f = MergedFeed<String>([portal, a, b]);
+      final run = f.loadMore();
+      await Future<void>.delayed(Duration.zero);
+      // B lädt noch: Grenze von A (5), Portal bis 5 sichtbar.
+      expect(f.visible.map((e) => e.time.day), [20, 19, 5]);
+      b.gate.complete();
+      await run;
+      // B bis 15 mit weiteren Seiten: Grenze 15, die 5 aus A fällt bis
+      // zum Nachladen heraus (dokumentierte Grenze in MergedFeed).
+      expect(f.visible.map((e) => e.time.day), [25, 20, 19, 15]);
+    });
+
+    test('waiting: vor dem Laden und nach einem Fehler aus', () async {
+      final f = MergedFeed<String>([FailLoader()]);
+      expect(f.waiting, isFalse);
+      final run = f.loadMore();
+      expect(f.waiting, isTrue);
+      await run;
+      expect(f.waiting, isFalse);
+      expect(f.failed, hasLength(1));
+    });
+
     test('fehlerhafte Quelle blockiert nicht', () async {
       final a = PagedLoader([
         [d(9), d(2)],

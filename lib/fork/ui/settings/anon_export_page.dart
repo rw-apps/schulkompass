@@ -136,7 +136,9 @@ class _AnonExportPageState extends ConsumerState<AnonExportPage> {
                   ? const Icon(Icons.shield_outlined)
                   : const SizedBox.square(
                       dimension: Sz.navIcon,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: Sz.spinnerStroke,
+                      ),
                     ),
               label: Text(
                 p == null ? t.anonExportRun : t.anonExportProgress(p.$1, p.$2),

@@ -160,6 +160,9 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   /// solange nur der Feed-Eintrag ersetzt war.
   final _readIds = <String>{};
   late MergedFeed<_Entry> _feed;
+
+  /// Feed eines laufenden Aktualisierens, bis er die Liste ablöst.
+  MergedFeed<_Entry>? _refreshing;
   late _PortalLoader _portalLoader;
   late Set<MailSource> _selection;
   String? _query;
@@ -284,6 +287,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     _selection = p.selection;
     _portalLoader = p.portal;
     _feed = p.feed;
+    _refreshing = null;
     _key = _sourcesKey();
     _metrics = null;
   }
@@ -347,18 +351,37 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   /// Ziehen zum Aktualisieren: Portal neu, dann ein neuer Feed, der erst
   /// nach seiner ersten Seite die alte Liste ablöst – sonst stünde kurz
   /// „Wird geladen …“ da (Nachprüfung 03.12.26).
+  ///
+  /// Der Kreis endet mit der ersten fertigen Quelle (meist dem Portal, das
+  /// über didUpdateWidget/setItems schon in der alten Liste steht); bis die
+  /// übrigen da sind, bleibt die alte Liste mit „wird noch geladen“.
+  /// Ursache (Nachprüfung 03.12.26): Vorher drehte der Kreis bis zum
+  /// Zeitlimit des langsamsten Postfachs (12 s). Ein neuerer Aufbau
+  /// (Auswahl, Suche, zweites Ziehen) ersetzt [_refreshing] – der alte
+  /// Feed wird dann verworfen statt eingesetzt.
   Future<void> _refresh() async {
     _names.clear();
     _graph.forgetFolders();
     await widget.page.onRefresh?.call();
     if (!mounted) return;
     final p = _prepare();
-    await p.feed.loadMore();
-    if (!mounted) return;
-    setState(() {
-      _install(p);
-      _firstDone = true;
-    });
+    setState(() => _refreshing = p.feed);
+    final first = Completer<void>();
+    final all = p.feed.loadMore(
+      onSlot: () {
+        if (!first.isCompleted) first.complete();
+      },
+    );
+    unawaited(
+      all.then((_) {
+        if (!mounted || !identical(_refreshing, p.feed)) return;
+        setState(() {
+          _install(p);
+          _firstDone = true;
+        });
+      }),
+    );
+    await Future.any([first.future, all]);
   }
 
   /// Absender für eine neue E-Mail: verbundene, nicht abgelaufene
@@ -579,6 +602,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     final byId = {for (final (i, e) in entries.indexed) items[i].id: e.data};
     final unread = items.where((i) => i.unread).length;
     final page = widget.page;
+    final stillLoading = _feed.waiting || _refreshing != null;
     return NotificationListener<Notification>(
       onNotification: _onScroll,
       child: MessagesPage(
@@ -589,11 +613,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         // Zählt nur die geladenen Einträge – ältere ungelesene Mails, die
         // noch nicht nachgeladen sind, fehlen in der Zahl (Grenze bewusst:
         // die Zahl je Ordner kostete eine Abfrage mehr je Quelle).
-        // „Alles gelesen“ erst, wenn jedes Postfach geantwortet hat – sonst
-        // stimmte es womöglich nicht.
+        // Kein „Alles gelesen“, solange ein Postfach noch lädt – es könnte
+        // Ungelesenes bringen. Grenze: Nach Zeitlimit oder Fehler steht es
+        // wieder da; das nicht erreichbare Postfach nennt dann der Hinweis
+        // darunter (_notes, mailSourceFailed).
         headline: unread > 0
             ? t.unreadShort(unread)
-            : _feed.waiting
+            : stillLoading
             ? t.loading
             : t.allRead,
         loading: entries.isEmpty && (!_firstDone || page.loading),
@@ -614,10 +640,10 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
           ),
           // Nur neben schon sichtbaren Einträgen; bei leerer Liste steht
           // „Wird geladen …“ in der Mitte.
-          if (_feed.waiting && entries.isNotEmpty) const _StillLoading(),
+          if (stillLoading && entries.isNotEmpty) const _StillLoading(),
         ],
         items: items,
-        footer: _feed.hasMore && entries.isNotEmpty && !_feed.waiting
+        footer: _feed.hasMore && entries.isNotEmpty && !stillLoading
             ? Center(
                 child: Text(t.mailLoadingMore, style: Kit.of(context).meta),
               )
@@ -652,6 +678,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
 
 /// „Elternadresse wird noch geladen …“ über der Liste, solange ein Postfach
 /// seine erste Seite lädt (höchstens _FolderLoader.pageTimeout).
+///
+/// Grenze (Nachprüfung 03.12.26): Kommen die Mails, schieben sich neuere
+/// oben ein und die Liste rutscht nach unten – wer genau dann tippt, kann
+/// eine andere Nachricht treffen. Das gehört zu „Portal sofort zeigen“
+/// (Reinhard 03.12.26); der Hinweis macht den laufenden Ladevorgang
+/// sichtbar. Die Zeile selbst verschwindet im selben Bild und gleicht so
+/// einen Teil des Rutschens aus.
 class _StillLoading extends StatelessWidget {
   const _StillLoading();
 
@@ -665,7 +698,10 @@ class _StillLoading extends StatelessWidget {
           const SizedBox(width: Sp.xs),
           SizedBox.square(
             dimension: Sz.iconSmall,
-            child: CircularProgressIndicator(strokeWidth: 2, color: k.p.muted),
+            child: CircularProgressIndicator(
+              strokeWidth: Sz.spinnerStroke,
+              color: k.p.muted,
+            ),
           ),
           const SizedBox(width: Sp.s),
           Expanded(child: Text(context.t.mailStillLoading, style: k.meta)),
