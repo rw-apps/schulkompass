@@ -74,6 +74,18 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     // hat die Mail nicht gesehen (und die Liste behielte sonst einen Punkt
     // für eine im Postfach gelesene Mail).
     if (!mounted) return d;
+    // Zahlung mit dem Volltext in die Übersicht (genauer als die Vorschau
+    // der Liste: alle Posten, Frist auch bei langer Anrede).
+    if (_payment(d) case final pay?) {
+      PaymentRegister(mailStoreOf(ref).settings).put(
+        widget.address,
+        widget.id,
+        items: pay.items,
+        cents: pay.totalCents,
+        due: pay.due,
+        received: d.received,
+      );
+    }
     // Zeile aus der Sammelmeldung nehmen (mail_notify.dart) – auch wenn die
     // Mail schon anderswo gelesen war; Fehler dabei bleiben folgenlos.
     Future<void> drop() async {

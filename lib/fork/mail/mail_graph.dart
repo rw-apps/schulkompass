@@ -107,6 +107,21 @@ class MailGraph {
     if (url.startsWith('http') && !url.startsWith('${MsMail.graph}/')) {
       throw ArgumentError.value(url, 'url', 'not a Graph address');
     }
+    // Dauerhafte Mail-Kennungen (Graph „ImmutableId“): Ohne sie ändert
+    // sich die Kennung, wenn die Mail in Outlook in einen anderen Ordner
+    // wandert – „Als bezahlt markiert“ (PaymentMarks) und die Liste der
+    // Zahlungen (PaymentRegister) hängen daran. Grenze: Ordner-Kennungen
+    // betrifft das nicht (Graph kennt ImmutableId nur für Mails, Anhänge,
+    // Termine), die gespeicherte Ordnerwahl bleibt gültig. Einmalig nach der
+    // Umstellung passen ältere Kennungen in der Sammel-Benachrichtigung
+    // nicht mehr; sie werden beim nächsten Lauf ersetzt.
+    final prefer = headers['Prefer'];
+    final all = {
+      ...headers,
+      'Prefer': prefer == null
+          ? 'IdType="ImmutableId"'
+          : '$prefer, IdType="ImmutableId"',
+    };
     for (var attempt = 0; ; attempt++) {
       final token = await _token(address, fresh: attempt > 0);
       try {
@@ -117,7 +132,7 @@ class MailGraph {
           options: Options(
             method: method,
             responseType: responseType,
-            headers: {'Authorization': 'Bearer $token', ...headers},
+            headers: {'Authorization': 'Bearer $token', ...all},
           ),
         );
       } on DioException catch (e) {
@@ -264,7 +279,11 @@ class MailGraph {
       '/me/mailFolders/inbox/messages',
       query: {
         r'$top': '$top',
-        r'$select': 'id,subject,from,receivedDateTime,isRead,hasAttachments',
+        // bodyPreview: Zahlungsaufforderungen nennen in der Benachrichtigung
+        // Betrag und Frist (summary.dart messageSummaryItems).
+        r'$select':
+            'id,subject,from,receivedDateTime,isRead,hasAttachments,'
+            'bodyPreview',
         r'$filter':
             'receivedDateTime ge ${since.toUtc().toIso8601String()} '
             'and isRead eq false',
@@ -388,6 +407,27 @@ class MailGraph {
   /// die zu [query] passen (Graph-Suche über das ganze Postfach). Ursache:
   /// Die App fragt nur Mail-Rechte an, kein Adressbuch (People.Read) – jede
   /// weitere Berechtigung bräuchte eine neue Freigabe der Schule.
+  /// Zahlungsaufforderungen im ganzen Postfach (Graph-Suche, alle Ordner,
+  /// höchstens [top], neueste zuerst laut Graph-Relevanz) mit Vorschau –
+  /// für die Übersicht „Zahlungen“ auch ohne geöffnete „Nachrichten“
+  /// (mail_notify.dart syncPayments). Grenze: $search findet nur, was Graph
+  /// schon indiziert hat; ganz frische Mails kommen beim nächsten Lauf.
+  Future<List<MailSummary>> paymentCandidates(
+    String address, {
+    int top = 25,
+  }) async {
+    final j = await _json(
+      address,
+      '/me/messages',
+      query: {
+        r'$search': '"Zahlungsaufforderung"',
+        r'$top': '$top',
+        r'$select': 'id,subject,from,receivedDateTime,isRead,bodyPreview',
+      },
+    );
+    return parseMailPage(j).items;
+  }
+
   Future<List<MailRecipient>> suggest(String address, String query) async {
     final q = query.replaceAll('"', '').trim();
     if (q.length < 2) return const [];

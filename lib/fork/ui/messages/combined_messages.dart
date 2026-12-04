@@ -17,6 +17,7 @@ import 'mail_detail_page.dart';
 import 'mail_sources_sheet.dart';
 import 'messages_page.dart';
 import 'payment_card.dart';
+import 'payments_route.dart';
 
 /// Eine Portalnachricht für die gemischte Liste: Zeitpunkt (zum Sortieren),
 /// Zeile und Konto.
@@ -124,6 +125,20 @@ class _FolderLoader extends FeedLoader<_Entry> {
         .timeout(pageTimeout);
     _started = true;
     _next = p.next;
+    // Erkannte Zahlungen für die Übersicht merken (PaymentRegister).
+    final reg = PaymentRegister(graph.store.settings);
+    for (final m in p.items) {
+      if (parsePaymentPreview(m.subject, m.preview) case final pay?) {
+        reg.put(
+          source.address,
+          m.id,
+          items: pay.items,
+          cents: pay.totalCents,
+          due: pay.due,
+          received: m.received,
+        );
+      }
+    }
     return (
       items: [
         for (final m in p.items)
@@ -671,9 +686,21 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         loading: entries.isEmpty && (!_firstDone || page.loading),
         notes: _notes(t),
         toolbar: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _SourceChip(label: _chipLabel(t), onTap: _pick),
+          // Neben der Quellenwahl die Übersicht „Zahlungen“ (Abnahme
+          // 04.12.26: auch ohne aktuelle Frist auffindbar), sobald eine
+          // Elternadresse verbunden ist.
+          Wrap(
+            spacing: Sp.s,
+            runSpacing: Sp.s,
+            children: [
+              _SourceChip(label: _chipLabel(t), onTap: _pick),
+              if (_graph.store.accounts().isNotEmpty)
+                _SourceChip(
+                  label: t.payOverviewTitle,
+                  icon: Icons.euro_symbol,
+                  onTap: () => openPayments(context, widget.members),
+                ),
+            ],
           ),
           _SearchField(
             controller: _search,
@@ -758,10 +785,14 @@ class _StillLoading extends StatelessWidget {
 }
 
 class _SourceChip extends StatelessWidget {
-  const _SourceChip({required this.label, required this.onTap});
+  const _SourceChip({required this.label, required this.onTap, this.icon});
 
   final String label;
   final VoidCallback onTap;
+
+  /// Ohne: Quellenwahl (Posteingang-Zeichen und Pfeil); mit: Verweis, ohne
+  /// Pfeil.
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -777,7 +808,11 @@ class _SourceChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.inbox_outlined, size: Sz.iconSmall, color: k.p.ink),
+              Icon(
+                icon ?? Icons.inbox_outlined,
+                size: Sz.iconSmall,
+                color: k.p.ink,
+              ),
               const SizedBox(width: Sp.s),
               Flexible(
                 child: Text(
@@ -786,8 +821,10 @@ class _SourceChip extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(width: Sp.xs),
-              Icon(Icons.arrow_drop_down, size: Sz.iconSmall, color: k.p.ink),
+              if (icon == null) ...[
+                const SizedBox(width: Sp.xs),
+                Icon(Icons.arrow_drop_down, size: Sz.iconSmall, color: k.p.ink),
+              ],
             ],
           ),
         ),

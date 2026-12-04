@@ -7,16 +7,13 @@ import '../../l10n/l10n.dart';
 import '../../mail/payment_request.dart';
 import '../kit.dart';
 
-/// Überschrift einer Zahlung: der einzige Posten, sonst „erster + n
-/// weitere“, ohne erkannte Posten „Zahlungsaufforderung“.
-String paymentTitle(ForkL10n t, List<PaymentItem> items) => switch (items) {
-  [] => t.payTitleFallback,
-  [final one] => one.label,
-  [final first, ...] => t.payTitleMore(first.label, items.length - 1),
-};
-
-/// Stand in einer Zeile: bezahlt markiert, offen mit Frist, Frist vorbei,
-/// offen ohne Frist. [short] = Liste („Fr 15.01.“), sonst lang.
+/// Stand in einer Zeile: „Als bezahlt markiert“ oder nur die Frist („bis Fr
+/// 15.1.“, „Frist war Fr 13.11.“), ohne Frist leer. [short] = Liste,
+/// sonst lang.
+///
+/// Nie „offen“ (Rückmeldung 04.12.26): Die App sieht das Konto nicht. Wer
+/// überwiesen, aber nicht markiert hat, läse sonst „offen“ und überwiese
+/// womöglich doppelt.
 String paymentStatus(
   ForkL10n t,
   DateTime? due,
@@ -27,17 +24,17 @@ String paymentStatus(
   if (paidOn != null) {
     return short ? t.payPaid : t.payPaidOn(formatDate(t, 'dd.MM.yyyy', paidOn));
   }
-  if (due == null) return t.payOpen;
+  if (due == null) return '';
   final date = formatDate(t, short ? t.dateShort : t.payDateLong, due);
   final today = DateTime(now.year, now.month, now.day);
-  return due.isBefore(today) ? t.payOverdue(date) : t.payOpenUntil(date);
+  return due.isBefore(today) ? t.payDueWas(date) : t.payDueUntil(date);
 }
 
 /// Karte über dem Text einer Zahlungsaufforderung (Entwurf zahlung-detail,
 /// Abnahme 03.12.26): Posten, Betrag, Stand; Empfänger, IBAN,
 /// Verwendungszweck und Betrag zum Kopieren; „GiroCode verwenden“ (nur
 /// mit Bild in der Mail) und „Als bezahlt markieren“. Bezahlt markiert
-/// schrumpft sie auf eine Zeile mit „Doch noch offen“.
+/// schrumpft sie auf eine Zeile mit „Doch nicht bezahlt“.
 ///
 /// Kopieren ist der Hauptweg (Rückmeldung 03.12.26: die App geht an viele
 /// Personen mit verschiedenen Banken): Einfügen kann jede Banking-App,
@@ -151,7 +148,7 @@ class PaymentCard extends StatelessWidget {
                   ),
                 ],
               )
-            else
+            else if (due != null)
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: Sp.s,

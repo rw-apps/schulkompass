@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:liblanis/liblanis.dart' show TypedSettings;
 
+import '../l10n/l10n.dart';
+
 /// Zahlungsaufforderung aus einer Mail der Elternadresse (Entwurf zahlung,
 /// Abnahme 03.12.26): Schulen schicken sie über ihre Schulverwaltung mit
 /// Posten, Summe, Frist, Kontoinhaber, IBAN, BIC, Bank und Verwendungszweck
@@ -359,6 +361,14 @@ PaymentPreview? parsePaymentPreview(String subject, String preview) {
   return PaymentPreview(a.items, a.total!, _due(flat));
 }
 
+/// Überschrift einer Zahlung: der einzige Posten, sonst „erster + n
+/// weitere“, ohne erkannte Posten „Zahlungsaufforderung“.
+String paymentTitle(ForkL10n t, List<PaymentItem> items) => switch (items) {
+  [] => t.payTitleFallback,
+  [final one] => one.label,
+  [final first, ...] => t.payTitleMore(first.label, items.length - 1),
+};
+
 // ---- „Als bezahlt markiert“ ---------------------------------------------
 
 const paymentMarksKey = 'fork-mail/paid';
@@ -418,5 +428,134 @@ class PaymentMarks {
     final before = m.length;
     m.removeWhere((k, _) => k.startsWith('$address|'));
     if (m.length != before) _save(m);
+  }
+}
+
+// ---- Liste der erkannten Zahlungen ---------------------------------------
+
+const paymentRegisterKey = 'fork-mail/payments';
+
+/// Wie lange erkannte Zahlungen aufbewahrt werden (Archiv der Übersicht).
+const paymentKeepDays = 400;
+
+/// Eine erkannte Zahlungsaufforderung, wie sie die Übersicht „Zahlungen“
+/// und die Zeile auf „Heute“ brauchen.
+class RegisteredPayment {
+  const RegisteredPayment({
+    required this.address,
+    required this.id,
+    required this.firstLabel,
+    required this.count,
+    required this.cents,
+    required this.due,
+    required this.received,
+  });
+  final String address;
+  final String id;
+
+  /// Erster Posten ('' = keiner erkannt) und Anzahl der Posten – der Titel
+  /// entsteht in der Sprache der Oberfläche (payment_card.dart).
+  final String firstLabel;
+  final int count;
+  final int cents;
+  final DateTime? due;
+  final DateTime? received;
+
+  List<PaymentItem> get items => [
+    if (firstLabel.isNotEmpty) PaymentItem(firstLabel, 0),
+    for (var i = 1; i < count; i++) const PaymentItem('', 0),
+  ];
+}
+
+String _day(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
+
+/// Erkannte Zahlungsaufforderungen je Adresse|Mail-Kennung (Wunsch
+/// 04.12.26: Übersicht „Zahlungen“, Zeile auf „Heute“). Gefüllt aus der
+/// Liste in „Nachrichten“, der geöffneten Mail und der Suche im Hintergrund.
+/// Nur auf dem Gerät: erster Posten, Anzahl, Betrag, Frist, Eingang – kein
+/// Konto, kein Verwendungszweck.
+class PaymentRegister {
+  const PaymentRegister(this.settings);
+  final TypedSettings settings;
+
+  Map<String, Map<String, dynamic>> _all() {
+    try {
+      final raw = settings.getString(paymentRegisterKey);
+      final v = raw == null ? null : jsonDecode(raw);
+      if (v is! Map) return {};
+      return {
+        for (final e in v.entries)
+          if (e.key is String && e.value is Map)
+            e.key as String: Map<String, dynamic>.from(e.value as Map),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  List<RegisteredPayment> entries() => [
+    for (final e in _all().entries)
+      if (e.key.indexOf('|') case final i when i > 0)
+        if (e.value['c'] case final int cents)
+          RegisteredPayment(
+            address: e.key.substring(0, i),
+            id: e.key.substring(i + 1),
+            firstLabel: (e.value['l'] as String?) ?? '',
+            count: (e.value['n'] as int?) ?? 0,
+            cents: cents,
+            due: DateTime.tryParse((e.value['d'] as String?) ?? ''),
+            received: DateTime.tryParse((e.value['r'] as String?) ?? ''),
+          ),
+  ];
+
+  /// Neu oder geändert eintragen; ältere als [paymentKeepDays] fallen
+  /// heraus. Meldet nur bei echter Änderung (paymentRevision), damit die
+  /// Liste beim Blättern nicht dauernd neu aufbaut.
+  void put(
+    String address,
+    String id, {
+    required List<PaymentItem> items,
+    required int cents,
+    required DateTime? due,
+    required DateTime? received,
+    DateTime? now,
+  }) {
+    final m = _all();
+    final v = <String, dynamic>{
+      'l': items.isEmpty ? '' : items.first.label,
+      'n': items.length,
+      'c': cents,
+      'd': ?(due == null ? null : _day(due)),
+      'r': ?(received == null ? null : _day(received.toLocal())),
+    };
+    final key = PaymentMarks.key(address, id);
+    final old = m[key];
+    // Eine bekannte Frist nicht durch „keine Frist“ ersetzen (Vorschau
+    // abgeschnitten, Volltext hatte sie).
+    if (old != null && v['d'] == null && old['d'] != null) v['d'] = old['d'];
+    final limit = (now ?? DateTime.now()).subtract(
+      const Duration(days: paymentKeepDays),
+    );
+    final before = m.length;
+    m.removeWhere((_, e) {
+      final d = DateTime.tryParse((e['d'] ?? e['r'] ?? '') as String);
+      return d != null && d.isBefore(limit);
+    });
+    if (jsonEncode(old) == jsonEncode(v) && m.length == before) return;
+    m[key] = v;
+    settings.setString(paymentRegisterKey, jsonEncode(m));
+    paymentRevision.value++;
+  }
+
+  void dropAddress(String address) {
+    final m = _all();
+    final before = m.length;
+    m.removeWhere((k, _) => k.startsWith('$address|'));
+    if (m.length == before) return;
+    settings.setString(paymentRegisterKey, m.isEmpty ? null : jsonEncode(m));
+    paymentRevision.value++;
   }
 }

@@ -23,6 +23,14 @@ const mailPublic = false;
 MailStore mailStoreOf(WidgetRef ref) =>
     MailStore(ref.read(sharedOverAccountSettingsProvider));
 
+/// Wie [mailStoreOf], für Seiten ohne WidgetRef (live_today_page.dart).
+MailStore mailStoreIn(BuildContext context) => MailStore(
+  ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(sharedOverAccountSettingsProvider),
+);
+
 MailGraph? _graph;
 
 /// Eine Graph-Verbindung für die ganze App, damit die Zugriffstoken

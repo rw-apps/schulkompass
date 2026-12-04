@@ -4,6 +4,7 @@ import '../l10n/l10n.dart';
 import '../notify/summary.dart';
 import 'mail_graph.dart';
 import 'mail_store.dart';
+import 'payment_request.dart';
 
 /// Neue Mails der Elternadressen in der Sammel-Benachrichtigung
 /// („Das Wichtigste“, summary.dart) – wie neue Portalnachrichten
@@ -65,12 +66,17 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         if (owners[id]!.isNotEmpty) owners[id]!,
     ].join(' + ');
     jobs.add(() async {
+      // Zahlungen für die Übersicht (payment_request.dart PaymentRegister):
+      // gleichzeitig, eigenes Zeitlimit; ein Fehler hier stört die
+      // Benachrichtigung nicht.
+      final sync = syncPayments(store, graph, a.address);
       try {
         final unread = await graph
             .unreadSince(a.address, now.subtract(recent))
             .timeout(perAddress);
-        out[owner]!.addAll(
-          messageSummaryItems(
+        final byId = {for (final m in unread) m.id: m};
+        out[owner]!.addAll([
+          for (final i in messageSummaryItems(
             // Ergibt mailSummaryKey(address, id) – 'm|mail:<adresse>|<id>';
             // geprüft in mail_data_test.dart („gelesene Mail fällt …“).
             scope: 'mail:${a.address}',
@@ -81,8 +87,24 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
                 if (!m.read) (id: m.id, from: m.sender, subject: m.subject),
             ],
             t: t,
-          ),
-        );
+          ))
+            // Zahlungsaufforderung (Abnahme 04.12.26): einmal beim Eintreffen
+            // Posten, Betrag und Frist statt „E-Mail von …“ – reine Info, keine
+            // wiederkehrende Mahnung.
+            switch (byId[i.key.substring(i.key.lastIndexOf('|') + 1)]) {
+              final m? when parsePaymentPreview(m.subject, m.preview) != null =>
+                SummaryItem(
+                  key: i.key,
+                  kind: i.kind,
+                  name: i.name,
+                  text: paymentSummaryText(
+                    t,
+                    parsePaymentPreview(m.subject, m.preview)!,
+                  ),
+                ),
+              _ => i,
+            },
+        ]);
       } on MailNeedsLogin {
         // Gerade abgelehnt: Zeilen fallen weg wie bei needsLogin oben.
       } catch (e) {
@@ -91,6 +113,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         );
         keep.putIfAbsent(owner, () => {}).add(mailSummaryPrefix(a.address));
       }
+      await sync;
     }());
   }
   await Future.wait(jobs);
@@ -100,4 +123,48 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
     }
   }
   return out;
+}
+
+/// „Zahlung Skifahrt Klasse 8 · 280,00 € bis Fr 15.1.“ – ohne Frist ohne
+/// „bis …“.
+String paymentSummaryText(ForkL10n t, PaymentPreview p) {
+  final title = paymentTitle(t, p.items);
+  final amount = formatCents(p.totalCents);
+  return switch (p.due) {
+    final d? => t.summaryPaymentDue(
+      title,
+      amount,
+      formatDate(t, t.dateShort, d),
+    ),
+    null => t.summaryPayment(title, amount),
+  };
+}
+
+/// Zahlungsaufforderungen der Adresse suchen und in die Liste eintragen
+/// (Übersicht „Zahlungen“, Zeile auf „Heute“). Fehler und Zeitlimit
+/// schlucken: Beim nächsten Lauf oder beim Öffnen von „Nachrichten“ kommt
+/// die Liste nach.
+Future<void> syncPayments(
+  MailStore store,
+  MailGraph graph,
+  String address,
+) async {
+  try {
+    final found = await graph.paymentCandidates(address).timeout(perAddress);
+    final reg = PaymentRegister(store.settings);
+    for (final m in found) {
+      final p = parsePaymentPreview(m.subject, m.preview);
+      if (p == null) continue;
+      reg.put(
+        address,
+        m.id,
+        items: p.items,
+        cents: p.totalCents,
+        due: p.due,
+        received: m.received,
+      );
+    }
+  } catch (e) {
+    debugPrint('Zahlungen im Hintergrund übersprungen: ${e.runtimeType}');
+  }
 }

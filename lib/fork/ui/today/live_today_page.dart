@@ -46,6 +46,9 @@ import 'kid_hints.dart'
     show nextSchoolDay, nextSchoolDayFree, nextSchoolDayLegal;
 import 'today_page.dart';
 import '../nav.dart';
+import '../../mail/mail_access.dart' show mailStoreIn;
+import '../../mail/payment_request.dart' show paymentRevision;
+import '../messages/payments_route.dart';
 
 /// Essen des Kindes in der App öffnen. Ohne Adresse
 /// geschieht nichts – die Oberfläche bietet dann „eintragen“ an.
@@ -182,6 +185,9 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
   @override
   void initState() {
     super.initState();
+    // Zahlung erkannt oder als bezahlt markiert: Zeile auf der Karte
+    // anpassen (payments_route.dart todayPayments).
+    paymentRevision.addListener(_onPayments);
     // „Jetzt“ und Restminuten werden aus der Uhrzeit berechnet
     // (today_model.dayStatus); ohne Takt stünde „noch 30 Min.“ still.
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -212,8 +218,13 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
     if (mounted) setState(() {});
   }
 
+  void _onPayments() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    paymentRevision.removeListener(_onPayments);
     _tick?.cancel();
     UpdateCheck.instance.removeListener(_onUpdate);
     super.dispose();
@@ -290,6 +301,11 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
             )
           : null,
       lowBalance: day == null ? lowMealBalance(meals) : null,
+      // Zahlungen der Elternadresse (payments_route.dart todayPayments);
+      // nur auf der Karte von heute, wie das Guthaben.
+      payments: day == null
+          ? todayPayments(mailStoreIn(context), m.accountId, now)
+          : const [],
       // Meldung des Tages dieser Karte – auch für die Karte des nächsten
       // Schultags (Vorschlag 4, 05.11.26: nach Schulschluss zeigt KidCard
       // deren Band und dämpft deren Plan).
@@ -607,6 +623,7 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
             if (r != null) save(r.times);
           },
           onOpenCalendar: widget.onOpenCalendar,
+          onOpenPayments: (_) => openPayments(context, members),
           onOpenHomework: widget.onOpenHomework == null
               ? null
               : (c) {

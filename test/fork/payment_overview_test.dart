@@ -1,0 +1,287 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liblanis/liblanis.dart';
+import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/mail/mail_graph.dart';
+import 'package:lanis/fork/mail/mail_notify.dart';
+import 'package:lanis/fork/mail/mail_store.dart';
+import 'package:lanis/fork/mail/payment_request.dart';
+import 'package:lanis/fork/ui/kit.dart';
+import 'package:lanis/fork/ui/messages/payments_page.dart';
+import 'package:lanis/fork/ui/messages/payments_route.dart';
+import 'package:lanis/fork/ui/today/kid_hints.dart';
+import 'package:lanis/fork/ui/today/today_model.dart';
+
+import 'mail_data_test.dart' show FakeAdapter, memSettings, tokenPath;
+import 'payment_test.dart' show lined;
+
+// Erfundene Namen, Beträge, Adressen.
+final de = forkL10nFor('de');
+
+void main() {
+  test('Liste der Zahlungen: eintragen, Frist behalten, alte weg', () {
+    final s = memSettings();
+    final reg = PaymentRegister(s);
+    final now = DateTime(2027, 1, 12);
+    reg.put(
+      'a@example.org',
+      'm1',
+      items: const [PaymentItem('Skifahrt', 28000)],
+      cents: 28000,
+      due: DateTime(2027, 1, 15),
+      received: DateTime(2026, 12, 3, 8),
+      now: now,
+    );
+    // Vorschau ohne Frist ersetzt die bekannte Frist nicht.
+    reg.put(
+      'a@example.org',
+      'm1',
+      items: const [PaymentItem('Skifahrt', 28000)],
+      cents: 28000,
+      due: null,
+      received: DateTime(2026, 12, 3, 8),
+      now: now,
+    );
+    reg.put(
+      'a@example.org',
+      'alt',
+      items: const [],
+      cents: 500,
+      due: DateTime(2025, 1, 1),
+      received: null,
+      now: now,
+    );
+    // Beim nächsten Eintrag fällt die über 400 Tage alte heraus.
+    reg.put(
+      'b@example.org',
+      'm2',
+      items: const [PaymentItem('Theater', 1200), PaymentItem('Bus', 300)],
+      cents: 1500,
+      due: DateTime(2027, 1, 20),
+      received: null,
+      now: now,
+    );
+    final e = {for (final r in reg.entries()) r.id: r};
+    expect(e.keys.toSet(), {'m1', 'm2'});
+    expect(e['m1']!.due, DateTime(2027, 1, 15));
+    expect(e['m1']!.firstLabel, 'Skifahrt');
+    expect(e['m2']!.count, 2);
+    expect(paymentTitle(de, e['m2']!.items), 'Theater + 1 weitere');
+    reg.dropAddress('a@example.org');
+    expect(reg.entries().map((r) => r.id), ['m2']);
+  });
+
+  test('Übersicht: kommend, letzte 3 Monate, Archiv (bezahlt/alt)', () {
+    PaymentEntry e(String id, DateTime? due, {DateTime? paid}) => PaymentEntry(
+      title: id,
+      cents: 100,
+      due: due,
+      received: DateTime(2026, 9, 1),
+      kidName: null,
+      kidColor: 0,
+      paidOn: paid,
+      address: 'a',
+      id: id,
+    );
+    final now = DateTime(2027, 1, 12, 9);
+    final s = splitPayments([
+      e('spaeter', DateTime(2027, 2, 1)),
+      e('bald', DateTime(2027, 1, 15)),
+      e('heute', DateTime(2027, 1, 12)),
+      e('vorbei', DateTime(2026, 12, 1)),
+      e('bezahlt', DateTime(2027, 1, 20), paid: DateTime(2027, 1, 10)),
+      e('alt', DateTime(2026, 9, 30)),
+      e('ohneFrist', null),
+    ], now);
+    expect(s.upcoming.map((x) => x.id), ['heute', 'bald', 'spaeter']);
+    expect(s.recent.map((x) => x.id), ['vorbei']);
+    expect(s.archive.map((x) => x.id).toSet(), {'bezahlt', 'alt', 'ohneFrist'});
+  });
+
+  test(
+    'Heute: nur Fristen der nächsten 14 Tage, nicht bezahlt, eigene Adresse',
+    () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      await store.link(2, 'b@example.org', 'rt');
+      final reg = PaymentRegister(s);
+      final now = DateTime(2027, 1, 12, 9);
+      void put(String addr, String id, DateTime due) => reg.put(
+        addr,
+        id,
+        items: [PaymentItem(id, 100)],
+        cents: 100,
+        due: due,
+        received: null,
+        now: now,
+      );
+      put('a@example.org', 'heute', DateTime(2027, 1, 12));
+      put('a@example.org', 'in14', DateTime(2027, 1, 26));
+      put('a@example.org', 'in15', DateTime(2027, 1, 27));
+      put('a@example.org', 'gestern', DateTime(2027, 1, 11));
+      put('a@example.org', 'bezahlt', DateTime(2027, 1, 13));
+      put('b@example.org', 'anderes', DateTime(2027, 1, 13));
+      PaymentMarks(s).mark('a@example.org', 'bezahlt', now);
+      expect(todayPayments(store, 1, now).map((p) => p.id).toSet(), {
+        'heute',
+        'in14',
+      });
+    },
+  );
+
+  test('Zeile auf Heute: neutral, eine je Kind', () {
+    ChildToday kid(List<OpenPayment> p) => ChildToday(
+      firstName: 'Lena',
+      school: 'Musterschule',
+      className: '8B',
+      colorIndex: 0,
+      payments: p,
+    );
+    final now = DateTime(2027, 1, 12, 7);
+    final one = kidHints(
+      kid([
+        OpenPayment(
+          title: 'Skifahrt Klasse 8',
+          cents: 28000,
+          due: DateTime(2027, 1, 15),
+          address: 'a',
+          id: '1',
+        ),
+      ]),
+      now,
+      de,
+    ).where((h) => h.kind == HintKind.payment).single;
+    expect(one.subject, 'Skifahrt Klasse 8 · 280,00 €');
+    expect(one.what, startsWith('bis '));
+    expect(one.day, isNull);
+    final two = kidHints(
+      kid([
+        OpenPayment(
+          title: 'Kopiergeld',
+          cents: 500,
+          due: DateTime(2027, 1, 22),
+          address: 'a',
+          id: '3',
+        ),
+        OpenPayment(
+          title: 'Theater',
+          cents: 1200,
+          due: DateTime(2027, 1, 19),
+          address: 'a',
+          id: '2',
+        ),
+      ]),
+      now,
+      de,
+    ).where((h) => h.kind == HintKind.payment).single;
+    expect(two.subject, '2 Zahlungen · 17,00 €');
+    expect(two.what, startsWith('nächste bis '));
+    expect(two.what, contains('19.1.'));
+    for (final h in [one, two]) {
+      expect(h.title.toLowerCase(), isNot(contains('offen')));
+    }
+  });
+
+  test(
+    'Benachrichtigung: Zahlung beim Eintreffen, Suche füllt die Liste',
+    () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      final preview = lined.replaceAll(RegExp(r'\s+'), ' ').substring(0, 255);
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+        'GET /v1.0/me/mailFolders/inbox/messages': (o) => {
+          'value': [
+            {
+              'id': 'z1',
+              'subject': 'Musterschule: Zahlungsaufforderung',
+              'isRead': false,
+              'receivedDateTime': '2026-12-02T08:00:00Z',
+              'from': {
+                'emailAddress': {'name': 'Musterschule'},
+              },
+              'bodyPreview': preview,
+            },
+          ],
+        },
+        'GET /v1.0/me/messages': (o) => {
+          'value': [
+            {
+              'id': 'z0',
+              'subject': 'Musterschule: Zahlungsaufforderung',
+              'isRead': true,
+              'receivedDateTime': '2026-11-02T08:00:00Z',
+              'bodyPreview': preview,
+            },
+          ],
+        },
+      });
+      final r = await buildMailSummary(
+        store: store,
+        graph: MailGraph(store, dio: Dio()..httpClientAdapter = ad),
+        owners: {1: 'Lena'},
+        t: de,
+        now: DateTime(2026, 12, 3, 12),
+      );
+      expect(
+        r[1]!.single.line(de, DateTime(2026, 12, 3)),
+        startsWith('Lena: Zahlung Skifahrt Klasse 8 · 280,00 € bis '),
+      );
+      expect(PaymentRegister(s).entries().map((e) => e.id), ['z0']);
+      final search = ad.calls.firstWhere(
+        (c) => c.uri.path == '/v1.0/me/messages',
+      );
+      expect(search.uri.queryParameters[r'$search'], '"Zahlungsaufforderung"');
+      expect(search.headers['Prefer'], 'IdType="ImmutableId"');
+    },
+  );
+
+  testWidgets('Übersicht: Archiv zu, aufklappen zeigt bezahlte', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: ForkL10n.localizationsDelegates,
+        supportedLocales: ForkL10n.supportedLocales,
+        locale: const Locale('de'),
+        theme: ThemeData(fontFamily: kitFont),
+        home: PaymentsPage(
+          now: DateTime(2027, 1, 12),
+          entries: [
+            PaymentEntry(
+              title: 'Skifahrt',
+              cents: 28000,
+              due: DateTime(2027, 1, 15),
+              received: null,
+              kidName: 'Lena',
+              kidColor: 0,
+              paidOn: null,
+              address: 'a',
+              id: '1',
+            ),
+            PaymentEntry(
+              title: 'Wandertag',
+              cents: 900,
+              due: DateTime(2027, 1, 20),
+              received: null,
+              kidName: 'Tim',
+              kidColor: 1,
+              paidOn: DateTime(2027, 1, 2),
+              address: 'b',
+              id: '2',
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('Skifahrt'), findsOneWidget);
+    expect(find.text('Wandertag'), findsNothing);
+    expect(find.text('Archiv · 1'), findsOneWidget);
+    await t.tap(find.text('Archiv · 1'));
+    await t.pumpAndSettle();
+    expect(find.text('Wandertag'), findsOneWidget);
+    expect(find.text('Als bezahlt markiert'), findsOneWidget);
+    expect(find.textContaining('ffen'), findsNothing);
+  });
+}

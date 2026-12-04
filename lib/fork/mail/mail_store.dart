@@ -212,6 +212,7 @@ class MailStore {
     _save(list);
     await _secrets.delete(_tokenKey(address));
     PaymentMarks(settings).dropAddress(address);
+    PaymentRegister(settings).dropAddress(address);
     final st = _stored();
     if (st.folders != null) {
       _store(st.hiddenPortals, {

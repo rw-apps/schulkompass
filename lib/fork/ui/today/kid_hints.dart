@@ -13,7 +13,8 @@ import '../../data/portal_rules.dart';
 import '../../l10n/l10n.dart';
 import '../../widget/home_widget_data.dart' show widgetSlotShort;
 import 'today_from_lanis.dart' show freeDaysFrom;
-import '../../mail/payment_request.dart' show formatCents;
+import '../../mail/payment_request.dart'
+    show PaymentItem, formatCents, paymentTitle;
 import 'today_model.dart';
 import 'today_page.dart' show dayDiff, relativeDay;
 
@@ -403,8 +404,11 @@ List<KidHint> kidHints(
     final list = [...kid.payments]..sort((a, b) => a.due.compareTo(b.due));
     final sum = list.fold(0, (a, p) => a + p.cents);
     final date = formatDate(t, t.dateShort, list.first.due);
+    final one = list.first;
     final subject = list.length == 1
-        ? '${list.single.title} · ${formatCents(sum)} €'
+        ? '${paymentTitle(t, [
+            if (one.title.isNotEmpty) ...[PaymentItem(one.title, 0), for (var i = 1; i < one.count; i++) const PaymentItem('', 0)],
+          ])} · ${formatCents(sum)} €'
         : t.payHintMany(list.length, formatCents(sum));
     final what = list.length == 1 ? t.payDueUntil(date) : t.payHintNext(date);
     out.add(

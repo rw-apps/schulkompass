@@ -432,7 +432,11 @@ void main() {
       final ad = FakeAdapter({
         tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
         'GET /v1.0/me/messages/m1': (o) {
-          expect(o.headers['Prefer'], 'outlook.body-content-type="text"');
+          // Volltext als Text, dauerhafte Kennungen (MailGraph._send).
+          expect(
+            o.headers['Prefer'],
+            'outlook.body-content-type="text", IdType="ImmutableId"',
+          );
           return {'id': 'm1', 'hasAttachments': true};
         },
         'GET /v1.0/me/messages/m1/attachments': (o) => {

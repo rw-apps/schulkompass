@@ -468,7 +468,17 @@ void main() {
     final due = DateFormat('ccc d.M.', 'de').format(DateTime(2099, 1, 15));
     expect(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'), findsOneWidget);
     // Absender bleibt (Schutz vor fremden Mails mit eigener IBAN).
-    expect(find.text('Sekretariat · Offen · bis $due'), findsOneWidget);
+    expect(find.text('Sekretariat · bis $due'), findsOneWidget);
+
+    // Übersicht „Zahlungen“ über den Verweis neben der Quellenwahl; die
+    // Liste hat die Zahlung schon eingetragen (PaymentRegister).
+    await t.tap(find.text('Zahlungen'));
+    await settle(t);
+    expect(find.text('KOMMENDE FRISTEN'), findsOneWidget);
+    expect(find.text('Skifahrt Klasse 8'), findsOneWidget);
+    expect(find.text('bis $due'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await settle(t);
 
     await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));
     await settle(t);
@@ -494,7 +504,7 @@ void main() {
     await t.tap(find.text('Als bezahlt markieren'));
     await settle(t);
     expect(find.textContaining('Als bezahlt markiert am'), findsOneWidget);
-    expect(find.text('Doch noch offen'), findsOneWidget);
+    expect(find.text('Doch nicht bezahlt'), findsOneWidget);
     await t.binding.handlePopRoute();
     await settle(t);
     expect(find.text('Sekretariat · Als bezahlt markiert'), findsOneWidget);

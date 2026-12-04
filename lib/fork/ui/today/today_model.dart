@@ -86,8 +86,15 @@ class OpenPayment {
     required this.due,
     required this.address,
     required this.id,
+    this.count = 1,
   });
+
+  /// Erster Posten ('' = keiner erkannt).
   final String title;
+
+  /// Anzahl der Posten (Titel „erster + n weitere“, payment_request.dart
+  /// paymentTitle).
+  final int count;
   final int cents;
   final DateTime due;
   final String address;
