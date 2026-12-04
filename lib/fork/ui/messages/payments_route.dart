@@ -88,7 +88,9 @@ const paymentReminderDueDays = 21;
 ///   auseinander (Erinnerungen verschieben die Frist oft etwas; ein
 ///   monatlicher Betrag fällt so heraus),
 /// - haben beide einen Eingang: die markierte Mail kam nicht später und
-///   höchstens [paymentArchiveAfterDays] Tage früher,
+///   höchstens [paymentArchiveAfterDays] Tage früher – ohne Fristen auf
+///   beiden Seiten nur [paymentReminderDueDays] Tage (sonst träfe ein
+///   Monatsbetrag ohne Frist im Text jeden Monat),
 /// - fehlt beides paarweise, zählt sie nicht (sonst träfe die Skifahrt
 ///   des Vorjahres).
 /// Mit ausgeblendeten Einträgen (PaymentRegister.remove): Die markierte
@@ -118,13 +120,16 @@ class PaymentSimilarity {
   final Map<String, DateTime> _marks;
   final List<(RegisteredPayment, DateTime)> _paid = [];
 
+  /// Kalendertag als UTC-Mitternacht: Abstände in ganzen Tagen auch über
+  /// die Zeitumstellung (lokal läge März-Mitternacht 23 h auseinander und
+  /// ~/ 24 verlöre einen Tag; Nachprüfung 04.12.26).
   static DateTime _day(DateTime d) {
     final l = d.toLocal();
-    return DateTime(l.year, l.month, l.day);
+    return DateTime.utc(l.year, l.month, l.day);
   }
 
   static int _days(DateTime a, DateTime b) =>
-      _day(a).difference(_day(b)).inHours.abs() ~/ 24;
+      _day(a).difference(_day(b)).inDays.abs();
 
   DateTime? paidOn({
     required String address,
@@ -148,7 +153,8 @@ class PaymentSimilarity {
       if (dues && _days(due, r.due!) > paymentReminderDueDays) continue;
       if (recs &&
           (_day(r.received!).isAfter(_day(received)) ||
-              _days(received, r.received!) > paymentArchiveAfterDays)) {
+              _days(received, r.received!) >
+                  (dues ? paymentArchiveAfterDays : paymentReminderDueDays))) {
         continue;
       }
       if (best == null || on.isAfter(best)) best = on;

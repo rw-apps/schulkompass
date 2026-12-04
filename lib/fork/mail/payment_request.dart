@@ -416,8 +416,7 @@ class PaymentMarks {
   /// Alle Marken auf einmal (Schlüssel [key]) – für viele Abfragen je Bild
   /// (PaymentSimilarity, payments_route.dart).
   Map<String, DateTime> all() => {
-    for (final e in _all().entries)
-      if (DateTime.tryParse(e.value) case final d?) e.key: d,
+    for (final e in _all().entries) e.key: ?DateTime.tryParse(e.value),
   };
 
   void mark(String address, String id, DateTime? day) {

@@ -322,13 +322,19 @@ void main() {
     expect(similar('a@example.org', due: DateTime(2027, 2, 15)), isNull);
     // Markierte Mail kam später, oder mehr als 92 Tage früher: nicht.
     expect(similar('a@example.org', received: DateTime(2026, 11, 30)), isNull);
+    expect(similar('a@example.org', received: DateTime(2027, 3, 4)), isNull);
     expect(
-      similar('a@example.org', noDue: true, received: DateTime(2027, 3, 4)),
-      isNull,
+      similar('a@example.org', received: DateTime(2027, 3, 3)),
+      DateTime(2026, 12, 5),
+    );
+    // Ohne Fristen nur 21 Tage Eingangsabstand (Monatsbetrag ohne Frist).
+    expect(
+      similar('a@example.org', noDue: true, received: DateTime(2026, 12, 22)),
+      DateTime(2026, 12, 5),
     );
     expect(
-      similar('a@example.org', noDue: true, received: DateTime(2027, 3, 3)),
-      DateTime(2026, 12, 5),
+      similar('a@example.org', noDue: true, received: DateTime(2026, 12, 23)),
+      isNull,
     );
     // Nur eine Seite mit Daten: Frist allein genügt, ohne beides nicht.
     expect(similar('a@example.org', noReceived: true), DateTime(2026, 12, 5));
@@ -349,6 +355,34 @@ void main() {
     // Selbst markiert: kein Hinweis, die eigene Marke gilt.
     marks.mark('a@example.org', 'z1', DateTime(2027, 1, 12));
     expect(similar('a@example.org'), isNull);
+  });
+
+  test('Erinnerung: Tagesabstand stimmt über die Zeitumstellung', () async {
+    final s = memSettings();
+    final store = MailStore(s, secrets: MemorySecretStore());
+    await store.link(1, 'a@example.org', 'rt');
+    PaymentRegister(s).put(
+      'a@example.org',
+      'z0',
+      linked: true,
+      items: const [PaymentItem('Ausflug', 900)],
+      cents: 900,
+      due: DateTime(2027, 3, 14),
+      received: DateTime(2027, 3, 1),
+      now: DateTime(2027, 3, 1),
+    );
+    PaymentMarks(s).mark('a@example.org', 'z0', DateTime(2027, 3, 2));
+    DateTime? at(DateTime due) => PaymentSimilarity(store).paidOn(
+      address: 'a@example.org',
+      id: 'z1',
+      cents: 900,
+      firstLabel: 'Ausflug',
+      due: due,
+      received: DateTime(2027, 3, 20),
+    );
+    // 14.3. → 4.4. = 21 Tage (über die Umstellung am 28.3.), 5.4. = 22.
+    expect(at(DateTime(2027, 4, 4)), DateTime(2027, 3, 2));
+    expect(at(DateTime(2027, 4, 5)), isNull);
   });
 
   test('Erinnerung: markierte Mail gelöscht – Hinweis bleibt', () async {
@@ -383,6 +417,32 @@ void main() {
     marks.mark('a@example.org', 'z0', null);
     expect(reg.entries(withRemoved: true), isEmpty);
     expect(similar(), isNull);
+    // Kommt die markierte Mail zurück, steht sie wieder in der Übersicht.
+    marks.mark('a@example.org', 'z0', DateTime(2026, 12, 5));
+    reg.put(
+      'a@example.org',
+      'z0',
+      linked: true,
+      items: const [PaymentItem('Skifahrt', 28000)],
+      cents: 28000,
+      due: DateTime(2099, 1, 15),
+      received: DateTime(2026, 12, 1),
+    );
+    reg.remove('a@example.org', 'z0');
+    reg.put(
+      'a@example.org',
+      'z0',
+      linked: true,
+      items: const [PaymentItem('Skifahrt', 28000)],
+      cents: 28000,
+      due: DateTime(2099, 1, 15),
+      received: DateTime(2026, 12, 1),
+    );
+    expect(reg.entries().map((e) => e.id), ['z0']);
+    // Trennen löscht auch ausgeblendete Einträge.
+    reg.remove('a@example.org', 'z0');
+    reg.dropAddress('a@example.org');
+    expect(reg.entries(withRemoved: true), isEmpty);
     // Ohne Marke wird beim Entfernen gleich gelöscht.
     reg.put(
       'a@example.org',
