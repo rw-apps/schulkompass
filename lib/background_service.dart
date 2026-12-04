@@ -499,7 +499,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
           }
         }
 
-        // Fork: Ende eines vollständigen Laufs im Zeitfenster merken – der
+        // Fork: Beginn eines vollständigen Laufs im Zeitfenster merken – der
         // Einmal-Lauf nach dem App-Start entfällt dann (startRunDue,
         // Prüfung 27.10.26, Befund 9). Grenze: Nachts (nur Nachrichten) nicht,
         // sonst fehlte morgens der Vertretungsplan bis zum nächsten Takt;
@@ -535,7 +535,13 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
         // Fork: zweiter Durchgang (siehe oben), je Aufgabe abgesichert. Vor
         // jeder Aufgabe erneut: Frist, Konto noch da, Meldungen noch erlaubt
         // (Abmelden während des Laufs, Gesamtprüfung Bereich 3).
-        for (final (id, job) in deferred) {
+        // Reihum beginnen (je Stunde ein anderes Konto zuerst): Sonst fiele bei
+        // knapper Frist immer dasselbe letzte Konto aus (Nachprüfung 04.12.26).
+        final shift = deferred.isEmpty ? 0 : started.hour % deferred.length;
+        for (final (id, job) in [
+          ...deferred.skip(shift),
+          ...deferred.take(shift),
+        ]) {
           if (DateTime.now().isAfter(started.add(_extrasUntil))) {
             backgroundLogger.w('Extras skipped: time budget used');
             break;

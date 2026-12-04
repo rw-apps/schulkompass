@@ -27,9 +27,10 @@ const notifyNightMessagesKey = 'fork-notify/night-messages';
 bool notifyNightMessages(TypedSettings shared) =>
     shared.getBool(notifyNightMessagesKey) ?? false;
 
-/// Für alle Konten: Ende des letzten vollständigen Hintergrundlaufs im
-/// Zeitfenster (ISO-8601), geschrieben von callbackDispatcher
-/// (background_service.dart).
+/// Für alle Konten: Beginn des letzten vollständigen Hintergrundlaufs im
+/// Zeitfenster mit mindestens einer Anmeldung (ISO-8601), geschrieben von
+/// callbackDispatcher (background_service.dart); Grundlage des Turnus
+/// (fullRunInterval).
 const notifyLastFullRunKey = 'fork-notify/last-full-run';
 
 DateTime? lastFullRun(TypedSettings shared) =>
