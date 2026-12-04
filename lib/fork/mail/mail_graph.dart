@@ -18,6 +18,14 @@ import 'payment_request.dart';
 /// und wirft [MailNeedsLogin]; die Liste lässt die Adresse dann weg.
 /// Grenze: Ein 401 trotz frischem Token (Freigabe gerade entzogen) wird
 /// einmal mit neuem Token wiederholt ([_send]), danach als Fehler gemeldet.
+/// Ob die Mail angekommen ist, ist unklar (MailGraph._sendMail).
+class MailSendUnclear implements Exception {
+  const MailSendUnclear(this.cause);
+  final Object cause;
+  @override
+  String toString() => 'MailSendUnclear($cause)';
+}
+
 class MailGraph {
   MailGraph(this.store, {Dio? dio, DateTime Function()? clock})
     : _dio =
@@ -101,6 +109,7 @@ class MailGraph {
     Object? data,
     Map<String, String> headers = const {},
     ResponseType? responseType,
+    Duration? timeout,
   }) async {
     // Das Token geht nur an Graph: Verweise (nextLink) kommen zwar von
     // Graph, eine fremde absolute Adresse bekäme sonst aber das Token mit.
@@ -136,6 +145,8 @@ class MailGraph {
             method: method,
             responseType: responseType,
             headers: {'Authorization': 'Bearer $token', ...all},
+            sendTimeout: timeout,
+            receiveTimeout: timeout,
           ),
         );
       } on DioException catch (e) {
@@ -314,7 +325,8 @@ class MailGraph {
       query: {
         r'$select':
             'id,subject,from,replyTo,toRecipients,ccRecipients,'
-            'receivedDateTime,body,isRead,hasAttachments,webLink',
+            'receivedDateTime,body,isRead,hasAttachments,webLink,'
+            'parentFolderId',
       },
       headers: const {'Prefer': 'outlook.body-content-type="text"'},
     );
@@ -324,7 +336,9 @@ class MailGraph {
     // GiroCode einer Zahlungsaufforderung ist eins (cid:qrCode). Deshalb
     // bei erkannter Zahlung die Anhänge auch ohne hasAttachments holen.
     final d0 = parseMailDetail(m, const []);
-    final payment = parsePaymentRequest(d0.subject, d0.body) != null;
+    // Auch bei der Rückfall-Karte (nur Betrag/Frist erkannt) – das Bild
+    // der Schule ist dann der einzige sichere Weg (Gesamtprüfung 04.12.26).
+    final payment = parsePaymentPreview(d0.subject, d0.body) != null;
     final files = m['hasAttachments'] == true;
     if (files || payment) {
       try {
@@ -368,6 +382,31 @@ class MailGraph {
   /// Voreinstellung von Microsoft). Graph hängt die ursprüngliche Nachricht
   /// an, setzt den Betreff („AW:“ bzw. „RE:“ je Sprache des Postfachs) und
   /// legt die Antwort unter „Gesendete Elemente“ ab.
+  /// Senden mit Anhängen bis 2,8 MB braucht im Mobilnetz länger als die
+  /// 20 s fürs Lesen.
+  static const sendTimeout = Duration(seconds: 90);
+
+  /// Abbruch NACH dem Abschicken (Zeitlimit beim Warten auf die Antwort,
+  /// Verbindung mittendrin weg, 502/504): Graph kann die Mail trotzdem
+  /// angenommen haben. Als [MailSendUnclear] melden statt als Fehlschlag –
+  /// sonst tippte man erneut und die Lehrkraft bekäme die Mail doppelt
+  /// (Gesamtprüfung 04.12.26). Grenze: Ein Abbruch vor dem Verbinden
+  /// (connectionError, connectionTimeout) gilt als sicher nicht gesendet.
+  Future<void> _sendMail(String address, String url, Object data) async {
+    try {
+      await _send<void>(address, 'POST', url, data: data, timeout: sendTimeout);
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.unknown ||
+          status == 502 ||
+          status == 504) {
+        throw MailSendUnclear(e);
+      }
+      rethrow;
+    }
+  }
+
   Future<void> reply(
     String address,
     String messageId, {
@@ -375,20 +414,15 @@ class MailGraph {
     List<MailRecipient> cc = const [],
     required String text,
     List<OutgoingAttachment> attachments = const [],
-  }) => _send<void>(
-    address,
-    'POST',
-    '/me/messages/$messageId/reply',
-    data: {
-      'message': {
-        'toRecipients': [for (final r in to) r.toJson()],
-        'ccRecipients': [for (final r in cc) r.toJson()],
-        if (attachments.isNotEmpty)
-          'attachments': [for (final a in attachments) a.toJson()],
-      },
-      'comment': replyCommentHtml(text),
+  }) => _sendMail(address, '/me/messages/$messageId/reply', {
+    'message': {
+      'toRecipients': [for (final r in to) r.toJson()],
+      'ccRecipients': [for (final r in cc) r.toJson()],
+      if (attachments.isNotEmpty)
+        'attachments': [for (final a in attachments) a.toJson()],
     },
-  );
+    'comment': replyCommentHtml(text),
+  });
 
   /// Neue Mail als reiner Text; landet unter „Gesendete Elemente“.
   Future<void> sendNew(
@@ -398,22 +432,17 @@ class MailGraph {
     required String subject,
     required String text,
     List<OutgoingAttachment> attachments = const [],
-  }) => _send<void>(
-    address,
-    'POST',
-    '/me/sendMail',
-    data: {
-      'message': {
-        'subject': subject,
-        'body': {'contentType': 'Text', 'content': text},
-        'toRecipients': [for (final r in to) r.toJson()],
-        'ccRecipients': [for (final r in cc) r.toJson()],
-        if (attachments.isNotEmpty)
-          'attachments': [for (final a in attachments) a.toJson()],
-      },
-      'saveToSentItems': true,
+  }) => _sendMail(address, '/me/sendMail', {
+    'message': {
+      'subject': subject,
+      'body': {'contentType': 'Text', 'content': text},
+      'toRecipients': [for (final r in to) r.toJson()],
+      'ccRecipients': [for (final r in cc) r.toJson()],
+      if (attachments.isNotEmpty)
+        'attachments': [for (final a in attachments) a.toJson()],
     },
-  );
+    'saveToSentItems': true,
+  });
 
   /// Kennungen der Ordner Gelöscht, Gesendet, Entwürfe einer Adresse,
   /// gleichzeitig geholt. Gemerkt nur, wenn alle drei kamen – nach einem
@@ -422,7 +451,7 @@ class MailGraph {
   /// MailGraph), der Speicher hält also höchstens einen Lauf lang.
   final _skipFolders = <String, Set<String>>{};
 
-  Future<Set<String>> _skipFolderIds(String address) async {
+  Future<Set<String>> skipFolderIds(String address) async {
     if (_skipFolders[address] case final known?) return known;
     final found = await Future.wait([
       for (final name in ['deleteditems', 'sentitems', 'drafts'])
@@ -454,7 +483,7 @@ class MailGraph {
     String address, {
     int top = 25,
   }) async {
-    final skip = await _skipFolderIds(address);
+    final skip = await skipFolderIds(address);
     final j = await _json(
       address,
       '/me/messages',
@@ -743,7 +772,12 @@ class MailDetail {
     this.ccRecipients = const [],
     this.replyTo = const [],
     this.inlineImages = const [],
+    this.folderId,
   });
+
+  /// Ordner der Mail (Graph parentFolderId) – Papierkorb/Gesendet zählen
+  /// nicht als Zahlung (mail_detail_page.dart, MailGraph.skipFolderIds).
+  final String? folderId;
 
   /// Eingebettete Bilder (parseInlineImages).
   final List<MailAttachment> inlineImages;
@@ -796,6 +830,7 @@ MailDetail parseMailDetail(
     attachments: attachments,
     inlineImages: inlineImages,
     webLink: m['webLink'] as String?,
+    folderId: m['parentFolderId'] as String?,
     fromRecipient: MailRecipient.fromJson(m['from']),
     replyTo: MailRecipient.listFromJson(m['replyTo']),
     toRecipients: MailRecipient.listFromJson(m['toRecipients']),

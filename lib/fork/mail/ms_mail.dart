@@ -183,8 +183,17 @@ class MsMail {
     } on DioException catch (e) {
       final data = e.response?.data;
       final code = data is Map ? data['error'] as String? : null;
-      if (code == 'invalid_grant' || code == 'interaction_required') {
-        throw MsLoginRejected(code!);
+      // Jede OAuth-Fehlerantwort mit 400/401 gilt als Ablehnung (neu
+      // anmelden), nicht nur invalid_grant/interaction_required: Bei
+      // gesperrter oder aus dem Schulkonto entfernter App kommen
+      // unauthorized_client/invalid_client – sonst stünde dauerhaft
+      // „gerade nicht erreichbar“ ohne Hinweis (Gesamtprüfung 04.12.26).
+      // Grenze: temporarily_unavailable und 5xx bleiben vorübergehend.
+      final status = e.response?.statusCode;
+      if (code != null &&
+          code != 'temporarily_unavailable' &&
+          (status == 400 || status == 401)) {
+        throw MsLoginRejected(code);
       }
       rethrow;
     } finally {

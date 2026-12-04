@@ -82,3 +82,9 @@ test/_local/
 
 # Kotlin-Compiler-Cache (Widget-Bau 28.10.26)
 android/.kotlin/
+
+# Erzeugte Build-Dateien (Datenschutzprüfung 04.12.26: enthielten lokale Pfade)
+/android/build/
+/ios/Flutter/ephemeral/
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/flutter_export_environment.sh

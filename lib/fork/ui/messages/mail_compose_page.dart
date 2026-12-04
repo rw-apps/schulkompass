@@ -271,9 +271,11 @@ class _MailComposePageState extends ConsumerState<MailComposePage> {
     } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e is MailNeedsLogin
-              ? t.mailNeedsLoginNote(e.address)
-              : '${t.mailSendFailed} ${describeMsError(e)}',
+          () => _error = switch (e) {
+            MailNeedsLogin() => t.mailNeedsLoginNote(e.address),
+            MailSendUnclear() => t.mailSendUnclear,
+            _ => '${t.mailSendFailed} ${describeMsError(e)}',
+          },
         );
       }
     } finally {

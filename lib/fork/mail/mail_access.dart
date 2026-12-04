@@ -94,10 +94,18 @@ class MailOtherAccount implements Exception {
 /// Entfernen eines Kontos, damit keine persönlichen Dateien liegen
 /// bleiben. Sonst räumt das System den Zwischenspeicher bei Platzmangel.
 Future<void> clearMailFiles() async {
-  try {
-    final d = Directory('${(await getTemporaryDirectory()).path}/mail');
-    if (await d.exists()) await d.delete(recursive: true);
-  } catch (_) {}
+  final tmp = (await getTemporaryDirectory()).path;
+  // Auch „share_plus“: Das Teilen-Paket kopiert jede geteilte Datei
+  // (GiroCode, Eingaben-Datei, anonymer Export) dorthin und löscht sie erst
+  // beim nächsten Teilen (share_plus 13.3.1, Share.kt) – ohne das stimmte
+  // „gelöscht beim Trennen“ aus PRIVACY.md für geteilte GiroCodes nicht
+  // (Datenschutzprüfung 04.12.26).
+  for (final name in ['mail', 'share_plus']) {
+    try {
+      final d = Directory('$tmp/$name');
+      if (await d.exists()) await d.delete(recursive: true);
+    } catch (_) {}
+  }
 }
 
 /// Meldung zu einem gescheiterten Verbinden. Fehlt die Freigabe der Schule

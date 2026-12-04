@@ -88,7 +88,16 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     if (!mounted) return d;
     // Zahlung mit dem Volltext in die Übersicht (genauer als die Vorschau
     // der Liste: alle Posten, Frist auch bei langer Anrede).
-    if (_payment(d) case final pay?) {
+    final skip = d.folderId == null
+        ? const <String>{}
+        : await g
+              .skipFolderIds(widget.address)
+              .catchError((Object _) => <String>{});
+    if (skip.contains(d.folderId)) {
+      // Papierkorb/Gesendet/Entwurf: keine Zahlung in der Übersicht (wie
+      // der Hintergrund, MailGraph.paymentCandidates).
+      PaymentRegister(g.store.settings).remove(widget.address, widget.id);
+    } else if (_payment(d) case final pay?) {
       PaymentRegister(g.store.settings).put(
         widget.address,
         widget.id,

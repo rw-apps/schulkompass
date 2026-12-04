@@ -502,29 +502,40 @@ class PaymentRegister {
 
   /// Robust gelesen: Felder mit falschem Typ lassen nur diesen Eintrag
   /// aus, statt „Heute“ oder die Liste zu stören (Nachprüfung 04.12.26).
-  List<RegisteredPayment> entries() => [
+  /// Älter als [paymentKeepDays] (Frist, sonst Eingang) wird nicht mehr
+  /// geliefert, auch wenn put() lange nicht lief (ruhiges Postfach) – die
+  /// Frist aus PRIVACY.md gilt so immer (Datenschutzprüfung 04.12.26);
+  /// gelöscht wird beim nächsten Schreiben.
+  List<RegisteredPayment> entries({DateTime? now}) => [
     for (final e in _all().entries)
-      if (e.key.indexOf('|') case final i when i > 0)
-        if (e.value['c'] case final int cents)
-          RegisteredPayment(
-            address: e.key.substring(0, i),
-            id: e.key.substring(i + 1),
-            firstLabel: switch (e.value['l']) {
-              final String l => l,
-              _ => '',
-            },
-            count: switch (e.value['n']) {
-              final int n => n,
-              _ => 0,
-            },
-            cents: cents,
-            due: _parseDay(e.value['d']),
-            received: _parseDay(e.value['r']),
-          ),
+      if (!_tooOld(e.value, now ?? DateTime.now()))
+        if (e.key.indexOf('|') case final i when i > 0)
+          if (e.value['c'] case final int cents)
+            RegisteredPayment(
+              address: e.key.substring(0, i),
+              id: e.key.substring(i + 1),
+              firstLabel: switch (e.value['l']) {
+                final String l => l,
+                _ => '',
+              },
+              count: switch (e.value['n']) {
+                final int n => n,
+                _ => 0,
+              },
+              cents: cents,
+              due: _parseDay(e.value['d']),
+              received: _parseDay(e.value['r']),
+            ),
   ];
 
   static DateTime? _parseDay(Object? v) =>
       v is String ? DateTime.tryParse(v) : null;
+
+  static bool _tooOld(Map<String, dynamic> e, DateTime now) =>
+      _parseDay(
+        e['d'] ?? e['r'],
+      )?.isBefore(DateTime(now.year, now.month, now.day - paymentKeepDays)) ??
+      false;
 
   /// Neu oder geändert eintragen. Nur für verbundene Adressen ([linked],
   /// MailStore.isLinked): Ein Lauf, der während des Trennens noch eine

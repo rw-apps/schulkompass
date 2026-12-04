@@ -53,6 +53,28 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
             title: context.t.mailConnectForWhom,
           );
     if (m == null || !mounted) return;
+    // Hinweis vor dem Verbinden (Datenschutzprüfung 04.12.26): Die Seite
+    // ist in der veröffentlichten App über 7× Antippen der Version
+    // erreichbar, der Datenschutzhinweis auf main nennt Microsoft aber erst
+    // mit der Freischaltung. Abbrechen verbindet nichts.
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(c.t.mailDevConsentTitle),
+        content: Text(c.t.mailDevConsentText),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(c.t.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(c.t.mailConnect),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
