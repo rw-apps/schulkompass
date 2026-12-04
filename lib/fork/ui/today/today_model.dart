@@ -120,9 +120,9 @@ class ChildToday {
     this.payments = const [],
   });
 
-  /// Offene Zahlungsaufforderungen der Elternadresse mit Frist in den
-  /// nächsten Tagen oder kurz vorbei (payment_register.dart duePayments) –
-  /// Hinweis „fällig …“ an der Karte, bis sie als bezahlt markiert sind.
+  /// Zahlungsaufforderungen der Elternadresse mit Frist in den nächsten
+  /// Tagen, nicht als bezahlt markiert (payment_register.dart) – neutrale
+  /// Zeile an der Karte, die zur Übersicht „Zahlungen“ führt.
   final List<OpenPayment> payments;
 
   /// Guthaben beim Caterer unter 15 € („12,50“), sonst null

@@ -91,7 +91,7 @@ class TodayPage extends StatelessWidget {
     required this.data,
     this.onReportAbsence,
     this.onOpenHomework,
-    this.onOpenPayment,
+    this.onOpenPayments,
     this.onOpenExams,
     this.onOpenMessages,
     this.onOpenCalendar,
@@ -114,8 +114,8 @@ class TodayPage extends StatelessWidget {
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
 
-  /// Zahlungshinweis antippen: die Mail mit der Zahlungsaufforderung.
-  final void Function(OpenPayment payment)? onOpenPayment;
+  /// Zahlungshinweis antippen: Übersicht „Zahlungen“.
+  final void Function(ChildToday child)? onOpenPayments;
 
   /// „Arbeiten & Noten“ des Kindes (Arbeits-Hinweis, Rückmeldung 30.10.26).
   final void Function(ChildToday child)? onOpenExams;
@@ -197,7 +197,7 @@ class TodayPage extends StatelessWidget {
           now: data.now,
           onReportAbsence: onReportAbsence,
           onOpenHomework: onOpenHomework,
-          onOpenPayment: onOpenPayment,
+          onOpenPayments: onOpenPayments,
           onOpenExams: onOpenExams,
           onOpenMessages: onOpenMessages,
           onOrderMeal: onOrderMeal,
@@ -335,7 +335,7 @@ class KidCard extends StatelessWidget {
     required this.now,
     this.onReportAbsence,
     this.onOpenHomework,
-    this.onOpenPayment,
+    this.onOpenPayments,
     this.onOpenExams,
     this.onOpenMessages,
     this.onOrderMeal,
@@ -367,8 +367,8 @@ class KidCard extends StatelessWidget {
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
 
-  /// Zahlungshinweis antippen: die Mail mit der Zahlungsaufforderung.
-  final void Function(OpenPayment payment)? onOpenPayment;
+  /// Zahlungshinweis antippen: Übersicht „Zahlungen“.
+  final void Function(ChildToday child)? onOpenPayments;
 
   /// „Arbeiten & Noten“ des Kindes (Arbeits-Hinweis, Rückmeldung 30.10.26).
   final void Function(ChildToday child)? onOpenExams;
@@ -451,8 +451,8 @@ class KidCard extends StatelessWidget {
         // Abgabe: zur Liste „Offene Hausaufgaben“, dort steht „Abgeben“.
         : h.kind == HintKind.submission
         ? (onOpenHomework == null ? null : () => onOpenHomework!(kid))
-        : h.payment != null
-        ? (onOpenPayment == null ? null : () => onOpenPayment!(h.payment!))
+        : h.kind == HintKind.payment
+        ? (onOpenPayments == null ? null : () => onOpenPayments!(kid))
         : (onOpenDay == null ? null : () => onOpenDay!(kid, day));
 
     return Container(

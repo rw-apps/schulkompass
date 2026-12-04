@@ -394,21 +394,26 @@ List<KidHint> kidHints(
       ),
     );
   }
-  // Zahlung fällig (Entwurf 04.12.26): ohne Tag wie das Guthaben, bleibt
-  // also unabhängig vom gezeigten Tag stehen, bis sie als bezahlt markiert
-  // ist. Grau: keine Planänderung (Farbregel in today_page.dart _HintLine).
-  for (final p in kid.payments) {
-    final amount = '${formatCents(p.cents)} €';
-    final what = p.due.isBefore(today)
-        ? t.payHintOverdue
-        : t.payHintDue(formatDate(t, t.dateShort, p.due));
+  // Zahlungen (Wunsch 04.12.26): eine neutrale Zeile je Kind für Fristen
+  // der nächsten Tage, Antippen öffnet die Übersicht „Zahlungen“. Ohne Tag
+  // wie das Guthaben. Grau: keine Planänderung (Farbregel _HintLine).
+  // Kein „offen“/„Frist vorbei“: Die App sieht das Konto nicht, wer schon
+  // überwiesen hat, soll nicht zum zweiten Mal gedrängt werden.
+  if (kid.payments.isNotEmpty) {
+    final list = [...kid.payments]..sort((a, b) => a.due.compareTo(b.due));
+    final sum = list.fold(0, (a, p) => a + p.cents);
+    final date = formatDate(t, t.dateShort, list.first.due);
+    final subject = list.length == 1
+        ? '${list.single.title} · ${formatCents(sum)} €'
+        : t.payHintMany(list.length, formatCents(sum));
+    final what = list.length == 1 ? t.payDueUntil(date) : t.payHintNext(date);
     out.add(
       KidHint(
         kind: HintKind.payment,
-        title: '${p.title} · $amount $what',
-        subject: '${p.title} · $amount',
+        title: '$subject $what',
+        subject: subject,
         what: what,
-        payment: p,
+        payment: list.first,
       ),
     );
   }
