@@ -132,6 +132,7 @@ class _FolderLoader extends FeedLoader<_Entry> {
         reg.put(
           source.address,
           m.id,
+          linked: graph.store.isLinked(source.address),
           items: pay.items,
           cents: pay.totalCents,
           due: pay.due,

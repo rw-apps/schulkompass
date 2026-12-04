@@ -49,7 +49,12 @@ const paymentArchiveAfterDays = 92;
 })
 splitPayments(List<PaymentEntry> all, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
-  final limit = today.subtract(const Duration(days: paymentArchiveAfterDays));
+  // Kalendertage statt Duration: über die Zeitumstellung genau 92 Tage.
+  final limit = DateTime(
+    now.year,
+    now.month,
+    now.day - paymentArchiveAfterDays,
+  );
   final upcoming = <PaymentEntry>[];
   final recent = <PaymentEntry>[];
   final archive = <PaymentEntry>[];

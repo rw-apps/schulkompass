@@ -27,6 +27,7 @@ void main() {
     reg.put(
       'a@example.org',
       'm1',
+      linked: true,
       items: const [PaymentItem('Skifahrt', 28000)],
       cents: 28000,
       due: DateTime(2027, 1, 15),
@@ -37,6 +38,7 @@ void main() {
     reg.put(
       'a@example.org',
       'm1',
+      linked: true,
       items: const [PaymentItem('Skifahrt', 28000)],
       cents: 28000,
       due: null,
@@ -46,6 +48,7 @@ void main() {
     reg.put(
       'a@example.org',
       'alt',
+      linked: true,
       items: const [],
       cents: 500,
       due: DateTime(2025, 1, 1),
@@ -56,6 +59,7 @@ void main() {
     reg.put(
       'b@example.org',
       'm2',
+      linked: true,
       items: const [PaymentItem('Theater', 1200), PaymentItem('Bus', 300)],
       cents: 1500,
       due: DateTime(2027, 1, 20),
@@ -71,6 +75,144 @@ void main() {
     reg.dropAddress('a@example.org');
     expect(reg.entries().map((r) => r.id), ['m2']);
   });
+
+  test(
+    'Liste: veraltet nie eintragen, Volltext hat Vorrang, nur verbunden',
+    () {
+      final s = memSettings();
+      final reg = PaymentRegister(s);
+      final now = DateTime(2027, 1, 12);
+      final rev = paymentRevision.value;
+      for (var i = 0; i < 3; i++) {
+        reg.put(
+          'a@example.org',
+          'uralt',
+          linked: true,
+          items: const [],
+          cents: 100,
+          due: DateTime(2025, 1, 1),
+          received: null,
+          now: now,
+        );
+      }
+      expect(reg.entries(), isEmpty);
+      expect(paymentRevision.value, rev);
+      reg.put(
+        'a@example.org',
+        'm',
+        linked: true,
+        full: true,
+        items: const [PaymentItem('Skifahrt', 25000), PaymentItem('Bus', 3000)],
+        cents: 28000,
+        due: DateTime(2027, 1, 15),
+        received: null,
+        now: now,
+      );
+      reg.put(
+        'a@example.org',
+        'm',
+        linked: true,
+        items: const [PaymentItem('Skifahrt', 25000)],
+        cents: 25000,
+        due: null,
+        received: null,
+        now: now,
+      );
+      final e = reg.entries().single;
+      expect((e.count, e.cents, e.due), (2, 28000, DateTime(2027, 1, 15)));
+      reg.put(
+        'x@example.org',
+        'getrennt',
+        linked: false,
+        items: const [],
+        cents: 1,
+        due: DateTime(2027, 1, 15),
+        received: null,
+        now: now,
+      );
+      expect(reg.entries().map((r) => r.id), ['m']);
+      reg.remove('a@example.org', 'm');
+      expect(reg.entries(), isEmpty);
+    },
+  );
+
+  test('Heute: Doppel einmal, Geschwister nur beim ersten Konto', () async {
+    final s = memSettings();
+    final store = MailStore(s, secrets: MemorySecretStore());
+    await store.link(1, 'a@example.org', 'rt');
+    await store.link(2, 'a@example.org', 'rt');
+    final reg = PaymentRegister(s);
+    final now = DateTime(2027, 1, 12, 9);
+    for (final (id, rec) in [
+      ('erst', DateTime(2026, 12, 3)),
+      ('erinnerung', DateTime(2027, 1, 8)),
+    ]) {
+      reg.put(
+        'a@example.org',
+        id,
+        linked: true,
+        items: const [PaymentItem('Skifahrt', 28000)],
+        cents: 28000,
+        due: DateTime(2027, 1, 15),
+        received: rec,
+        now: now,
+      );
+    }
+    final one = todayPayments(store, 1, now);
+    expect(one.map((p) => p.id), ['erinnerung']);
+    expect(todayPayments(store, 2, now), isEmpty);
+    // Erstmail als bezahlt markiert: die ganze Zahlung gilt als markiert.
+    PaymentMarks(s).mark('a@example.org', 'erst', now);
+    expect(todayPayments(store, 1, now), isEmpty);
+  });
+
+  test(
+    'Hintergrund: Treffer im Papierkorb nehmen die Zahlung heraus',
+    () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      final reg = PaymentRegister(s);
+      reg.put(
+        'a@example.org',
+        'z0',
+        linked: true,
+        items: const [PaymentItem('Skifahrt', 28000)],
+        cents: 28000,
+        due: DateTime(2099, 1, 15),
+        received: null,
+      );
+      final preview = lined.replaceAll(RegExp(r'\s+'), ' ').substring(0, 255);
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+        'GET /v1.0/me/mailFolders/deleteditems': (o) => {'id': 'DEL'},
+        'GET /v1.0/me/mailFolders/sentitems': (o) => {'id': 'SENT'},
+        'GET /v1.0/me/mailFolders/drafts': (o) => {'id': 'DRAFT'},
+        'GET /v1.0/me/messages': (o) => {
+          'value': [
+            {
+              'id': 'z0',
+              'subject': 'Zahlungsaufforderung',
+              'bodyPreview': preview,
+              'parentFolderId': 'DEL',
+            },
+            {
+              'id': 'fw',
+              'subject': 'WG: Zahlungsaufforderung',
+              'bodyPreview': preview,
+              'parentFolderId': 'SENT',
+            },
+          ],
+        },
+      });
+      await syncPayments(
+        store,
+        MailGraph(store, dio: Dio()..httpClientAdapter = ad),
+        'a@example.org',
+      );
+      expect(reg.entries(), isEmpty);
+    },
+  );
 
   test('Übersicht: kommend, letzte 3 Monate, Archiv (bezahlt/alt)', () {
     PaymentEntry e(String id, DateTime? due, {DateTime? paid}) => PaymentEntry(
@@ -111,6 +253,7 @@ void main() {
       void put(String addr, String id, DateTime due) => reg.put(
         addr,
         id,
+        linked: true,
         items: [PaymentItem(id, 100)],
         cents: 100,
         due: due,
@@ -230,7 +373,12 @@ void main() {
         r[1]!.single.line(de, DateTime(2026, 12, 3)),
         startsWith('Lena: Zahlung Skifahrt Klasse 8 · 280,00 € bis '),
       );
-      expect(PaymentRegister(s).entries().map((e) => e.id), ['z0']);
+      // Die ungelesene Zahlungsmail kommt gleich mit (nicht erst über den
+      // Suchindex).
+      expect(PaymentRegister(s).entries().map((e) => e.id).toSet(), {
+        'z0',
+        'z1',
+      });
       final search = ad.calls.firstWhere(
         (c) => c.uri.path == '/v1.0/me/messages',
       );

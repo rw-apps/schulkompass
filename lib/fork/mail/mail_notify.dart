@@ -74,7 +74,12 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         final unread = await graph
             .unreadSince(a.address, now.subtract(recent))
             .timeout(perAddress);
-        final byId = {for (final m in unread) m.id: m};
+        // Je Schlüssel der Sammelmeldung die Mail (mailSummaryKey) – statt
+        // die Kennung aus dem Schlüssel zurückzurechnen.
+        final byKey = {
+          for (final m in unread) mailSummaryKey(a.address, m.id): m,
+        };
+        final reg = PaymentRegister(store.settings);
         out[owner]!.addAll([
           for (final i in messageSummaryItems(
             // Ergibt mailSummaryKey(address, id) – 'm|mail:<adresse>|<id>';
@@ -90,18 +95,28 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
           ))
             // Zahlungsaufforderung (Abnahme 04.12.26): einmal beim Eintreffen
             // Posten, Betrag und Frist statt „E-Mail von …“ – reine Info, keine
-            // wiederkehrende Mahnung.
-            switch (byId[i.key.substring(i.key.lastIndexOf('|') + 1)]) {
+            // wiederkehrende Mahnung. Gleich in die Liste, damit „Heute“ nicht
+            // erst auf den Suchindex wartet.
+            switch (byKey[i.key]) {
               final m? when parsePaymentPreview(m.subject, m.preview) != null =>
-                SummaryItem(
-                  key: i.key,
-                  kind: i.kind,
-                  name: i.name,
-                  text: paymentSummaryText(
-                    t,
-                    parsePaymentPreview(m.subject, m.preview)!,
-                  ),
-                ),
+                () {
+                  final p = parsePaymentPreview(m.subject, m.preview)!;
+                  reg.put(
+                    a.address,
+                    m.id,
+                    linked: store.isLinked(a.address),
+                    items: p.items,
+                    cents: p.totalCents,
+                    due: p.due,
+                    received: m.received,
+                  );
+                  return SummaryItem(
+                    key: i.key,
+                    kind: i.kind,
+                    name: i.name,
+                    text: paymentSummaryText(t, p),
+                  );
+                }(),
               _ => i,
             },
         ]);
@@ -141,23 +156,30 @@ String paymentSummaryText(ForkL10n t, PaymentPreview p) {
 }
 
 /// Zahlungsaufforderungen der Adresse suchen und in die Liste eintragen
-/// (Übersicht „Zahlungen“, Zeile auf „Heute“). Fehler und Zeitlimit
+/// (Übersicht „Zahlungen“, Zeile auf „Heute“); Treffer im Papierkorb, in
+/// „Gesendet“ oder „Entwürfe“ herausnehmen. Fehler und Zeitlimit
 /// schlucken: Beim nächsten Lauf oder beim Öffnen von „Nachrichten“ kommt
-/// die Liste nach.
+/// die Liste nach. Grenze: Läuft nur für Konten, deren
+/// Nachrichten-Benachrichtigungen an sind (forkMailSummary bricht sonst
+/// vorher ab); dann füllt sich die Liste nur über „Nachrichten“.
 Future<void> syncPayments(
   MailStore store,
   MailGraph graph,
   String address,
 ) async {
   try {
-    final found = await graph.paymentCandidates(address).timeout(perAddress);
+    final r = await graph.paymentCandidates(address).timeout(perAddress);
     final reg = PaymentRegister(store.settings);
-    for (final m in found) {
+    for (final id in r.gone) {
+      reg.remove(address, id);
+    }
+    for (final m in r.found) {
       final p = parsePaymentPreview(m.subject, m.preview);
       if (p == null) continue;
       reg.put(
         address,
         m.id,
+        linked: store.isLinked(address),
         items: p.items,
         cents: p.totalCents,
         due: p.due,

@@ -1,5 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9526** – Elternadresse: Übersicht „Zahlungen“ (weiter nur für die Entwicklung)
+
+- **Übersicht „Zahlungen“:** kommende Fristen, Fristen der letzten 3 Monate, darunter ein zugeklapptes Archiv (als bezahlt markiert oder älter). Erreichbar über „Zahlungen“ in „Nachrichten“ und über „Heute“.
+- **Heute:** je Kind eine graue Zeile für Fristen der nächsten 14 Tage, z. B. „Skifahrt Klasse 8 · 280,00 € bis Fr 15.1.“; nach der Frist steht die Zahlung nur noch in der Übersicht.
+- **Nie „offen“:** Die App sieht das Konto nicht und schreibt deshalb nur die Frist („bis …“, „Frist war …“) oder „Als bezahlt markiert“ – damit niemand doppelt überweist. Erinnerungsmails derselben Zahlung zählen einmal; Mails im Papierkorb oder in „Gesendet“ zählen nicht.
+- **Benachrichtigung:** Eine neue Zahlungsaufforderung erscheint einmal als „Zahlung Skifahrt Klasse 8 · 280,00 € bis Fr 15.1.“.
+- **Im Hintergrund:** Die App sucht Zahlungsaufforderungen auch ohne Öffnen von „Nachrichten“. „Als bezahlt markiert“ bleibt erhalten, wenn die Mail in Outlook verschoben wird.
+
 **4.1.0+9525** – Elternadresse: Zahlungsaufforderungen (weiter nur für die Entwicklung)
 
 - **In der Liste:** Zahlungsaufforderungen, die die Schule an die Elternadresse schickt, heißen „Zahlung: Skifahrt · 280,00 €“; darunter Absender und „Offen · bis Fr 15.1.“ bzw. „Als bezahlt markiert“.

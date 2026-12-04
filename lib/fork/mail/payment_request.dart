@@ -496,6 +496,8 @@ class PaymentRegister {
     }
   }
 
+  /// Robust gelesen: Felder mit falschem Typ lassen nur diesen Eintrag
+  /// aus, statt „Heute“ oder die Liste zu stören (Nachprüfung 04.12.26).
   List<RegisteredPayment> entries() => [
     for (final e in _all().entries)
       if (e.key.indexOf('|') case final i when i > 0)
@@ -503,50 +505,86 @@ class PaymentRegister {
           RegisteredPayment(
             address: e.key.substring(0, i),
             id: e.key.substring(i + 1),
-            firstLabel: (e.value['l'] as String?) ?? '',
-            count: (e.value['n'] as int?) ?? 0,
+            firstLabel: switch (e.value['l']) {
+              final String l => l,
+              _ => '',
+            },
+            count: switch (e.value['n']) {
+              final int n => n,
+              _ => 0,
+            },
             cents: cents,
-            due: DateTime.tryParse((e.value['d'] as String?) ?? ''),
-            received: DateTime.tryParse((e.value['r'] as String?) ?? ''),
+            due: _parseDay(e.value['d']),
+            received: _parseDay(e.value['r']),
           ),
   ];
 
-  /// Neu oder geändert eintragen; ältere als [paymentKeepDays] fallen
-  /// heraus. Meldet nur bei echter Änderung (paymentRevision), damit die
-  /// Liste beim Blättern nicht dauernd neu aufbaut.
+  static DateTime? _parseDay(Object? v) =>
+      v is String ? DateTime.tryParse(v) : null;
+
+  /// Neu oder geändert eintragen. Nur für verbundene Adressen ([linked],
+  /// MailStore.isLinked): Ein Lauf, der während des Trennens noch eine
+  /// Seite liefert, schriebe sonst Posten und Betrag der getrennten Adresse
+  /// zurück (Nachprüfung 04.12.26).
+  ///
+  /// [full] = aus dem Volltext der geöffneten Mail: Dann überschreibt die
+  /// Vorschau (Liste, Hintergrund) Posten und Anzahl nicht mehr, und eine
+  /// bekannte Frist bleibt auch bei abgeschnittener Vorschau. Älter als
+  /// [paymentKeepDays] (Frist, sonst Eingang): gar nicht erst eintragen –
+  /// sonst schrieb jede Seite mit einer uralten Zahlungsmail neu.
+  /// Meldet nur bei echter Änderung (paymentRevision).
   void put(
     String address,
     String id, {
+    required bool linked,
     required List<PaymentItem> items,
     required int cents,
     required DateTime? due,
     required DateTime? received,
+    bool full = false,
     DateTime? now,
   }) {
+    if (!linked) return;
+    final n = now ?? DateTime.now();
+    final limit = DateTime(n.year, n.month, n.day - paymentKeepDays);
+    bool stale(Map<String, dynamic> e) =>
+        _parseDay(e['d'] ?? e['r'])?.isBefore(limit) ?? false;
     final m = _all();
+    final key = PaymentMarks.key(address, id);
+    final old = m[key];
+    final oldFull = old?['f'] == true;
     final v = <String, dynamic>{
       'l': items.isEmpty ? '' : items.first.label,
       'n': items.length,
       'c': cents,
       'd': ?(due == null ? null : _day(due)),
       'r': ?(received == null ? null : _day(received.toLocal())),
+      'f': ?(full || oldFull ? true : null),
     };
-    final key = PaymentMarks.key(address, id);
-    final old = m[key];
-    // Eine bekannte Frist nicht durch „keine Frist“ ersetzen (Vorschau
-    // abgeschnitten, Volltext hatte sie).
+    if (old != null && !full && oldFull) {
+      v['l'] = old['l'];
+      v['n'] = old['n'];
+      v['c'] = old['c'];
+    }
     if (old != null && v['d'] == null && old['d'] != null) v['d'] = old['d'];
-    final limit = (now ?? DateTime.now()).subtract(
-      const Duration(days: paymentKeepDays),
-    );
     final before = m.length;
-    m.removeWhere((_, e) {
-      final d = DateTime.tryParse((e['d'] ?? e['r'] ?? '') as String);
-      return d != null && d.isBefore(limit);
-    });
-    if (jsonEncode(old) == jsonEncode(v) && m.length == before) return;
-    m[key] = v;
-    settings.setString(paymentRegisterKey, jsonEncode(m));
+    m.removeWhere((k, e) => k != key && stale(e));
+    if (stale(v)) {
+      m.remove(key);
+    } else {
+      if (jsonEncode(old) == jsonEncode(v) && m.length == before) return;
+      m[key] = v;
+    }
+    if (m.length == before && old == null && stale(v)) return;
+    settings.setString(paymentRegisterKey, m.isEmpty ? null : jsonEncode(m));
+    paymentRevision.value++;
+  }
+
+  /// Mail nicht mehr da (gelöscht, im Papierkorb): aus der Liste nehmen.
+  void remove(String address, String id) {
+    final m = _all();
+    if (m.remove(PaymentMarks.key(address, id)) == null) return;
+    settings.setString(paymentRegisterKey, m.isEmpty ? null : jsonEncode(m));
     paymentRevision.value++;
   }
 

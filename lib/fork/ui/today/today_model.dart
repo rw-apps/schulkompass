@@ -77,8 +77,8 @@ class ChangeItem {
   final String? room;
 }
 
-/// Eine Zahlungsaufforderung für den Hinweis an der Kinderkarte; [address]
-/// und [id] öffnen die Mail.
+/// Eine Zahlungsaufforderung für die Zeile an der Kinderkarte (Antippen
+/// öffnet die Übersicht „Zahlungen“, payments_route.dart openPayments).
 class OpenPayment {
   const OpenPayment({
     required this.title,
@@ -99,6 +99,12 @@ class OpenPayment {
   final DateTime due;
   final String address;
   final String id;
+
+  /// Posten für den Titel (payment_request.dart paymentTitle): der erste
+  /// mit Namen, die übrigen nur gezählt.
+  List<String> get labels => [
+    if (title.isNotEmpty) ...[title, for (var i = 1; i < count; i++) ''],
+  ];
 }
 
 class ChildToday {
@@ -128,7 +134,7 @@ class ChildToday {
   });
 
   /// Zahlungsaufforderungen der Elternadresse mit Frist in den nächsten
-  /// Tagen, nicht als bezahlt markiert (payment_register.dart) – neutrale
+  /// Tagen, nicht als bezahlt markiert (payments_route.dart todayPayments) – neutrale
   /// Zeile an der Karte, die zur Übersicht „Zahlungen“ führt.
   final List<OpenPayment> payments;
 

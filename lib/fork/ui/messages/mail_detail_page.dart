@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:open_file/open_file.dart';
@@ -69,7 +70,18 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     final g = mailGraphOf(ref);
     final shared = ref.read(sharedOverAccountSettingsProvider);
     final t = context.t;
-    final d = await g.message(widget.address, widget.id);
+    final MailDetail d;
+    try {
+      d = await g.message(widget.address, widget.id);
+    } on DioException catch (e) {
+      // Mail endgültig gelöscht: aus der Übersicht „Zahlungen“ nehmen,
+      // sonst bliebe eine Zeile, die sich nicht mehr öffnen oder
+      // markieren lässt (Nachprüfung 04.12.26).
+      if (e.response?.statusCode == 404) {
+        PaymentRegister(g.store.settings).remove(widget.address, widget.id);
+      }
+      rethrow;
+    }
     // Nur, wenn die Seite noch offen ist: Wer vor dem Laden zurückgeht,
     // hat die Mail nicht gesehen (und die Liste behielte sonst einen Punkt
     // für eine im Postfach gelesene Mail).
@@ -77,9 +89,11 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     // Zahlung mit dem Volltext in die Übersicht (genauer als die Vorschau
     // der Liste: alle Posten, Frist auch bei langer Anrede).
     if (_payment(d) case final pay?) {
-      PaymentRegister(mailStoreOf(ref).settings).put(
+      PaymentRegister(g.store.settings).put(
         widget.address,
         widget.id,
+        linked: g.store.isLinked(widget.address),
+        full: true,
         items: pay.items,
         cents: pay.totalCents,
         due: pay.due,

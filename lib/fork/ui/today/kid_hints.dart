@@ -45,7 +45,8 @@ class KidHint {
     this.payment,
   });
 
-  /// Zahlungsaufforderung: Antippen öffnet die Mail (KidCard.onOpenPayment).
+  /// Früheste Zahlung der Zeile (Antippen öffnet die Übersicht,
+  /// KidCard.onOpenPayments).
   final OpenPayment? payment;
 
   /// Bestelltes Essen an einem Krankheitstag: Antippen öffnet gleich die
@@ -406,9 +407,7 @@ List<KidHint> kidHints(
     final date = formatDate(t, t.dateShort, list.first.due);
     final one = list.first;
     final subject = list.length == 1
-        ? '${paymentTitle(t, [
-            if (one.title.isNotEmpty) ...[PaymentItem(one.title, 0), for (var i = 1; i < one.count; i++) const PaymentItem('', 0)],
-          ])} · ${formatCents(sum)} €'
+        ? '${paymentTitle(t, [for (final l in one.labels) PaymentItem(l, 0)])} · ${formatCents(sum)} €'
         : t.payHintMany(list.length, formatCents(sum));
     final what = list.length == 1 ? t.payDueUntil(date) : t.payHintNext(date);
     out.add(

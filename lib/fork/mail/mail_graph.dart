@@ -112,9 +112,12 @@ class MailGraph {
     // wandert – „Als bezahlt markiert“ (PaymentMarks) und die Liste der
     // Zahlungen (PaymentRegister) hängen daran. Grenze: Ordner-Kennungen
     // betrifft das nicht (Graph kennt ImmutableId nur für Mails, Anhänge,
-    // Termine), die gespeicherte Ordnerwahl bleibt gültig. Einmalig nach der
-    // Umstellung passen ältere Kennungen in der Sammel-Benachrichtigung
-    // nicht mehr; sie werden beim nächsten Lauf ersetzt.
+    // Termine), die gespeicherte Ordnerwahl bleibt gültig. Grenzen der
+    // Umstellung (Nachprüfung 04.12.26), bewusst ohne Umschlüsseln: Marken
+    // „Als bezahlt markiert“ aus 4.1.0+9525 passen nicht mehr, und die
+    // Sammel-Benachrichtigung meldet ungelesene Mails der letzten 7 Tage
+    // einmal neu. Beides traf nur die Entwickler-Freischaltung vor der
+    // Zustimmung der Schule – es war noch kein Elternpostfach verbunden.
     final prefer = headers['Prefer'];
     final all = {
       ...headers,
@@ -403,31 +406,74 @@ class MailGraph {
     },
   );
 
-  /// Adressvorschläge beim Eintippen: Absender und Empfänger früherer Mails,
-  /// die zu [query] passen (Graph-Suche über das ganze Postfach). Ursache:
-  /// Die App fragt nur Mail-Rechte an, kein Adressbuch (People.Read) – jede
-  /// weitere Berechtigung bräuchte eine neue Freigabe der Schule.
+  /// Kennungen der Ordner Gelöscht, Gesendet, Entwürfe einer Adresse (je
+  /// Lauf einmal geholt).
+  final _skipFolders = <String, Future<Set<String>>>{};
+
+  Future<Set<String>> _skipFolderIds(String address) =>
+      _skipFolders[address] ??= () async {
+        final ids = <String>{};
+        for (final name in ['deleteditems', 'sentitems', 'drafts']) {
+          try {
+            final j = await _json(
+              address,
+              '/me/mailFolders/$name',
+              query: {r'$select': 'id'},
+            );
+            if (j['id'] case final String id) ids.add(id);
+          } catch (_) {
+            // Ohne diesen Ordner: seine Mails zählen mit (zusammengefasst
+            // werden Doppel ohnehin, payments_route.dart).
+          }
+        }
+        return ids;
+      }();
+
   /// Zahlungsaufforderungen im ganzen Postfach (Graph-Suche, alle Ordner,
-  /// höchstens [top], neueste zuerst laut Graph-Relevanz) mit Vorschau –
-  /// für die Übersicht „Zahlungen“ auch ohne geöffnete „Nachrichten“
-  /// (mail_notify.dart syncPayments). Grenze: $search findet nur, was Graph
-  /// schon indiziert hat; ganz frische Mails kommen beim nächsten Lauf.
-  Future<List<MailSummary>> paymentCandidates(
+  /// höchstens [top]) mit Vorschau – für die Übersicht „Zahlungen“ auch
+  /// ohne geöffnete „Nachrichten“ (mail_notify.dart syncPayments).
+  ///
+  /// [gone]: Treffer im Papierkorb, in „Gesendet“ (weitergeleitete Kopie)
+  /// oder in „Entwürfe“ – die Liste nimmt sie heraus statt sie als weitere
+  /// Zahlung zu zählen (Nachprüfung 04.12.26: Doppel verleiteten zum
+  /// Doppelzahlen; wer die Mail nach dem Überweisen löscht, hat sie erledigt).
+  /// Grenze: $search findet nur, was Graph schon indiziert hat; ganz frische
+  /// Mails kommen beim nächsten Lauf (die ungelesenen trägt der Hintergrund
+  /// direkt ein, mail_notify.dart).
+  Future<({List<MailSummary> found, Set<String> gone})> paymentCandidates(
     String address, {
     int top = 25,
   }) async {
+    final skip = await _skipFolderIds(address);
     final j = await _json(
       address,
       '/me/messages',
       query: {
         r'$search': '"Zahlungsaufforderung"',
         r'$top': '$top',
-        r'$select': 'id,subject,from,receivedDateTime,isRead,bodyPreview',
+        r'$select':
+            'id,subject,from,receivedDateTime,isRead,bodyPreview,'
+            'parentFolderId',
       },
     );
-    return parseMailPage(j).items;
+    final gone = <String>{
+      for (final m in (j['value'] as List? ?? const []).whereType<Map>())
+        if (m['id'] is String && skip.contains(m['parentFolderId']))
+          m['id'] as String,
+    };
+    return (
+      found: [
+        for (final m in parseMailPage(j).items)
+          if (!gone.contains(m.id)) m,
+      ],
+      gone: gone,
+    );
   }
 
+  /// Adressvorschläge beim Eintippen: Absender und Empfänger früherer Mails,
+  /// die zu [query] passen (Graph-Suche über das ganze Postfach). Ursache:
+  /// Die App fragt nur Mail-Rechte an, kein Adressbuch (People.Read) – jede
+  /// weitere Berechtigung bräuchte eine neue Freigabe der Schule.
   Future<List<MailRecipient>> suggest(String address, String query) async {
     final q = query.replaceAll('"', '').trim();
     if (q.length < 2) return const [];

@@ -140,6 +140,10 @@ class MailStore {
   final TypedSettings settings;
   final SecretStore _secrets;
 
+  /// Ist [address] noch mit einem Konto verbunden? (PaymentRegister.put)
+  bool isLinked(String address) =>
+      accounts().any((a) => a.address == address.toLowerCase());
+
   List<MailAccount> accounts() {
     try {
       final raw = settings.getString(mailAccountsKey);
