@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show HttpException, TlsException;
+import 'dart:io' show HandshakeException, HttpException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -390,8 +390,11 @@ class MailGraph {
   /// geschlossen“ als connectionError mit HttpException (dio io_adapter) –
   /// dann war die Anfrage schon unterwegs, also auch unklar. Grenze: Ein
   /// Abbruch beim Verbinden (connectionError mit SocketException,
-  /// connectionTimeout, TLS-Fehler beim Aufbau – etwa WLAN mit
-  /// Anmeldeseite) gilt als nicht gesendet. Ein Abriss mitten im Hochladen
+  /// connectionTimeout, HandshakeException – TLS-Aufbau gescheitert, etwa
+  /// WLAN mit Anmeldeseite) gilt als nicht gesendet. Eine andere
+  /// TlsException kann auch nach dem Abschicken kommen (dart:io
+  /// secure_socket: HandshakeException nur beim Aufbau) und gilt als
+  /// unklar. Ein Abriss mitten im Hochladen
   /// ohne Zeitlimit (dio: unknown) gilt dagegen als unklar – die sichere
   /// Richtung, die Mail ist dann meist nicht angekommen.
   ///
@@ -406,7 +409,7 @@ class MailGraph {
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       final toGraph = e.requestOptions.uri.toString().startsWith(MsMail.graph);
-      if (!toGraph || e.error is TlsException) rethrow;
+      if (!toGraph || e.error is HandshakeException) rethrow;
       if (e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.unknown ||
           (e.type == DioExceptionType.connectionError &&

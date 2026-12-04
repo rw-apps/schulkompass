@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show HttpException, SocketException;
+import 'dart:io'
+    show HandshakeException, HttpException, SocketException, TlsException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -404,6 +405,15 @@ void main() {
         ),
       );
       await expectLater(send(), throwsA(isA<MailSendUnclear>()));
+      // TLS bricht nach dem Aufbau ab: unklar; Aufbau gescheitert: nicht.
+      answer = (o) =>
+          throw DioException(requestOptions: o, error: const TlsException('x'));
+      await expectLater(send(), throwsA(isA<MailSendUnclear>()));
+      answer = (o) => throw DioException(
+        requestOptions: o,
+        error: const HandshakeException('x'),
+      );
+      await expectLater(send(), throwsA(isNot(isA<MailSendUnclear>())));
       // Kein Verbindungsaufbau: sicher nicht gesendet.
       answer = (o) => throw DioException.connectionError(
         requestOptions: o,
