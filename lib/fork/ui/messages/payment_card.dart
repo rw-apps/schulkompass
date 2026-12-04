@@ -55,8 +55,16 @@ class PaymentCard extends StatelessWidget {
     required this.paidOn,
     required this.onPaid,
     this.onGiroCode,
+    this.similarPaidOn,
     this.now,
   });
+
+  /// Gleiche Zahlung aus einer anderen Mail schon als bezahlt markiert
+  /// (payments_route.dart similarPaidOn): Hinweis oben in der Karte, damit
+  /// eine Erinnerung nicht zum zweiten Überweisen verleitet (Gesamtprüfung
+  /// 04.12.26). Alles andere bleibt – es kann auch eine neue Forderung
+  /// gleicher Höhe sein.
+  final DateTime? similarPaidOn;
 
   final List<PaymentItem> items;
   final int totalCents;
@@ -170,6 +178,37 @@ class PaymentCard extends StatelessWidget {
                 ),
               ),
             if (!paid) ...[
+              if (similarPaidOn case final on?)
+                Container(
+                  margin: const EdgeInsets.only(top: Sp.s),
+                  padding: const EdgeInsets.all(Sp.s),
+                  decoration: BoxDecoration(
+                    color: tone.bg,
+                    borderRadius: BorderRadius.circular(Rad.signal),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          top: Sp.xxs,
+                          right: Sp.s,
+                        ),
+                        child: Icon(
+                          Icons.info_outline,
+                          size: Sz.iconSmall,
+                          color: tone.ink,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          t.paySimilarPaidOn(formatDate(t, 'dd.MM.yyyy', on)),
+                          style: k.boxStrong(tone),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (items.length > 1)
                 for (final i in items)
                   Padding(

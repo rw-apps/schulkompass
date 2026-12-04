@@ -628,13 +628,22 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
           formatCents(pay.totalCents),
         ),
         sender: mail.sender,
-        date: paymentStatus(
-          t,
-          pay.due,
-          _marks.paidOn(source.address, mail.id),
-          now,
-          short: true,
-        ),
+        // Nicht markiert, aber eine gleiche Zahlung schon (Erinnerung):
+        // statt der Frist „Gleiche Zahlung markiert“ (similarPaidOn).
+        date: switch (_marks.paidOn(source.address, mail.id)) {
+          null
+              when similarPaidOn(
+                    _graph.store,
+                    address: source.address,
+                    id: mail.id,
+                    cents: pay.totalCents,
+                    firstLabel: pay.items.isEmpty ? '' : pay.items.first.label,
+                    received: mail.received,
+                  ) !=
+                  null =>
+            t.paySimilarPaid,
+          final paidOn => paymentStatus(t, pay.due, paidOn, now, short: true),
+        },
         unread: !mail.read && !_readIds.contains(mail.id),
         kidName: owners[source.address]?.kids,
         kidColor: owners[source.address]?.color ?? 0,

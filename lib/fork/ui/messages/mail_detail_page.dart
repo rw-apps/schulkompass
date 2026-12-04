@@ -22,6 +22,7 @@ import '../../mail/reply_recipients.dart';
 import '../kit.dart';
 import 'mail_compose_page.dart';
 import 'payment_card.dart';
+import 'payments_route.dart' show similarPaidOn;
 
 /// Eine Mail einer Elternadresse (Entwurf mail-detail, Abnahme 03.12.26):
 /// Herkunft, Betreff, Von/An/Zeit, Anhänge, Text. Beim Öffnen einer
@@ -434,6 +435,16 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                     due: pay.due,
                     details: pay.details,
                     paidOn: _marks.paidOn(widget.address, widget.id),
+                    similarPaidOn: similarPaidOn(
+                      mailStoreOf(ref),
+                      address: widget.address,
+                      id: widget.id,
+                      cents: pay.totalCents,
+                      firstLabel: pay.items.isEmpty
+                          ? ''
+                          : pay.items.first.label,
+                      received: d.received,
+                    ),
                     onPaid: (paid) => setState(
                       () => _marks.mark(
                         widget.address,

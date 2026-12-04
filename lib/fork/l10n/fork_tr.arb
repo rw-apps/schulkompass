@@ -935,6 +935,8 @@
   "payTitleFallback": "Ödeme talebi",
   "payPaidOn": "{date} tarihinde ödendi olarak işaretlendi",
   "payPaid": "Ödendi olarak işaretlendi",
+  "paySimilarPaid": "Aynı ödeme işaretli",
+  "paySimilarPaidOn": "Aynı ödemeyi (aynı tutar ve kalem) {date} tarihinde ödendi olarak işaretlediniz. Bu e-posta bir hatırlatmaysa, tekrar havale yapmadan önce lütfen hesap özetinize bakın.",
   "payRecipient": "Alıcı",
   "payIban": "IBAN",
   "payPurpose": "Açıklama",

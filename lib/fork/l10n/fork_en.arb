@@ -935,6 +935,8 @@
   "payTitleFallback": "Payment request",
   "payPaidOn": "Marked as paid on {date}",
   "payPaid": "Marked as paid",
+  "paySimilarPaid": "Same payment marked",
+  "paySimilarPaidOn": "You marked an identical payment (same amount and item) as paid on {date}. If this mail is a reminder, please check your bank statement before transferring again.",
   "payRecipient": "Recipient",
   "payIban": "IBAN",
   "payPurpose": "Reference",

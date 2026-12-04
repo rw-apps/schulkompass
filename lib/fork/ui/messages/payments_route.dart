@@ -72,6 +72,47 @@ List<RegisteredPayment> distinctPayments(
   ];
 }
 
+/// Wann eine gleiche Zahlung aus einer ANDEREN Mail als bezahlt markiert
+/// wurde (die jüngste Markierung), sonst null – für den Hinweis bei
+/// Erinnerungsmails (Gesamtprüfung 04.12.26, Entwurf zahlung-erinnerung).
+/// Gleich: dasselbe Kind (zugeordnete Konten der Adresse wie in der
+/// Übersicht), gleicher Betrag, gleicher erster Posten, Eingang höchstens
+/// [paymentArchiveAfterDays] Tage auseinander. Die Frist zählt bewusst
+/// nicht: Erinnerungen nennen oft eine neue. Grenze: Ein monatlich gleicher
+/// Betrag (z. B. Essensgeld mit gleichem Posten) löst den Hinweis auch aus –
+/// er nennt deshalb das Datum der Markierung und lässt Kopierfelder und
+/// „Als bezahlt markieren“ unverändert.
+DateTime? similarPaidOn(
+  MailStore store, {
+  required String address,
+  required String id,
+  required int cents,
+  required String firstLabel,
+  required DateTime? received,
+}) {
+  final keys = {
+    for (final a in store.accounts())
+      a.address: ([...a.accountIds]..sort()).join(','),
+  };
+  final owner = keys[address] ?? address;
+  final marks = PaymentMarks(store.settings);
+  DateTime? best;
+  for (final r in PaymentRegister(store.settings).entries()) {
+    if (r.address == address && r.id == id) continue;
+    if ((keys[r.address] ?? r.address) != owner) continue;
+    if (r.cents != cents || r.firstLabel != firstLabel) continue;
+    if (received != null &&
+        r.received != null &&
+        received.difference(r.received!).inDays.abs() >
+            paymentArchiveAfterDays) {
+      continue;
+    }
+    final on = marks.paidOn(r.address, r.id);
+    if (on != null && (best == null || on.isAfter(best))) best = on;
+  }
+  return best;
+}
+
 /// Zahlungen für die Zeile auf „Heute“ des Kontos [accountId]: Frist heute
 /// bis in [paymentTodayDays] Tagen, nicht als bezahlt markiert, Adresse
 /// noch verbunden. Eine gemeinsame Adresse von Geschwistern zählt nur beim
