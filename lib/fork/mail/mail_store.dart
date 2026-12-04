@@ -331,18 +331,30 @@ class MailStore {
   /// Ordnerwahl bleibt deshalb erhalten. Ursache (Prüfbefund 03.12.26):
   /// Vorher löschte „Anzeigen“ bei abgelaufener Anmeldung die Ordnerwahl
   /// dieser Adresse für immer.
-  void setSelection(Iterable<int> accountIds, Set<MailSource> chosen) {
+  /// [portals]: Konten, deren Schulportal im Blatt angeboten war. Nur deren
+  /// Abwahl wird gemerkt – sonst schrieb ein „Anzeigen“, solange die
+  /// App-Liste eines Kontos noch nicht geladen war (offers() noch false),
+  /// das Portal dauerhaft in die abgewählten (Gesamtprüfung 04.12.26).
+  void setSelection(
+    Iterable<int> accountIds,
+    Set<MailSource> chosen, {
+    Set<int>? portals,
+  }) {
     final ids = accountIds.toSet();
+    final hidden = _stored().hiddenPortals;
     final visible = {
       for (final a in accounts())
         if (!a.needsLogin && a.accountIds.any(ids.contains)) a.address,
     };
     _store(
       {
-        for (final id in _stored().hiddenPortals)
-          if (!ids.contains(id)) id,
+        for (final id in hidden)
+          if (!ids.contains(id) || (portals != null && !portals.contains(id)))
+            id,
         for (final id in ids)
-          if (!chosen.contains(PortalSource(id))) id,
+          if ((portals == null || portals.contains(id)) &&
+              !chosen.contains(PortalSource(id)))
+            id,
       },
       {
         for (final f in _folders())

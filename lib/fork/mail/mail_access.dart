@@ -140,6 +140,7 @@ Future<void> forgetMailbox(
   await store.unlink(accountId, address);
   await clearMailFiles();
   if (store.accounts().any((a) => a.address == address)) return;
+  mailGraphOf(ref).forgetAddress(address);
   try {
     await dropSummaryItems(
       ref.read(sharedOverAccountSettingsProvider),

@@ -147,12 +147,19 @@ class _LivePaymentsState extends State<_LivePayments> {
     final t = context.t;
     final store = mailStoreIn(context);
     final owners = paymentOwners(store, widget.members);
+    final accountKeys = {
+      for (final a in store.accounts())
+        a.address: ([...a.accountIds]..sort()).join(','),
+    };
     final marks = PaymentMarks(store.settings);
     final entries = [
       for (final r in distinctPayments(
         PaymentRegister(store.settings).entries(),
         (r) => marks.paidOn(r.address, r.id) != null,
-        owner: (r) => owners[r.address]?.names ?? r.address,
+        // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
+        // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter
+        // zusammen, Geschwister nicht).
+        owner: (r) => accountKeys[r.address] ?? r.address,
       ))
         // Nur verbundene Adressen (getrennte räumt MailStore.unlink ab).
         if (owners[r.address] case final o?)

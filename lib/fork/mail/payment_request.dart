@@ -127,8 +127,12 @@ DateTime? _due(String flat) {
       return _date(int.parse(named[3]!), m, int.parse(named[1]!));
     }
   }
+  // Jahr muss von einem Nicht-Ziffer-Zeichen gefolgt sein (nicht \b): Endet
+  // die Vorschau (bodyPreview, 255 Zeichen) mitten in „15.01.2026“ als
+  // „15.01.20“, galt sonst 2020 – die Zahlung fiel als „uralt“ aus Liste
+  // und Heute (Gesamtprüfung 04.12.26).
   final num = RegExp(
-    r'\bbis(?: zum| spätestens| spätestens zum)? (\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b',
+    r'\bbis(?: zum| spätestens| spätestens zum)? (\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?=\D)',
   ).firstMatch(tail);
   if (num != null) {
     var y = int.parse(num[3]!);

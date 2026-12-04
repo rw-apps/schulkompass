@@ -82,8 +82,9 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
         setState(() => _chosen.add(FolderSource(a, inboxAlias)));
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() => _connectError = mailConnectError(context.t, e));
+      }
     }
   }
 

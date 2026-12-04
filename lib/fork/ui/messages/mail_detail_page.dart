@@ -126,16 +126,20 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
               },
             ),
       );
-    } else {
+    } else if (d.read) {
       unawaited(drop());
     }
+    // Ungelesen geöffnet ohne Markieren (z. B. aus der Übersicht
+    // „Zahlungen“, unread: false): Zeile der Sammelmeldung stehen lassen –
+    // sonst brachte der nächste Lauf die weiterhin ungelesene Mail als neu
+    // und laut zurück (Gesamtprüfung 04.12.26).
     return d;
   }
 
   PaymentMarks get _marks => PaymentMarks(mailStoreOf(ref).settings);
 
   /// Zahlung mit Kontoangaben, sonst nur Betrag/Frist (wie in der Liste),
-  /// damit sich eine dort als „Offen“ gezeigte Zahlung immer markieren lässt.
+  /// damit sich eine dort mit Frist gezeigte Zahlung immer markieren lässt.
   ({
     List<PaymentItem> items,
     int totalCents,

@@ -371,4 +371,14 @@ void main() {
         .queryParameters[r'$select']!;
     expect(sel, contains('bodyPreview'));
   });
+
+  test('Vorschau endet mitten im Jahr: keine Frist statt 2020', () {
+    const cut =
+        'folgender Betrag fällt für Ihr Kind an: Skifahrt 280,00 € '
+        'Summe 280,00 € Bitte überweisen Sie den Betrag in Höhe von '
+        '280,00 € bis zum 15.01.20';
+    final p = parsePaymentPreview('Zahlungsaufforderung', cut)!;
+    expect(p.totalCents, 28000);
+    expect(p.due, isNull);
+  });
 }

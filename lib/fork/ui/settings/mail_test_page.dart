@@ -37,7 +37,12 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
   /// aus ist der einzige Weg; mail_access.dart). Danach zeigt
   /// „Nachrichten“ die Mails dieses Kindes.
   Future<void> _connect() async {
-    final members = FamilyData.of(context);
+    // Dieselbe Regel wie überall (mail_access.dart mailOffered): keine
+    // Lehrkräfte (Gesamtprüfung 04.12.26).
+    final members = [
+      for (final m in FamilyData.of(context))
+        if (mailOffered(m.snapshot.session.accountTypeOrNull)) m,
+    ];
     final m = members.length == 1
         ? members.single
         : members.isEmpty

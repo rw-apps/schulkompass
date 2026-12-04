@@ -531,7 +531,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
       selected: _selection,
     );
     if (chosen == null || !mounted) return;
-    _graph.store.setSelection(_ids, chosen);
+    _graph.store.setSelection(_ids, chosen, portals: _portalIds);
     setState(_rebuild);
   }
 
@@ -699,7 +699,10 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
                 _SourceChip(
                   label: t.payOverviewTitle,
                   icon: Icons.euro_symbol,
-                  onTap: () => openPayments(context, widget.members),
+                  // Alle Kinder, nicht nur die dieser Seite: Sonst fehlten in
+                  // der Übersicht die Namen der Geschwister und gleiche
+                  // Forderungen verschmolzen (Gesamtprüfung 04.12.26).
+                  onTap: () => openPayments(context, FamilyData.of(context)),
                 ),
             ],
           ),

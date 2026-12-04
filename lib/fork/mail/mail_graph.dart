@@ -172,6 +172,15 @@ class MailGraph {
   /// ([forgetFolders]).
   void forgetFolders() => _folderCache.clear();
 
+  /// Adresse getrennt (mail_access.dart forgetMailbox): Zugriffstoken und
+  /// Zwischenspeicher sofort vergessen – sonst blieb das Token bis zu einer
+  /// Stunde im Speicher nutzbar (Gesamtprüfung 04.12.26).
+  void forgetAddress(String address) {
+    _cache.remove(address);
+    _folderCache.remove(address);
+    _skipFolders.remove(address);
+  }
+
   Future<List<MailFolder>> cachedFolders(String address) async {
     final c = _folderCache[address];
     if (c != null && _now().difference(c.at).inMinutes < 5) {
