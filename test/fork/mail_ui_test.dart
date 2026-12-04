@@ -8,7 +8,7 @@ import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/mail_access.dart';
 import 'package:lanis/fork/mail/mail_graph.dart';
 import 'package:lanis/fork/mail/mail_store.dart';
-import 'package:lanis/fork/mail/payment_request.dart' show PaymentRegister;
+import 'package:lanis/fork/mail/payment_request.dart';
 import 'package:lanis/fork/ui/live/family.dart';
 import 'package:lanis/fork/ui/live/live_data.dart';
 import 'package:lanis/fork/ui/messages/live_messages_page.dart';
@@ -603,6 +603,56 @@ void main() {
   Map<String, dynamic> body(String pathEnd) =>
       ad.calls.lastWhere((c) => c.uri.path.endsWith(pathEnd)).data
           as Map<String, dynamic>;
+
+  testWidgets('Erinnerung: Liste und Karte nennen die frühere Markierung', (
+    t,
+  ) async {
+    final preview = pay.lined.replaceAll(RegExp(r'\s+'), ' ');
+    // Frühere Mail derselben Zahlung, schon als bezahlt markiert.
+    PaymentRegister(settings).put(
+      'eltern.a@example.org',
+      'z0',
+      linked: true,
+      items: const [PaymentItem('Skifahrt Klasse 8', 28000)],
+      cents: 28000,
+      due: DateTime(2099, 1, 15),
+      received: DateTime(2026, 10, 1),
+    );
+    PaymentMarks(
+      settings,
+    ).mark('eltern.a@example.org', 'z0', DateTime(2026, 10, 5));
+    final summary = {
+      ..._mail(
+        'z1',
+        'Erinnerung: Zahlungsaufforderung',
+        '2026-10-20T08:00:00Z',
+      ),
+      'bodyPreview': preview.substring(0, 255),
+    };
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) => {
+      'value': [summary],
+    };
+    ad.routes['GET /v1.0/me/messages/z1'] = (o) => {
+      ...summary,
+      'body': {'contentType': 'text', 'content': pay.lined},
+    };
+    ad.routes['PATCH /v1.0/me/messages/z1'] = (o) => {'id': 'z1'};
+    await pump(t);
+    expect(find.text('Sekretariat · Gleiche Zahlung markiert'), findsOneWidget);
+    await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));
+    await settle(t);
+    expect(
+      find.text(
+        'Gleiche Zahlung am 05.10.2026 als bezahlt markiert – vor erneutem '
+        'Überweisen Kontoauszug prüfen.',
+      ),
+      findsOneWidget,
+    );
+    // Kopieren und Markieren bleiben (kann eine neue Forderung sein).
+    expect(find.byTooltip('IBAN kopieren'), findsOneWidget);
+    expect(find.text('Als bezahlt markieren'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets('gewählter Papierkorb: Zahlung steht da, zählt aber nicht', (
     t,

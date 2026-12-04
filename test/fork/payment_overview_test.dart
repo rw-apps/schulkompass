@@ -249,6 +249,53 @@ void main() {
     },
   );
 
+  test('Erinnerung: gleiche Zahlung schon markiert (similarPaidOn)', () async {
+    final s = memSettings();
+    final store = MailStore(s, secrets: MemorySecretStore());
+    await store.link(1, 'a@example.org', 'rt');
+    await store.link(1, 'a2@example.org', 'rt'); // zweite Adresse, selbes Kind
+    await store.link(2, 'b@example.org', 'rt'); // Geschwister
+    final reg = PaymentRegister(s);
+    void put(String address, String id, String label, int cents, DateTime r) =>
+        reg.put(
+          address,
+          id,
+          linked: true,
+          items: [PaymentItem(label, cents)],
+          cents: cents,
+          due: DateTime(2099, 1, 15),
+          received: r,
+        );
+    put('a2@example.org', 'z0', 'Skifahrt', 28000, DateTime(2026, 12, 1));
+    put('b@example.org', 'zb', 'Theater', 1200, DateTime(2026, 12, 1));
+    final marks = PaymentMarks(s);
+    marks.mark('a2@example.org', 'z0', DateTime(2026, 12, 5));
+    marks.mark('b@example.org', 'zb', DateTime(2026, 12, 6));
+    DateTime? similar(
+      String address, {
+      String label = 'Skifahrt',
+      int cents = 28000,
+      DateTime? received,
+      String id = 'z1',
+    }) => similarPaidOn(
+      store,
+      address: address,
+      id: id,
+      cents: cents,
+      firstLabel: label,
+      received: received ?? DateTime(2027, 1, 11),
+    );
+    expect(similar('a@example.org'), DateTime(2026, 12, 5));
+    // Sich selbst zählt nicht; anderer Posten oder Betrag auch nicht.
+    expect(similar('a2@example.org', id: 'z0'), isNull);
+    expect(similar('a@example.org', label: 'Theater', cents: 1200), isNull);
+    expect(similar('a@example.org', cents: 28001), isNull);
+    // Mehr als 92 Tage auseinander: eher eine neue Forderung.
+    expect(similar('a@example.org', received: DateTime(2027, 3, 4)), isNull);
+    // Geschwister mit eigener Adresse: deren Markierung gilt nicht.
+    expect(similar('b@example.org'), isNull);
+  });
+
   test('Liste: zu alte Einträge fallen auch ohne Schreiben weg', () {
     final s = memSettings();
     final reg = PaymentRegister(s);

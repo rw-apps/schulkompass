@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9528** – Elternadresse: Hinweis bei Erinnerungsmails (weiter nur für die Entwicklung)
+
+- **Erinnerung erkannt:** Ist eine gleiche Zahlung (gleiches Kind, gleicher Betrag, gleicher Posten, höchstens drei Monate auseinander) schon als bezahlt markiert, steht in der Liste „Gleiche Zahlung markiert“ statt der Frist und oben in der Karte „Gleiche Zahlung am … als bezahlt markiert – vor erneutem Überweisen Kontoauszug prüfen.“ Kopierfelder und „Als bezahlt markieren“ bleiben, weil es auch eine neue Forderung gleicher Höhe sein kann.
+
 **4.1.0+9527** – Elternadresse: Korrekturen nach einer Gesamtprüfung (weiter nur für die Entwicklung)
 
 - **Senden:** Bricht die Verbindung erst nach dem Abschicken ab, meldet die App „unklar“ und bittet, zuerst in Outlook unter „Gesendete Elemente“ nachzusehen – statt „fehlgeschlagen“, was zum doppelten Senden verleitete. Längeres Zeitlimit für Mails mit Anhängen.
