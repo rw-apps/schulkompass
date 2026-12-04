@@ -254,46 +254,147 @@ void main() {
     final store = MailStore(s, secrets: MemorySecretStore());
     await store.link(1, 'a@example.org', 'rt');
     await store.link(1, 'a2@example.org', 'rt'); // zweite Adresse, selbes Kind
-    await store.link(2, 'b@example.org', 'rt'); // Geschwister
+    await store.link(2, 'b@example.org', 'rt'); // Geschwister, eigene Adresse
+    await store.link(3, 'g@example.org', 'rt'); // Geschwister, gemeinsam
+    await store.link(4, 'g@example.org', 'rt');
     final reg = PaymentRegister(s);
-    void put(String address, String id, String label, int cents, DateTime r) =>
-        reg.put(
-          address,
-          id,
-          linked: true,
-          items: [PaymentItem(label, cents)],
-          cents: cents,
-          due: DateTime(2099, 1, 15),
-          received: r,
-        );
-    put('a2@example.org', 'z0', 'Skifahrt', 28000, DateTime(2026, 12, 1));
-    put('b@example.org', 'zb', 'Theater', 1200, DateTime(2026, 12, 1));
     final marks = PaymentMarks(s);
-    marks.mark('a2@example.org', 'z0', DateTime(2026, 12, 5));
-    marks.mark('b@example.org', 'zb', DateTime(2026, 12, 6));
-    DateTime? similar(
-      String address, {
+    void put(
+      String address,
+      String id, {
       String label = 'Skifahrt',
       int cents = 28000,
+      DateTime? due,
       DateTime? received,
+      DateTime? marked,
+    }) {
+      reg.put(
+        address,
+        id,
+        linked: true,
+        items: [PaymentItem(label, cents)],
+        cents: cents,
+        due: due,
+        received: received,
+        now: DateTime(2027, 1, 11),
+      );
+      if (marked != null) marks.mark(address, id, marked);
+    }
+
+    put(
+      'a2@example.org',
+      'z0',
+      due: DateTime(2027, 1, 15),
+      received: DateTime(2026, 12, 1),
+      marked: DateTime(2026, 12, 5),
+    );
+    put(
+      'b@example.org',
+      'zb',
+      due: DateTime(2027, 1, 15),
+      received: DateTime(2026, 12, 1),
+      marked: DateTime(2026, 12, 6),
+    );
+    DateTime? similar(
+      String address, {
       String id = 'z1',
+      String label = 'Skifahrt',
+      int cents = 28000,
+      DateTime? due,
+      DateTime? received,
+      bool noDue = false,
+      bool noReceived = false,
     }) => similarPaidOn(
       store,
       address: address,
       id: id,
       cents: cents,
       firstLabel: label,
-      received: received ?? DateTime(2027, 1, 11),
+      due: noDue ? null : due ?? DateTime(2027, 1, 22),
+      received: noReceived ? null : received ?? DateTime(2027, 1, 11),
     );
     expect(similar('a@example.org'), DateTime(2026, 12, 5));
     // Sich selbst zählt nicht; anderer Posten oder Betrag auch nicht.
     expect(similar('a2@example.org', id: 'z0'), isNull);
-    expect(similar('a@example.org', label: 'Theater', cents: 1200), isNull);
+    expect(similar('a@example.org', label: 'Theater'), isNull);
     expect(similar('a@example.org', cents: 28001), isNull);
-    // Mehr als 92 Tage auseinander: eher eine neue Forderung.
-    expect(similar('a@example.org', received: DateTime(2027, 3, 4)), isNull);
+    // Frist einen Monat später: eher der nächste Monatsbetrag.
+    expect(similar('a@example.org', due: DateTime(2027, 2, 15)), isNull);
+    // Markierte Mail kam später, oder mehr als 92 Tage früher: nicht.
+    expect(similar('a@example.org', received: DateTime(2026, 11, 30)), isNull);
+    expect(
+      similar('a@example.org', noDue: true, received: DateTime(2027, 3, 4)),
+      isNull,
+    );
+    expect(
+      similar('a@example.org', noDue: true, received: DateTime(2027, 3, 3)),
+      DateTime(2026, 12, 5),
+    );
+    // Nur eine Seite mit Daten: Frist allein genügt, ohne beides nicht.
+    expect(similar('a@example.org', noReceived: true), DateTime(2026, 12, 5));
+    expect(similar('a@example.org', noReceived: true, noDue: true), isNull);
     // Geschwister mit eigener Adresse: deren Markierung gilt nicht.
-    expect(similar('b@example.org'), isNull);
+    put('b@example.org', 'zb2', due: DateTime(2027, 1, 22));
+    expect(similar('a@example.org', id: 'x'), DateTime(2026, 12, 5));
+    expect(marks.paidOn('a2@example.org', 'z0'), isNotNull);
+    // Grenze: gemeinsame Adresse von Geschwistern gilt als ein Kind.
+    put(
+      'g@example.org',
+      'g0',
+      due: DateTime(2027, 1, 15),
+      received: DateTime(2026, 12, 1),
+      marked: DateTime(2026, 12, 7),
+    );
+    expect(similar('g@example.org'), DateTime(2026, 12, 7));
+    // Selbst markiert: kein Hinweis, die eigene Marke gilt.
+    marks.mark('a@example.org', 'z1', DateTime(2027, 1, 12));
+    expect(similar('a@example.org'), isNull);
+  });
+
+  test('Erinnerung: markierte Mail gelöscht – Hinweis bleibt', () async {
+    final s = memSettings();
+    final store = MailStore(s, secrets: MemorySecretStore());
+    await store.link(1, 'a@example.org', 'rt');
+    final reg = PaymentRegister(s);
+    final marks = PaymentMarks(s);
+    reg.put(
+      'a@example.org',
+      'z0',
+      linked: true,
+      items: const [PaymentItem('Skifahrt', 28000)],
+      cents: 28000,
+      due: DateTime(2099, 1, 15),
+      received: DateTime(2026, 12, 1),
+    );
+    marks.mark('a@example.org', 'z0', DateTime(2026, 12, 5));
+    reg.remove('a@example.org', 'z0'); // gelöscht/Papierkorb
+    expect(reg.entries(), isEmpty); // Übersicht zeigt sie nicht mehr
+    DateTime? similar() => similarPaidOn(
+      store,
+      address: 'a@example.org',
+      id: 'z1',
+      cents: 28000,
+      firstLabel: 'Skifahrt',
+      due: DateTime(2099, 1, 20),
+      received: DateTime(2027, 1, 11),
+    );
+    expect(similar(), DateTime(2026, 12, 5));
+    // Marke zurückgenommen: ausgeblendeter Eintrag ganz weg.
+    marks.mark('a@example.org', 'z0', null);
+    expect(reg.entries(withRemoved: true), isEmpty);
+    expect(similar(), isNull);
+    // Ohne Marke wird beim Entfernen gleich gelöscht.
+    reg.put(
+      'a@example.org',
+      'z2',
+      linked: true,
+      items: const [PaymentItem('Theater', 1200)],
+      cents: 1200,
+      due: null,
+      received: DateTime(2026, 12, 1),
+    );
+    reg.remove('a@example.org', 'z2');
+    expect(reg.entries(withRemoved: true), isEmpty);
   });
 
   test('Liste: zu alte Einträge fallen auch ohne Schreiben weg', () {

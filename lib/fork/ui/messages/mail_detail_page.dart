@@ -443,6 +443,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                       firstLabel: pay.items.isEmpty
                           ? ''
                           : pay.items.first.label,
+                      due: pay.due,
                       received: d.received,
                     ),
                     onPaid: (paid) => setState(

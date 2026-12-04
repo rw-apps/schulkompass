@@ -72,46 +72,108 @@ List<RegisteredPayment> distinctPayments(
   ];
 }
 
-/// Wann eine gleiche Zahlung aus einer ANDEREN Mail als bezahlt markiert
-/// wurde (die jüngste Markierung), sonst null – für den Hinweis bei
-/// Erinnerungsmails (Gesamtprüfung 04.12.26, Entwurf zahlung-erinnerung).
-/// Gleich: dasselbe Kind (zugeordnete Konten der Adresse wie in der
-/// Übersicht), gleicher Betrag, gleicher erster Posten, Eingang höchstens
-/// [paymentArchiveAfterDays] Tage auseinander. Die Frist zählt bewusst
-/// nicht: Erinnerungen nennen oft eine neue. Grenze: Ein monatlich gleicher
-/// Betrag (z. B. Essensgeld mit gleichem Posten) löst den Hinweis auch aus –
-/// er nennt deshalb das Datum der Markierung und lässt Kopierfelder und
-/// „Als bezahlt markieren“ unverändert.
+/// Fristen einer Erinnerung liegen höchstens so weit auseinander; ein
+/// monatlich gleicher Betrag (Essensgeld, Frist je Monat) liegt darüber.
+const paymentReminderDueDays = 21;
+
+/// Erinnerungs-Hinweis (Gesamtprüfung 04.12.26, Entwurf zahlung-erinnerung,
+/// Abnahme 04.12.26): Wann eine gleiche Zahlung aus einer ANDEREN Mail als
+/// bezahlt markiert wurde (die jüngste Markierung), sonst null. Einmal je
+/// Bild bauen und für alle Zeilen fragen – liest Konten, Register und
+/// Marken nur einmal (Nachprüfung 04.12.26: je Zeile neu war P×R).
+///
+/// Gleich heißt: dasselbe Kind (zugeordnete Konten der Adresse wie in der
+/// Übersicht), gleicher Betrag, gleicher erster Posten, und
+/// - haben beide eine Frist: höchstens [paymentReminderDueDays] Tage
+///   auseinander (Erinnerungen verschieben die Frist oft etwas; ein
+///   monatlicher Betrag fällt so heraus),
+/// - haben beide einen Eingang: die markierte Mail kam nicht später und
+///   höchstens [paymentArchiveAfterDays] Tage früher,
+/// - fehlt beides paarweise, zählt sie nicht (sonst träfe die Skifahrt
+///   des Vorjahres).
+/// Mit ausgeblendeten Einträgen (PaymentRegister.remove): Die markierte
+/// Mail ist oft schon gelöscht, wenn die Erinnerung kommt.
+///
+/// Grenzen: Geschwister mit EINER gemeinsamen Adresse und gleicher
+/// schulweiter Forderung gelten als dasselbe Kind – der Hinweis erscheint
+/// dann auch beim zweiten Kind (der Verwendungszweck mit dem Namen steht
+/// bewusst nicht im Register). Deshalb nennt er das Datum der Markierung
+/// und lässt Kopierfelder und „Als bezahlt markieren“ unverändert.
+class PaymentSimilarity {
+  PaymentSimilarity(MailStore store, {DateTime? now})
+    : _keys = {
+        for (final a in store.accounts())
+          a.address: ([...a.accountIds]..sort()).join(','),
+      },
+      _marks = PaymentMarks(store.settings).all() {
+    for (final r in PaymentRegister(
+      store.settings,
+    ).entries(now: now, withRemoved: true)) {
+      final on = _marks[PaymentMarks.key(r.address, r.id)];
+      if (on != null) _paid.add((r, on));
+    }
+  }
+
+  final Map<String, String> _keys;
+  final Map<String, DateTime> _marks;
+  final List<(RegisteredPayment, DateTime)> _paid = [];
+
+  static DateTime _day(DateTime d) {
+    final l = d.toLocal();
+    return DateTime(l.year, l.month, l.day);
+  }
+
+  static int _days(DateTime a, DateTime b) =>
+      _day(a).difference(_day(b)).inHours.abs() ~/ 24;
+
+  DateTime? paidOn({
+    required String address,
+    required String id,
+    required int cents,
+    required String firstLabel,
+    required DateTime? due,
+    required DateTime? received,
+  }) {
+    // Selbst markiert: dann gilt die eigene Marke, kein Hinweis.
+    if (_marks.containsKey(PaymentMarks.key(address, id))) return null;
+    final owner = _keys[address] ?? address;
+    DateTime? best;
+    for (final (r, on) in _paid) {
+      if (r.address == address && r.id == id) continue;
+      if ((_keys[r.address] ?? r.address) != owner) continue;
+      if (r.cents != cents || r.firstLabel != firstLabel) continue;
+      final dues = due != null && r.due != null;
+      final recs = received != null && r.received != null;
+      if (!dues && !recs) continue;
+      if (dues && _days(due, r.due!) > paymentReminderDueDays) continue;
+      if (recs &&
+          (_day(r.received!).isAfter(_day(received)) ||
+              _days(received, r.received!) > paymentArchiveAfterDays)) {
+        continue;
+      }
+      if (best == null || on.isAfter(best)) best = on;
+    }
+    return best;
+  }
+}
+
+/// Einzelabfrage (Mailansicht); für Listen [PaymentSimilarity] einmal bauen.
 DateTime? similarPaidOn(
   MailStore store, {
   required String address,
   required String id,
   required int cents,
   required String firstLabel,
+  required DateTime? due,
   required DateTime? received,
-}) {
-  final keys = {
-    for (final a in store.accounts())
-      a.address: ([...a.accountIds]..sort()).join(','),
-  };
-  final owner = keys[address] ?? address;
-  final marks = PaymentMarks(store.settings);
-  DateTime? best;
-  for (final r in PaymentRegister(store.settings).entries()) {
-    if (r.address == address && r.id == id) continue;
-    if ((keys[r.address] ?? r.address) != owner) continue;
-    if (r.cents != cents || r.firstLabel != firstLabel) continue;
-    if (received != null &&
-        r.received != null &&
-        received.difference(r.received!).inDays.abs() >
-            paymentArchiveAfterDays) {
-      continue;
-    }
-    final on = marks.paidOn(r.address, r.id);
-    if (on != null && (best == null || on.isAfter(best))) best = on;
-  }
-  return best;
-}
+}) => PaymentSimilarity(store).paidOn(
+  address: address,
+  id: id,
+  cents: cents,
+  firstLabel: firstLabel,
+  due: due,
+  received: received,
+);
 
 /// Zahlungen für die Zeile auf „Heute“ des Kontos [accountId]: Frist heute
 /// bis in [paymentTodayDays] Tagen, nicht als bezahlt markiert, Adresse

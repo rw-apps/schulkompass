@@ -602,6 +602,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     _Entry e,
     DateTime now,
     Map<String, ({String? kids, int color})> owners,
+    PaymentSimilarity similar,
   ) => switch (e) {
     _PortalEntry(:final row) => MessageItem(
       id: row.item.id,
@@ -632,12 +633,12 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         // statt der Frist „Gleiche Zahlung markiert“ (similarPaidOn).
         date: switch (_marks.paidOn(source.address, mail.id)) {
           null
-              when similarPaidOn(
-                    _graph.store,
+              when similar.paidOn(
                     address: source.address,
                     id: mail.id,
                     cents: pay.totalCents,
                     firstLabel: pay.items.isEmpty ? '' : pay.items.first.label,
+                    due: pay.due,
                     received: mail.received,
                   ) !=
                   null =>
@@ -688,7 +689,10 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     final now = DateTime.now();
     final owners = _owners();
     final entries = _feed.visible;
-    final items = [for (final e in entries) _item(t, e.data, now, owners)];
+    final similar = PaymentSimilarity(_graph.store);
+    final items = [
+      for (final e in entries) _item(t, e.data, now, owners, similar),
+    ];
     final byId = {for (final (i, e) in entries.indexed) items[i].id: e.data};
     final unread = items.where((i) => i.unread).length;
     final page = widget.page;

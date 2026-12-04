@@ -413,10 +413,20 @@ class PaymentMarks {
   DateTime? paidOn(String address, String id) =>
       DateTime.tryParse(_all()[key(address, id)] ?? '');
 
+  /// Alle Marken auf einmal (Schlüssel [key]) – für viele Abfragen je Bild
+  /// (PaymentSimilarity, payments_route.dart).
+  Map<String, DateTime> all() => {
+    for (final e in _all().entries)
+      if (DateTime.tryParse(e.value) case final d?) e.key: d,
+  };
+
   void mark(String address, String id, DateTime? day) {
     final m = _all();
     if (day == null) {
       if (m.remove(key(address, id)) == null) return;
+      // Ohne Marke braucht es den ausgeblendeten Eintrag nicht mehr
+      // (PaymentRegister.remove).
+      PaymentRegister(settings).dropRemoved(address, id);
     } else {
       m[key(address, id)] =
           '${day.year.toString().padLeft(4, '0')}-'
@@ -506,27 +516,32 @@ class PaymentRegister {
   /// geliefert, auch wenn put() lange nicht lief (ruhiges Postfach) – die
   /// Frist aus PRIVACY.md gilt so immer (Datenschutzprüfung 04.12.26);
   /// gelöscht wird beim nächsten Schreiben.
-  List<RegisteredPayment> entries({DateTime? now}) => [
-    for (final e in _all().entries)
-      if (!_tooOld(e.value, now ?? DateTime.now()))
-        if (e.key.indexOf('|') case final i when i > 0)
-          if (e.value['c'] case final int cents)
-            RegisteredPayment(
-              address: e.key.substring(0, i),
-              id: e.key.substring(i + 1),
-              firstLabel: switch (e.value['l']) {
-                final String l => l,
-                _ => '',
-              },
-              count: switch (e.value['n']) {
-                final int n => n,
-                _ => 0,
-              },
-              cents: cents,
-              due: _parseDay(e.value['d']),
-              received: _parseDay(e.value['r']),
-            ),
-  ];
+  ///
+  /// [withRemoved]: auch ausgeblendete Einträge (Mail weg, aber als bezahlt
+  /// markiert; [remove]) – nur für den Erinnerungs-Hinweis.
+  List<RegisteredPayment> entries({DateTime? now, bool withRemoved = false}) =>
+      [
+        for (final e in _all().entries)
+          if (withRemoved || e.value['x'] != true)
+            if (!_tooOld(e.value, now ?? DateTime.now()))
+              if (e.key.indexOf('|') case final i when i > 0)
+                if (e.value['c'] case final int cents)
+                  RegisteredPayment(
+                    address: e.key.substring(0, i),
+                    id: e.key.substring(i + 1),
+                    firstLabel: switch (e.value['l']) {
+                      final String l => l,
+                      _ => '',
+                    },
+                    count: switch (e.value['n']) {
+                      final int n => n,
+                      _ => 0,
+                    },
+                    cents: cents,
+                    due: _parseDay(e.value['d']),
+                    received: _parseDay(e.value['r']),
+                  ),
+      ];
 
   static DateTime? _parseDay(Object? v) =>
       v is String ? DateTime.tryParse(v) : null;
@@ -597,9 +612,32 @@ class PaymentRegister {
   }
 
   /// Mail nicht mehr da (gelöscht, im Papierkorb): aus der Liste nehmen.
+  /// War sie als bezahlt markiert, bleibt der Eintrag ausgeblendet stehen
+  /// ('x', nicht in [entries]): Sonst fehlte der Erinnerungs-Hinweis
+  /// (similarPaidOn) genau im häufigen Fall „überwiesen, markiert, Mail
+  /// gelöscht, Erinnerung kommt“ (Nachprüfung 04.12.26). Er fällt mit der
+  /// 400-Tage-Frist, beim Zurücknehmen der Marke ([dropRemoved]) oder beim
+  /// Trennen weg; kommt die Mail zurück, macht [put] ihn wieder sichtbar.
   void remove(String address, String id) {
     final m = _all();
-    if (m.remove(PaymentMarks.key(address, id)) == null) return;
+    final k = PaymentMarks.key(address, id);
+    final e = m[k];
+    if (e == null || e['x'] == true) return;
+    if (PaymentMarks(settings).paidOn(address, id) != null) {
+      m[k] = {...e, 'x': true};
+    } else {
+      m.remove(k);
+    }
+    settings.setString(paymentRegisterKey, m.isEmpty ? null : jsonEncode(m));
+    paymentRevision.value++;
+  }
+
+  /// Ausgeblendeten Eintrag ganz löschen (Marke zurückgenommen).
+  void dropRemoved(String address, String id) {
+    final m = _all();
+    final k = PaymentMarks.key(address, id);
+    if (m[k]?['x'] != true) return;
+    m.remove(k);
     settings.setString(paymentRegisterKey, m.isEmpty ? null : jsonEncode(m));
     paymentRevision.value++;
   }
