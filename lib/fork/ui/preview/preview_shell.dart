@@ -714,20 +714,30 @@ class FloatingNavBar extends StatelessWidget {
               // Jedes Ziel bekommt ein Fünftel der Breite. Ursache: Mit freier
               // Breite lief die Leiste bei großer Systemschrift um bis zu 220 px
               // über („Nachrichten“, Test today_page_test, Schrift ×1,3).
-              child: Row(
-                children: [
-                  for (final (i, d) in items.indexed)
-                    Expanded(
-                      child: _NavItem(
-                        icon: i == selected ? d.iconSelected : d.icon,
-                        label: d.label,
-                        selected: i == selected,
-                        count: d.count,
-                        alert: d.alert,
-                        onTap: () => onSelect(i),
-                      ),
-                    ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final scale = _labelScale(
+                    context,
+                    k,
+                    c.maxWidth / items.length - 2 * Sp.xs,
+                  );
+                  return Row(
+                    children: [
+                      for (final (i, d) in items.indexed)
+                        Expanded(
+                          child: _NavItem(
+                            icon: i == selected ? d.iconSelected : d.icon,
+                            label: d.label,
+                            selected: i == selected,
+                            count: d.count,
+                            alert: d.alert,
+                            labelScale: scale,
+                            onTap: () => onSelect(i),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -738,6 +748,29 @@ class FloatingNavBar extends StatelessWidget {
 }
 
 extension on FloatingNavBar {
+  /// Gemeinsamer Faktor für ALLE Beschriftungen: so weit verkleinert, dass
+  /// die breiteste (fett wie gewählt) in [avail] passt, höchstens 1.
+  /// Ursache (Rundgang 04.12.26, Wunsch Reinhard): Jede Beschriftung
+  /// schrumpfte einzeln per FittedBox – „Nachrichten“ stand kleiner da als
+  /// „Heute“, bei großer Schrift deutlich. Grenze: Die FittedBox in
+  /// [_NavItem] bleibt für die Höhe (quer, sehr große Schrift).
+  double _labelScale(BuildContext context, Kit k, double avail) {
+    final scaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final d in items) {
+      final tp = TextPainter(
+        text: TextSpan(text: d.label, style: k.navLabel(true)),
+        textScaler: scaler,
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      if (tp.width > widest) widest = tp.width;
+      tp.dispose();
+    }
+    if (widest <= 0 || avail <= 0) return 1;
+    return (avail / widest).clamp(0.0, 1.0);
+  }
+
   /// Senkrechte Pille links. Der linke Systemrand (Kamera) kommt zum Abstand
   /// hinzu; oben und unten die Systemleisten. Jedes Ziel bekommt ein Fünftel
   /// der Höhe – wie unten ein Fünftel der Breite, damit große Systemschrift
@@ -776,6 +809,11 @@ extension on FloatingNavBar {
                         selected: i == selected,
                         count: d.count,
                         alert: d.alert,
+                        labelScale: _labelScale(
+                          context,
+                          k,
+                          Sz.navRailWidth - 2 * Sp.xs,
+                        ),
                         onTap: () => onSelect(i),
                       ),
                     ),
@@ -797,6 +835,7 @@ class _NavItem extends StatelessWidget {
     required this.onTap,
     this.count = 0,
     this.alert = false,
+    this.labelScale = 1,
   });
 
   final IconData icon;
@@ -805,6 +844,9 @@ class _NavItem extends StatelessWidget {
   final VoidCallback onTap;
   final int count;
   final bool alert;
+
+  /// Gemeinsamer Verkleinerungsfaktor aller Ziele (FloatingNavBar).
+  final double labelScale;
 
   @override
   Widget build(BuildContext context) {
@@ -858,7 +900,15 @@ class _NavItem extends StatelessWidget {
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(label, maxLines: 1, style: k.navLabel(selected)),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: k
+                        .navLabel(selected)
+                        .copyWith(
+                          fontSize: k.navLabel(selected).fontSize! * labelScale,
+                        ),
+                  ),
                 ),
               ),
             ],

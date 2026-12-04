@@ -1684,6 +1684,8 @@
   "notifyEventsInfo": "Am Abend vor dem Schultag (ab 19 Uhr) eine Meldung zu Arbeiten und Tests, Abgabefristen, schulfreien Tagen sowie zu Elternabend, Sprechtag, Ausflug, Wandertag, Klassenfahrt, Festen, Zeugnissen und Projekttagen.\n\nAndere Einträge stehen nur im Kalender.",
   "notifyNight": "Nachrichten auch nachts",
   "notifyNightDetail": "Dann ohne Ton",
+  "notifyHideLockScreen": "Nicht auf dem Sperrbildschirm",
+  "notifyHideLockScreenDetail": "Hinweise erst nach dem Entsperren lesbar; Ton bleibt",
   "hwExpiredLink": "{count, plural, =1{1 nicht abgehakte im Archiv} other{{count} nicht abgehakte im Archiv}}",
   "@hwExpiredLink": {
     "placeholders": {
@@ -2370,10 +2372,10 @@
   "payListSubject": "Zahlung: {title} · {amount} €",
   "@payListSubject": {"placeholders": {"title": {"type": "String"}, "amount": {"type": "String"}}},
   "payDateLong": "EEEE, d. MMMM y",
-  "summaryPaymentDue": "Zahlung {title} · {amount} € bis {date}",
-  "@summaryPaymentDue": {"placeholders": {"title": {"type": "String"}, "amount": {"type": "String"}, "date": {"type": "String"}}},
-  "summaryPayment": "Zahlung {title} · {amount} €",
-  "@summaryPayment": {"placeholders": {"title": {"type": "String"}, "amount": {"type": "String"}}},
+  "summaryPaymentDue": "Zahlung {title} bis {date}",
+  "@summaryPaymentDue": {"placeholders": {"title": {"type": "String"}, "date": {"type": "String"}}},
+  "summaryPayment": "Zahlung {title}",
+  "@summaryPayment": {"placeholders": {"title": {"type": "String"}}},
   "payHintMany": "{count} Zahlungen · {amount} €",
   "@payHintMany": {"placeholders": {"count": {"type": "int"}, "amount": {"type": "String"}}},
   "payHintNext": "nächste bis {date}",

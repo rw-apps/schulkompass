@@ -439,6 +439,9 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
                   settings: settings,
                   appletId: applet.appletPhpUrl,
                   multiAccount: accounts.length > 1,
+                  hideOnLockScreen: notifyHideLockScreen(
+                    container.read(sharedOverAccountSettingsProvider),
+                  ),
                 ),
               );
             } catch (e, s) {
@@ -529,6 +532,9 @@ class BackgroundTaskToolkit {
   final String appletId;
   final bool multiAccount;
 
+  /// Sperrbildschirm (notify_keys.dart notifyHideLockScreen).
+  final bool hideOnLockScreen;
+
   BackgroundTaskToolkit({
     required this.accountId,
     required this.username,
@@ -536,6 +542,7 @@ class BackgroundTaskToolkit {
     required this.settings,
     required this.appletId,
     this.multiAccount = false,
+    this.hideOnLockScreen = true,
   });
 
   /// Platform notification id: account + applet + local slot (0–9999).
@@ -587,8 +594,12 @@ class BackgroundTaskToolkit {
         // Betreffzeilen) gilt als vertraulich. Auf einem gesperrten Handy
         // zeigt Android dann nur den App-Namen (forkAppName) ohne Text, sofern unter
         // „Sperrbildschirm“ das Ausblenden sensibler Inhalte gewählt ist.
-        // Grenze: Mit „Alle Inhalte anzeigen“ entscheidet der Nutzer anders.
-        visibility: NotificationVisibility.private,
+        // Grenze: Mit „Alle Inhalte anzeigen“ entscheidet der Nutzer anders –
+        // dafür der Schalter der App (notifyHideLockScreen): an = gar nicht
+        // auf dem Sperrbildschirm.
+        visibility: hideOnLockScreen
+            ? NotificationVisibility.secret
+            : NotificationVisibility.private,
       );
       const iOSDetails = DarwinNotificationDetails(
         presentAlert: false,

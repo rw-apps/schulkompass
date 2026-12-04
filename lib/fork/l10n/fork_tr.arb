@@ -655,6 +655,8 @@
   "notifyEventsInfo": "Okul gününden önceki akşam (saat 19'dan itibaren) sınavlar, teslim tarihleri, tatil günleri ve veli toplantısı, görüşme günü, gezi, yürüyüş günü, sınıf gezisi, kutlamalar, karneler ve proje günleri hakkında bir bildirim.\n\nDiğer kayıtlar yalnızca takvimde görünür.",
   "notifyNight": "Mesajlar gece de",
   "notifyNightDetail": "O zaman sessiz",
+  "notifyHideLockScreen": "Kilit ekranında gizle",
+  "notifyHideLockScreenDetail": "Bildirimler yalnızca kilit açıldıktan sonra okunur; ses kalır",
   "hwExpiredLink": "{count, plural, =1{Arşivde işaretlenmemiş 1 ödev} other{Arşivde işaretlenmemiş {count} ödev}}",
   "@hwExpiredLink": {
     "placeholders": {
@@ -958,8 +960,8 @@
   "payGiroFailed": "GiroCode yüklenemedi.",
   "payListSubject": "Ödeme: {title} · {amount} €",
   "payDateLong": "d MMMM y, EEEE",
-  "summaryPaymentDue": "Ödeme {title} · {amount} € son tarih {date}",
-  "summaryPayment": "Ödeme {title} · {amount} €",
+  "summaryPaymentDue": "Ödeme {title} son tarih {date}",
+  "summaryPayment": "Ödeme {title}",
   "payHintMany": "{count} ödeme · {amount} €",
   "payHintNext": "sonraki son tarih {date}",
   "payDueUntil": "son tarih {date}",

@@ -7,6 +7,7 @@ import 'package:lanis/fork_identity.dart' show forkAppName;
 
 import '../l10n/l10n.dart';
 import '../widget/launch_target.dart';
+import 'notify_keys.dart' show notifyHideLockScreen;
 import 'notify_launch.dart' show notifyPayload;
 import '../ui/today/today_model.dart';
 import '../ui/today/today_page.dart' show dayDiff, relativeDay;
@@ -317,7 +318,9 @@ Future<void> showSummary(
           // Vertraulich wie die übrigen Hinweise: Auf dem Sperrbildschirm
           // zeigt Android den Inhalt nur, wenn „sensible Inhalte“ nicht
           // ausgeblendet sind; sonst nur den App-Namen (forkAppName).
-          visibility: NotificationVisibility.private,
+          visibility: notifyHideLockScreen(shared)
+              ? NotificationVisibility.secret
+              : NotificationVisibility.private,
         ),
       ),
       // Antippen: Heute, ohne ein Kind zu wählen – die Meldung nennt alle

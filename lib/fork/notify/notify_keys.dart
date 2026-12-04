@@ -53,3 +53,18 @@ bool startRunDue(DateTime? lastRun, DateTime now, Duration interval) {
   if (lastRun == null || lastRun.isAfter(now)) return true;
   return now.difference(lastRun) >= interval;
 }
+
+/// „Inhalte auf dem Sperrbildschirm ausblenden“ (Wunsch 04.12.26, nach
+/// Gesamtprüfung Bereich 3). Ursache: Hinweise nennen Lehrkräfte,
+/// Betreffzeilen und Fächer; mit der Android-Einstellung „Alle Inhalte
+/// anzeigen“ stand das bisher auf dem gesperrten Handy. An: Die Meldungen
+/// erscheinen auf dem Sperrbildschirm gar nicht (NotificationVisibility
+/// .secret), Ton und Vibration bleiben; nach dem Entsperren stehen sie
+/// vollständig in der Leiste. Grenze: Eine neutrale Zeile wie „3 Hinweise“
+/// auf dem Sperrbildschirm (Android publicVersion) bietet
+/// flutter_local_notifications 21 nicht an. Standard an – Datenschutz
+/// zuerst; wer es anders will, schaltet es aus.
+const notifyHideLockScreenKey = 'fork-notify/hide-lock-screen';
+
+bool notifyHideLockScreen(TypedSettings shared) =>
+    shared.getBool(notifyHideLockScreenKey) ?? true;

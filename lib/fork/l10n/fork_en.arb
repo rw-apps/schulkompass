@@ -655,6 +655,8 @@
   "notifyEventsInfo": "The evening before a school day (from 7 pm), a notification about tests, deadlines, days off and events such as parents' evenings, consultation days, trips, hiking days, class trips, celebrations, report cards and project days.\n\nOther entries only appear in the calendar.",
   "notifyNight": "Messages at night too",
   "notifyNightDetail": "Then without sound",
+  "notifyHideLockScreen": "Hide on lock screen",
+  "notifyHideLockScreenDetail": "Notifications readable only after unlocking; sound stays",
   "hwExpiredLink": "{count, plural, =1{1 not ticked off in the archive} other{{count} not ticked off in the archive}}",
   "@hwExpiredLink": {
     "placeholders": {
@@ -958,8 +960,8 @@
   "payGiroFailed": "Could not load the GiroCode.",
   "payListSubject": "Payment: {title} · {amount} €",
   "payDateLong": "EEEE, MMMM d, y",
-  "summaryPaymentDue": "Payment {title} · {amount} € due {date}",
-  "summaryPayment": "Payment {title} · {amount} €",
+  "summaryPaymentDue": "Payment {title} due {date}",
+  "summaryPayment": "Payment {title}",
   "payHintMany": "{count} payments · {amount} €",
   "payHintNext": "next due {date}",
   "payDueUntil": "due {date}",

@@ -143,16 +143,14 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
 
 /// „Zahlung Skifahrt Klasse 8 · 280,00 € bis Fr 15.1.“ – ohne Frist ohne
 /// „bis …“.
+/// Ohne Betrag (Wunsch 04.12.26 nach Gesamtprüfung Bereich 3): Eine
+/// Benachrichtigung kann auf dem Sperrbildschirm stehen; Betrag und
+/// Verwendungszweck gehören in die App (Zahlungskarte, Übersicht).
 String paymentSummaryText(ForkL10n t, PaymentPreview p) {
   final title = paymentTitle(t, p.items);
-  final amount = formatCents(p.totalCents);
   return switch (p.due) {
-    final d? => t.summaryPaymentDue(
-      title,
-      amount,
-      formatDate(t, t.dateShort, d),
-    ),
-    null => t.summaryPayment(title, amount),
+    final d? => t.summaryPaymentDue(title, formatDate(t, t.dateShort, d)),
+    null => t.summaryPayment(title),
   };
 }
 

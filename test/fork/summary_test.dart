@@ -1,6 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/notify/notify_keys.dart';
 import 'package:lanis/fork/notify/summary.dart';
 import 'package:lanis/fork/ui/today/today_model.dart';
 import 'package:liblanis/liblanis.dart' show TypedSettings;
@@ -192,12 +193,14 @@ void main() {
 
 class _Plugin implements FlutterLocalNotificationsPlugin {
   final loud = <bool>[];
+  final visibility = <NotificationVisibility?>[];
   var active = false;
   @override
   dynamic noSuchMethod(Invocation i) {
     if (i.memberName == #show) {
       final d = i.namedArguments[#notificationDetails] as NotificationDetails;
       loud.add(!(d.android?.silent ?? false));
+      visibility.add(d.android?.visibility);
       active = true;
       return Future<void>.value();
     }
@@ -238,5 +241,22 @@ void mainAlerted() {
     await showSummary(s, de, plugin: p);
     // Kein neuer lauter Aufruf (vorher: zweites `true`).
     expect(p.loud, [true]);
+  });
+
+  test('Sperrbildschirm: standardmäßig ausgeblendet, abschaltbar', () async {
+    final s = mem();
+    final p = _Plugin();
+    const item = SummaryItem(
+      key: 'c|1|x',
+      kind: SummaryKind.cancelled,
+      name: '',
+      text: 'Musik fällt aus',
+    );
+    putSummaryItems(s, '1/plan', const [item]);
+    await showSummary(s, de, plugin: p);
+    expect(p.visibility.last, NotificationVisibility.secret);
+    s.setBool(notifyHideLockScreenKey, false);
+    await showSummary(s, de, alert: false, plugin: p);
+    expect(p.visibility.last, NotificationVisibility.private);
   });
 }

@@ -658,7 +658,7 @@ void main() {
       );
       expect(
         r[1]!.single.line(de, DateTime(2026, 12, 3)),
-        startsWith('Lena: Zahlung Skifahrt Klasse 8 · 280,00 € bis '),
+        startsWith('Lena: Zahlung Skifahrt Klasse 8 bis '),
       );
       // Die ungelesene Zahlungsmail kommt gleich mit (nicht erst über den
       // Suchindex).

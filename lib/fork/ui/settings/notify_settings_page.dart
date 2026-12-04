@@ -129,6 +129,14 @@ class _NotifySettingsPageState extends ConsumerState<NotifySettingsPage> {
               onChanged: (v) =>
                   setState(() => shared.setBool(notifyNightMessagesKey, v)),
             ),
+            // Wunsch 04.12.26 (notify_keys.dart notifyHideLockScreen).
+            SettingsSwitchRow(
+              label: t.notifyHideLockScreen,
+              detail: t.notifyHideLockScreenDetail,
+              value: notifyHideLockScreen(shared),
+              onChanged: (v) =>
+                  setState(() => shared.setBool(notifyHideLockScreenKey, v)),
+            ),
           ],
         ),
         for (final (id, name, _, offered) in accounts)
