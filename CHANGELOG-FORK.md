@@ -1,5 +1,12 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9530** – Datenschutz auf dem Sperrbildschirm, ruhigerer Abruf
+
+- **Sperrbildschirm:** Neuer Schalter „Nicht auf dem Sperrbildschirm“ (Benachrichtigungen → Was und wann, Standard an): Hinweise erscheinen erst nach dem Entsperren, Ton bleibt. Zahlungen stehen in Benachrichtigungen ohne Betrag.
+- **Leiste:** Der Reiter heißt „Post“; alle Beschriftungen sind gleich groß.
+- **Abruf:** Morgens 6–8 Uhr stündlich, sonst alle 2 Stunden (vorher stündlich); der Abruf nach dem Öffnen startet zufällig 10 s bis 3 min später. Erst Vertretungen und Nachrichten für alle Kinder samt Sammelmeldung, danach Dateien, Wahlen und Kursmappen.
+- **Fehlerprotokoll:** Der Hintergrund schreibt eine eigene Datei; nichts geht mehr verloren, wenn App und Hintergrund gleichzeitig laufen.
+
 **4.1.0+9529** – Benachrichtigungen: Korrekturen nach einer Gesamtprüfung
 
 - **Essen bestellen bei Geschwistern:** Die Erinnerung nennt das richtige Kind und klingelt nach dem Öffnen der App nicht erneut.

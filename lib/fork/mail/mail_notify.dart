@@ -141,7 +141,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
   return out;
 }
 
-/// „Zahlung Skifahrt Klasse 8 · 280,00 € bis Fr 15.1.“ – ohne Frist ohne
+/// „Zahlung Skifahrt Klasse 8 bis Fr 15.1.“ – ohne Frist ohne
 /// „bis …“.
 /// Ohne Betrag (Wunsch 04.12.26 nach Gesamtprüfung Bereich 3): Eine
 /// Benachrichtigung kann auf dem Sperrbildschirm stehen; Betrag und

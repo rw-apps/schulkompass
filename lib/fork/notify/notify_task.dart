@@ -583,6 +583,10 @@ Future<void> _courseNews({
   final parser = container.read(lessonsStudentParserProvider);
   final pages = <String, DetailedLesson>{};
   for (final c in items) {
+    // Frist des zweiten Durchgangs (background_service.dart _extrasUntil):
+    // lieber abbrechen und beim nächsten Lauf ganz neu als eine halbe
+    // Übersicht speichern (fehlende Seiten sähen wie Änderungen aus).
+    if (tools.pastDeadline) return;
     try {
       pages[c.id] = await parser.getDetailedCourseView(
         courseUrl(c.id, firstHalf: false),

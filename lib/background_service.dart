@@ -42,7 +42,7 @@ Future<void> _onBackgroundFetchTimeout(String taskId) async {
 }
 
 /// [inApp]: Lauf im Prozess der geöffneten App (BackgroundFetch.configure,
-/// auch der Einmal-Lauf 10 s nach dem Start), nicht headless.
+/// auch der Einmal-Lauf nach dem Start, startRunDelay), nicht headless.
 Future<void> _runFetchTask(
   String taskId, {
   required bool timeout,
@@ -84,7 +84,7 @@ Future<void> _setupQueue = Future<void>.value();
 /// (fork/ui/settings/settings_page.dart) [refreshBackgroundService] auf.
 /// Aufrufe laufen nacheinander ([_setupQueue]); ist die Abfrage mit gleichem
 /// Abstand schon eingerichtet ([_configuredInterval]), entfallen configure
-/// und der Einmal-Lauf nach 10 s – sonst meldete jeder Aufruf alle Konten
+/// und der Einmal-Lauf nach dem Start – sonst meldete jeder Aufruf alle Konten
 /// erneut an. Grenze: Ein Abstand ist im Fork nicht einstellbar; geändert
 /// wird er nur über die Lanis-Einstellung `notifications-target-interval-…`.
 Future<void> setupBackgroundService() {
@@ -115,7 +115,7 @@ Future<void> _setupBackgroundService() async {
 
   // Fork: removeLegacyV3StorageArtifacts nur noch einmal je App-Start in
   // main.dart. Ursache (Prüfung 27.10.26): lief dreimal je Start (main, hier,
-  // im Einmal-Lauf nach 10 s) und las jedes Mal den sicheren Speicher.
+  // im Einmal-Lauf nach dem Start) und las jedes Mal den sicheren Speicher.
   // Grenze: Headless-Läufe räumen nicht mehr auf; die Reste (v3-Dateien,
   // `encryption_key`) stören dort nicht und gehen beim nächsten Öffnen.
   final overrides = await bootstrapLanisClient(forApp: false);
@@ -171,7 +171,7 @@ Future<void> _setupBackgroundService() async {
         _onBackgroundFetchTimeout,
       );
 
-      // Fork: Einmal-Lauf nach 10 s nur, wenn der letzte vollständige Lauf
+      // Fork: Einmal-Lauf nach dem Start nur, wenn der letzte vollständige Lauf
       // fehlt oder einen Abstand zurückliegt (startRunDue, notify_keys.dart).
       // Ursache (Prüfung 27.10.26, Befund 9): Er kam nach JEDEM App-Start
       // und meldete alle Konten ein zweites Mal an. Grenze: Zeitfenster und
@@ -226,8 +226,11 @@ Future<void> initializeNotifications() async {
 const _runLockKey = 'fork/bg-run-since';
 
 /// Bis hierher (ab Laufbeginn) darf der zweite Durchgang laufen – mit
-/// Abstand zum Ende eines Android-Jobs (_runLockFor).
-const _extrasUntil = Duration(minutes: 7);
+/// Abstand zum Ende eines Android-Jobs (_runLockFor) für das Abmelden. Die
+/// Kursmappen prüfen die Frist auch zwischen den Seiten
+/// (BackgroundTaskToolkit.pastDeadline). Grenze: Eine einzelne Anfrage
+/// (bis 30 s, session_guard.dart) kann sie überziehen.
+const _extrasUntil = Duration(minutes: 6);
 
 /// Länger dauert ein Lauf nicht: Android beendet einen JobScheduler-Job
 /// nach höchstens 10 Minuten (Android-Doku JobService/JobScheduler);
@@ -259,7 +262,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
     final overrides = await bootstrapLanisClient(forApp: false);
     final container = ProviderContainer(overrides: overrides);
     // Fork: Riegel gegen gleichzeitige Läufe (Gesamtprüfung Bereich 3,
-    // 04.12.26). Ursache: Der Einmal-Lauf 10 s nach dem Start (eigene
+    // 04.12.26). Ursache: Der Einmal-Lauf nach dem Start (eigene
     // Task-ID) und die regelmäßige Abfrage sind getrennte Jobs; liefen zwei
     // zugleich, meldeten beide jedes Konto an, und zwei showSummary konnten
     // dieselbe neue Zeile beide mit Ton zeigen. Der Zeitstempel liegt in der
@@ -383,8 +386,8 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // kam. Die Sitzungen bleiben dafür bis zum Schluss offen (open).
       // Grenze: Was im zweiten Durchgang nicht mehr drankommt, holt der
       // nächste fällige Lauf nach.
-      final runStarted = DateTime.now();
-      final deferred = <Future<void> Function()>[];
+      var anyLogin = false;
+      final deferred = <(int, Future<void> Function())>[];
       final open = <(ProviderContainer, bool)>[];
       try {
         for (final summary in accounts) {
@@ -450,6 +453,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
                       .authenticate(withoutData: true),
                 );
                 authenticated = true;
+                anyLogin = true;
                 await restoreLastLogin(db, account.localId, before);
               }
 
@@ -479,6 +483,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
                       container.read(sharedOverAccountSettingsProvider),
                     ),
                     deferred: deferred,
+                    deadline: started.add(_extrasUntil),
                   ),
                 );
               } catch (e, s) {
@@ -500,13 +505,19 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
         // sonst fehlte morgens der Vertretungsplan bis zum nächsten Takt;
         // gescheiterte Anmeldungen einzelner Konten zählen mit – der Lauf hat
         // sie versucht, der nächste Takt versucht es wieder.
-        if (inWindow) {
-          noteFullRun(sharedPolicy, DateTime.now());
-        } else {
-          // Nachts eigener Zeitstempel für den Turnus (fullRunInterval).
+        //
+        // Turnus (fullRunInterval): ab Laufbeginn ([started]) gemessen, sonst
+        // fräße die Laufzeit den Spielraum, und morgens fiele ein Lauf aus
+        // (Nachprüfung 04.12.26). Nur, wenn sich mindestens ein Konto
+        // anmelden ließ: Bei gestörtem Portal versucht es der nächste Takt
+        // (stündlich) wieder, statt 2 Stunden zu warten.
+        if (anyLogin && inWindow) {
+          noteFullRun(sharedPolicy, started);
+        } else if (anyLogin) {
+          // Nachts eigener Zeitstempel für den Turnus.
           sharedPolicy.setString(
             notifyLastNightRunKey,
-            DateTime.now().toIso8601String(),
+            started.toIso8601String(),
           );
         }
 
@@ -521,11 +532,18 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
           parents: _parentIds(accounts),
         );
 
-        // Fork: zweiter Durchgang (siehe oben), je Aufgabe abgesichert.
-        for (final job in deferred) {
-          if (DateTime.now().difference(runStarted) > _extrasUntil) {
+        // Fork: zweiter Durchgang (siehe oben), je Aufgabe abgesichert. Vor
+        // jeder Aufgabe erneut: Frist, Konto noch da, Meldungen noch erlaubt
+        // (Abmelden während des Laufs, Gesamtprüfung Bereich 3).
+        for (final (id, job) in deferred) {
+          if (DateTime.now().isAfter(started.add(_extrasUntil))) {
             backgroundLogger.w('Extras skipped: time budget used');
             break;
+          }
+          if (await db.getAccount(id) == null) continue;
+          if (TypedSettings.account(db, id).getBool('notifications-allow') ==
+              false) {
+            continue;
           }
           try {
             await job();
@@ -596,15 +614,24 @@ class BackgroundTaskToolkit {
   /// Sperrbildschirm (notify_keys.dart notifyHideLockScreen).
   final bool hideOnLockScreen;
 
-  /// Zweiter Durchgang (callbackDispatcher); null = sofort ausführen.
-  final List<Future<void> Function()>? deferred;
+  /// Zweiter Durchgang (callbackDispatcher), je Eintrag mit Konto;
+  /// null = sofort ausführen.
+  final List<(int, Future<void> Function())>? deferred;
+
+  /// Ende des zweiten Durchgangs (callbackDispatcher, _extrasUntil).
+  final DateTime? deadline;
+
+  bool get pastDeadline {
+    final d = deadline;
+    return d != null && DateTime.now().isAfter(d);
+  }
 
   /// Weniger Dringendes (Dateispeicher, Wahlen, Kursmappen) in den zweiten
   /// Durchgang legen – oder sofort, wenn es keinen gibt (Tests).
   Future<void> later(Future<void> Function() job) async {
     final d = deferred;
     if (d == null) return job();
-    d.add(job);
+    d.add((accountId, job));
   }
 
   BackgroundTaskToolkit({
@@ -616,6 +643,7 @@ class BackgroundTaskToolkit {
     this.multiAccount = false,
     this.hideOnLockScreen = true,
     this.deferred,
+    this.deadline,
   });
 
   /// Platform notification id: account + applet + local slot (0–9999).

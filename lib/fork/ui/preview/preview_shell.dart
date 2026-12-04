@@ -298,6 +298,7 @@ class _PreviewShellState extends State<PreviewShell> {
       // großer Schrift nicht mehr mit. Die Seite heißt weiter „Nachrichten“.
       t.navMessagesShort,
       count: b.unread,
+      semanticLabel: t.navMessages,
     ),
     NavDest(Icons.more_horiz, Icons.more_horiz, t.navMore),
   ];
@@ -732,6 +733,7 @@ class FloatingNavBar extends StatelessWidget {
                           child: _NavItem(
                             icon: i == selected ? d.iconSelected : d.icon,
                             label: d.label,
+                            semanticLabel: d.semanticLabel,
                             selected: i == selected,
                             count: d.count,
                             alert: d.alert,
@@ -781,6 +783,7 @@ extension on FloatingNavBar {
   /// nicht überläuft (Beschriftung schrumpft per FittedBox in _NavItem).
   Widget _rail(BuildContext context, Kit k) {
     final pad = MediaQuery.paddingOf(context);
+    final scale = _labelScale(context, k, Sz.navRailWidth - 2 * Sp.xs);
     return ColoredBox(
       color: k.p.bg,
       child: Padding(
@@ -810,14 +813,11 @@ extension on FloatingNavBar {
                       child: _NavItem(
                         icon: i == selected ? d.iconSelected : d.icon,
                         label: d.label,
+                        semanticLabel: d.semanticLabel,
                         selected: i == selected,
                         count: d.count,
                         alert: d.alert,
-                        labelScale: _labelScale(
-                          context,
-                          k,
-                          Sz.navRailWidth - 2 * Sp.xs,
-                        ),
+                        labelScale: scale,
                         onTap: () => onSelect(i),
                       ),
                     ),
@@ -840,6 +840,7 @@ class _NavItem extends StatelessWidget {
     this.count = 0,
     this.alert = false,
     this.labelScale = 1,
+    this.semanticLabel,
   });
 
   final IconData icon;
@@ -852,6 +853,8 @@ class _NavItem extends StatelessWidget {
   /// Gemeinsamer Verkleinerungsfaktor aller Ziele (FloatingNavBar).
   final double labelScale;
 
+  final String? semanticLabel;
+
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
@@ -859,7 +862,7 @@ class _NavItem extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      label: label,
+      label: semanticLabel ?? label,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(Rad.navItem),
@@ -931,11 +934,16 @@ class NavDest {
     this.label, {
     this.count = 0,
     this.alert = false,
+    this.semanticLabel,
   });
 
   final IconData icon;
   final IconData iconSelected;
   final String label;
+
+  /// Für Bildschirmleser, wenn die sichtbare Beschriftung gekürzt ist
+  /// („Post“ → „Nachrichten“, wie die Seite heißt).
+  final String? semanticLabel;
 
   /// Zahl an der Marke (0 = keine).
   final int count;

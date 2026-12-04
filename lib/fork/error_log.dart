@@ -122,23 +122,40 @@ class ErrorLog {
   /// Eigene Einträge, in der App zusammen mit denen des Hintergrunds
   /// ([attachSibling]) – gleiche Fehler zusammengezählt, nichts gespeichert.
   List<ErrorRecord> get records {
-    final s = _sibling;
-    if (s == null) return List.unmodifiable(_records);
     final all = List.of(_records);
-    try {
-      if (s.existsSync()) {
-        final v = jsonDecode(s.readAsStringSync());
-        if (v is List) {
-          for (final j in v.whereType<Map<String, dynamic>>()) {
-            _mergeInto(all, ErrorRecord.fromJson(j));
-          }
-        }
-      }
-    } catch (_) {
-      // Unlesbar – nur die eigenen.
+    for (final r in _siblingRecords()) {
+      _mergeInto(all, r);
     }
     return List.unmodifiable(all);
   }
+
+  /// Einträge der Datei des Hintergrunds, gelesen nur bei geänderter Datei
+  /// (Änderungszeit, Größe) – [records] wird je Bild mehrfach gefragt.
+  List<ErrorRecord> _siblingRecords() {
+    final s = _sibling;
+    if (s == null) return const [];
+    try {
+      if (!s.existsSync()) return const [];
+      final stat = s.statSync();
+      final stamp = '${stat.modified.microsecondsSinceEpoch}/${stat.size}';
+      if (stamp == _siblingStamp) return _siblingCache;
+      final out = <ErrorRecord>[];
+      final v = jsonDecode(s.readAsStringSync());
+      if (v is List) {
+        for (final j in v.whereType<Map<String, dynamic>>()) {
+          out.add(ErrorRecord.fromJson(j));
+        }
+      }
+      _siblingStamp = stamp;
+      _siblingCache = out;
+      return out;
+    } catch (_) {
+      return const []; // Unlesbar – nur die eigenen.
+    }
+  }
+
+  String? _siblingStamp;
+  List<ErrorRecord> _siblingCache = const [];
 
   /// Getrennte Datei des Hintergrundlaufs festlegen (nur in der App).
   /// Ursache (Gesamtprüfung Bereich 3, 04.12.26, Entscheidung Reinhard):
@@ -148,14 +165,17 @@ class ErrorLog {
   /// ohne Zurückschreiben, daher keine verdoppelten Zähler (Fehlerbericht
   /// 21.10.26). Grenze: Der Lauf im Prozess der geöffneten App schreibt in
   /// die Datei der App.
-  void attachSibling(File? file) => _sibling = file;
+  void attachSibling(File? file) {
+    _sibling = file;
+    _siblingStamp = null;
+  }
 
   /// Datei festlegen und Gespeichertes laden; vor dem ERSTEN Festlegen
   /// Erfasstes bleibt und wird dazugezählt.
   ///
-  /// Ein weiteres Festlegen (die Hintergrundprüfung startet die App-Dienste
-  /// je Lauf neu, background_service.dart → bootstrapLanisClient) liest nur
-  /// neu ein. Ursache (Fehlerbericht 21.10.26: „67108864×“ = 2^26): Vorher
+  /// Ein weiteres Festlegen liest nur neu ein (früher je Hintergrundlauf
+  /// im Prozess der App; seit 04.12.26 behält dieser die Datei der App,
+  /// lanis_bootstrap.dart attached). Ursache (Fehlerbericht 21.10.26: „67108864×“ = 2^26): Vorher
   /// wurde die Datei jedes Mal mit dem schon geladenen, gleichen Stand
   /// zusammengezählt – jede Zahl verdoppelte sich je Lauf. Grenze: Schreiben
   /// App und Hintergrund gleichzeitig, gewinnt der letzte Stand.
@@ -226,6 +246,7 @@ class ErrorLog {
     try {
       _sibling?.deleteSync();
     } catch (_) {}
+    _siblingStamp = null;
   }
 
   void _merge(ErrorRecord r) => _mergeInto(_records, r);
@@ -266,7 +287,10 @@ class ErrorLog {
     final b = StringBuffer()
       ..writeln('$forkAppName-App – Fehlerbericht (ohne Inhalte)')
       ..writeln('System: $os');
-    for (final r in _records) {
+    // Mit den Einträgen des Hintergrunds (records) – sonst fehlten sie im
+    // Bericht, report_relay merkte sie aber als gesendet (Nachprüfung
+    // 04.12.26).
+    for (final r in records) {
       b
         ..writeln()
         ..writeln('${r.version} · ${r.area} · ${r.type} · ${r.count}×')
