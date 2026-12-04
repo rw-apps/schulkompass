@@ -565,6 +565,7 @@ class PaymentRegister {
       v['l'] = old['l'];
       v['n'] = old['n'];
       v['c'] = old['c'];
+      if (old['d'] != null) v['d'] = old['d'];
     }
     if (old != null && v['d'] == null && old['d'] != null) v['d'] = old['d'];
     final before = m.length;

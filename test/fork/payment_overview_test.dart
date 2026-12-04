@@ -166,6 +166,41 @@ void main() {
     expect(todayPayments(store, 1, now), isEmpty);
   });
 
+  test('Zusammenfassen: je Kind getrennt, ohne Frist nach Eingangstag', () {
+    RegisteredPayment r(
+      String addr,
+      String id, {
+      DateTime? due,
+      DateTime? rec,
+    }) => RegisteredPayment(
+      address: addr,
+      id: id,
+      firstLabel: 'Kopiergeld',
+      count: 1,
+      cents: 1000,
+      due: due,
+      received: rec,
+    );
+    final due = DateTime(2027, 1, 30);
+    final names = {'a': 'Lena', 'b': 'Tim', 'c': 'Lena'};
+    final d = distinctPayments(
+      [
+        r('a', '1', due: due),
+        r('b', '2', due: due),
+        r('c', '3', due: due), // zweite Adresse am selben Kind
+        r('a', 'm1', rec: DateTime(2026, 11, 1)),
+        r('a', 'm2', rec: DateTime(2026, 12, 1)),
+      ],
+      (_) => false,
+      owner: (x) => names[x.address]!,
+    );
+    expect(d.length, 4);
+    expect(d.where((x) => x.due != null).map((x) => names[x.address]).toSet(), {
+      'Lena',
+      'Tim',
+    });
+  });
+
   test(
     'Hintergrund: Treffer im Papierkorb nehmen die Zahlung heraus',
     () async {

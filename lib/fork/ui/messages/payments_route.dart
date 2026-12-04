@@ -40,16 +40,26 @@ Map<String, ({String names, int color})> paymentOwners(
 /// gleiche Frist, gleicher erster Posten (Nachprüfung 04.12.26 – „2
 /// Zahlungen · 560 €“ statt 280 € verleitete zum Doppelzahlen). Ist eins
 /// der Doppel als bezahlt markiert, vertritt es die Zahlung; sonst die
-/// neueste Mail. Grenze: Zwei wirklich verschiedene Zahlungen mit genau
-/// diesen drei gleichen Angaben (Geschwister, dieselbe Fahrt, eine
-/// gemeinsame Adresse) stehen ebenfalls nur einmal da.
+/// neueste Mail. [owner] trennt nach Kindern: Geschwister mit je eigener
+/// Adresse und derselben schulweiten Forderung bleiben zwei Zahlungen
+/// (zweite Nachprüfung 04.12.26). Ohne Frist zählt der Eingangstag mit,
+/// sonst verschmölzen wiederkehrende Beträge. Grenze: Geschwister mit
+/// EINER gemeinsamen Adresse und gleicher Forderung stehen nur einmal da.
 List<RegisteredPayment> distinctPayments(
   Iterable<RegisteredPayment> all,
-  bool Function(RegisteredPayment) paid,
-) {
+  bool Function(RegisteredPayment) paid, {
+  String Function(RegisteredPayment)? owner,
+}) {
   final groups = <String, List<RegisteredPayment>>{};
   for (final r in all) {
-    groups.putIfAbsent('${r.cents}|${r.due}|${r.firstLabel}', () => []).add(r);
+    final day = r.due ?? r.received;
+    groups
+        .putIfAbsent(
+          '${owner?.call(r) ?? ''}|${r.cents}|${r.due == null ? 'r' : 'd'}'
+          '$day|${r.firstLabel}',
+          () => [],
+        )
+        .add(r);
   }
   return [
     for (final g in groups.values)
@@ -66,7 +76,10 @@ List<RegisteredPayment> distinctPayments(
 /// bis in [paymentTodayDays] Tagen, nicht als bezahlt markiert, Adresse
 /// noch verbunden. Eine gemeinsame Adresse von Geschwistern zählt nur beim
 /// ersten zugeordneten Konto – wie die Benachrichtigung (mail_notify.dart);
-/// die Übersicht nennt beide Namen.
+/// die Übersicht nennt beide Namen. Grenze: Die Benachrichtigung nimmt das
+/// erste Konto mit erlaubter Mail-Benachrichtigung, „Heute“ das erste
+/// verbundene; zeigt „Heute“ dieses Konto nicht als Karte, steht die Zeile
+/// nur in der Übersicht.
 List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
   final addresses = {
     for (final a in store.accounts())
@@ -139,6 +152,7 @@ class _LivePaymentsState extends State<_LivePayments> {
       for (final r in distinctPayments(
         PaymentRegister(store.settings).entries(),
         (r) => marks.paidOn(r.address, r.id) != null,
+        owner: (r) => owners[r.address]?.names ?? r.address,
       ))
         // Nur verbundene Adressen (getrennte räumt MailStore.unlink ab).
         if (owners[r.address] case final o?)

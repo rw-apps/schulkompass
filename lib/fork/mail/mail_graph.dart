@@ -406,28 +406,29 @@ class MailGraph {
     },
   );
 
-  /// Kennungen der Ordner Gelöscht, Gesendet, Entwürfe einer Adresse (je
-  /// Lauf einmal geholt).
-  final _skipFolders = <String, Future<Set<String>>>{};
+  /// Kennungen der Ordner Gelöscht, Gesendet, Entwürfe einer Adresse,
+  /// gleichzeitig geholt. Gemerkt nur, wenn alle drei kamen – nach einem
+  /// Fehler fragt der nächste Aufruf neu. Grenze: Nur der Hintergrundlauf
+  /// sucht Zahlungen (mail_notify.dart syncPayments, je Lauf eine eigene
+  /// MailGraph), der Speicher hält also höchstens einen Lauf lang.
+  final _skipFolders = <String, Set<String>>{};
 
-  Future<Set<String>> _skipFolderIds(String address) =>
-      _skipFolders[address] ??= () async {
-        final ids = <String>{};
-        for (final name in ['deleteditems', 'sentitems', 'drafts']) {
-          try {
-            final j = await _json(
-              address,
-              '/me/mailFolders/$name',
-              query: {r'$select': 'id'},
-            );
-            if (j['id'] case final String id) ids.add(id);
-          } catch (_) {
-            // Ohne diesen Ordner: seine Mails zählen mit (zusammengefasst
-            // werden Doppel ohnehin, payments_route.dart).
-          }
-        }
-        return ids;
-      }();
+  Future<Set<String>> _skipFolderIds(String address) async {
+    if (_skipFolders[address] case final known?) return known;
+    final found = await Future.wait([
+      for (final name in ['deleteditems', 'sentitems', 'drafts'])
+        _json(
+          address,
+          '/me/mailFolders/$name',
+          query: {r'$select': 'id'},
+        ).then((j) => j['id'] as String?, onError: (Object _) => null),
+    ]);
+    // Ohne einen Ordner zählen seine Mails mit (Doppel fasst
+    // payments_route.dart distinctPayments ohnehin zusammen).
+    final ids = {...found.nonNulls};
+    if (ids.length == 3) _skipFolders[address] = ids;
+    return ids;
+  }
 
   /// Zahlungsaufforderungen im ganzen Postfach (Graph-Suche, alle Ordner,
   /// höchstens [top]) mit Vorschau – für die Übersicht „Zahlungen“ auch
