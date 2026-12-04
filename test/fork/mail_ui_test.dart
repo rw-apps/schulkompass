@@ -8,9 +8,11 @@ import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/mail_access.dart';
 import 'package:lanis/fork/mail/mail_graph.dart';
 import 'package:lanis/fork/mail/mail_store.dart';
+import 'package:lanis/fork/mail/payment_request.dart' show PaymentRegister;
 import 'package:lanis/fork/ui/live/family.dart';
 import 'package:lanis/fork/ui/live/live_data.dart';
 import 'package:lanis/fork/ui/messages/live_messages_page.dart';
+import 'package:lanis/fork/ui/settings/mail_test_page.dart';
 import 'package:liblanis/liblanis.dart';
 
 import 'mail_data_test.dart' show FakeAdapter, memSettings, tokenPath;
@@ -601,6 +603,90 @@ void main() {
   Map<String, dynamic> body(String pathEnd) =>
       ad.calls.lastWhere((c) => c.uri.path.endsWith(pathEnd)).data
           as Map<String, dynamic>;
+
+  testWidgets('Zahlung im Papierkorb: beim Öffnen aus der Übersicht', (
+    t,
+  ) async {
+    final preview = pay.lined.replaceAll(RegExp(r'\s+'), ' ');
+    final summary = {
+      ..._mail(
+        'z1',
+        'Musterschule: Zahlungsaufforderung',
+        '2026-10-20T08:00:00Z',
+      ),
+      'bodyPreview': preview.substring(0, 255),
+    };
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) => {
+      'value': [summary],
+    };
+    // Inzwischen in Outlook gelöscht: Ordner ist der Papierkorb.
+    ad.routes['GET /v1.0/me/messages/z1'] = (o) => {
+      ...summary,
+      'parentFolderId': 'DEL',
+      'body': {'contentType': 'text', 'content': pay.lined},
+    };
+    ad.routes['GET /v1.0/me/mailFolders/deleteditems'] = (o) => {'id': 'DEL'};
+    ad.routes['GET /v1.0/me/mailFolders/sentitems'] = (o) => {'id': 'SENT'};
+    ad.routes['GET /v1.0/me/mailFolders/drafts'] = (o) => {'id': 'DRAFT'};
+    ad.routes['PATCH /v1.0/me/messages/z1'] = (o) => {'id': 'z1'};
+    await pump(t);
+    final reg = PaymentRegister(settings);
+    expect(reg.entries().map((e) => e.id), ['z1']); // aus dem Posteingang
+    await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));
+    await settle(t);
+    expect(reg.entries(), isEmpty);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Testseite: Hinweis vor dem Verbinden, Abbrechen verbindet nicht',
+    (t) async {
+      final a = _snap(1, 'Lena', const []);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedOverAccountSettingsProvider.overrideWithValue(settings),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: ForkL10n.localizationsDelegates,
+            supportedLocales: ForkL10n.supportedLocales,
+            locale: const Locale('de'),
+            home: FamilyData(
+              members: [FamilyMember(accountId: 1, snapshot: a, colorIndex: 0)],
+              child: const MailTestPage(),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final before = store.accounts().length;
+      await t.tap(find.text('Elternadresse verbinden'));
+      await t.pumpAndSettle();
+      expect(find.text('Entwicklerfunktion'), findsOneWidget);
+      expect(find.textContaining('kein Passwort'), findsOneWidget);
+      await t.tap(find.text('Abbrechen'));
+      await t.pumpAndSettle();
+      expect(find.text('Entwicklerfunktion'), findsNothing);
+      expect(store.accounts().length, before);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Senden unklar (504): Hinweis auf Gesendete Elemente', (t) async {
+    ad.routes['POST /v1.0/me/messages/m1/reply'] = (o) => (504, {});
+    await pump(t);
+    await t.tap(find.text('Elternbrief Januar'));
+    await settle(t);
+    await t.tap(find.text('Antworten'));
+    await settle(t);
+    await t.enterText(find.byType(TextField).last, 'Danke!');
+    await t.pump();
+    await t.tap(find.text('Senden'));
+    await settle(t);
+    expect(find.textContaining('„Gesendete Elemente“'), findsOneWidget);
+    expect(find.text('Gesendet.'), findsNothing);
+    expect(find.text('AW: Elternbrief Januar'), findsOneWidget); // Text bleibt
+  });
 
   testWidgets('Antworten: an den Absender, Text, gesendet', (t) async {
     await pump(t);

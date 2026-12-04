@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show HttpException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -390,8 +391,12 @@ class MailGraph {
   /// Verbindung mittendrin weg, 502/504): Graph kann die Mail trotzdem
   /// angenommen haben. Als [MailSendUnclear] melden statt als Fehlschlag –
   /// sonst tippte man erneut und die Lehrkraft bekäme die Mail doppelt
-  /// (Gesamtprüfung 04.12.26). Grenze: Ein Abbruch vor dem Verbinden
-  /// (connectionError, connectionTimeout) gilt als sicher nicht gesendet.
+  /// (Gesamtprüfung 04.12.26). Dio meldet „Verbindung vor den Kopfzeilen
+  /// geschlossen“ als connectionError mit HttpException (dio io_adapter) –
+  /// dann war die Anfrage schon unterwegs, also auch unklar. Grenze: Ein
+  /// Abbruch beim Verbinden (connectionError mit SocketException,
+  /// connectionTimeout, sendTimeout mitten im Hochladen) gilt als nicht
+  /// gesendet.
   Future<void> _sendMail(String address, String url, Object data) async {
     try {
       await _send<void>(address, 'POST', url, data: data, timeout: sendTimeout);
@@ -399,6 +404,8 @@ class MailGraph {
       final status = e.response?.statusCode;
       if (e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.unknown ||
+          (e.type == DioExceptionType.connectionError &&
+              e.error is HttpException) ||
           status == 502 ||
           status == 504) {
         throw MailSendUnclear(e);

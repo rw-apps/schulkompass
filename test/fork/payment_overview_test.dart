@@ -249,6 +249,50 @@ void main() {
     },
   );
 
+  test('Liste: zu alte Einträge fallen auch ohne Schreiben weg', () {
+    final s = memSettings();
+    final reg = PaymentRegister(s);
+    reg.put(
+      'a@example.org',
+      'alt',
+      linked: true,
+      items: const [PaymentItem('Theater', 1200)],
+      cents: 1200,
+      due: DateTime(2026, 1, 10),
+      received: null,
+      now: DateTime(2026, 1, 1),
+    );
+    expect(reg.entries(now: DateTime(2027, 2, 13)), hasLength(1));
+    // 400 Tage nach der Frist: nicht mehr geliefert (PRIVACY.md-Frist).
+    expect(reg.entries(now: DateTime(2027, 2, 15)), isEmpty);
+  });
+
+  test(
+    'Mail kennt ihren Ordner; Papierkorb/Gesendet/Entwürfe gesammelt',
+    () async {
+      final store = MailStore(memSettings(), secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+        'GET /v1.0/me/mailFolders/deleteditems': (o) => {'id': 'DEL'},
+        'GET /v1.0/me/mailFolders/sentitems': (o) => {'id': 'SENT'},
+        'GET /v1.0/me/mailFolders/drafts': (o) => {'id': 'DRAFT'},
+        'GET /v1.0/me/messages/x1': (o) {
+          expect(o.uri.queryParameters[r'$select'], contains('parentFolderId'));
+          return {
+            'id': 'x1',
+            'subject': 'Hallo',
+            'parentFolderId': 'SENT',
+            'body': {'contentType': 'text', 'content': 'Text'},
+          };
+        },
+      });
+      final g = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
+      expect((await g.message('a@example.org', 'x1')).folderId, 'SENT');
+      expect(await g.skipFolderIds('a@example.org'), {'DEL', 'SENT', 'DRAFT'});
+    },
+  );
+
   test('Übersicht: kommend, letzte 3 Monate, Archiv (bezahlt/alt)', () {
     PaymentEntry e(String id, DateTime? due, {DateTime? paid}) => PaymentEntry(
       title: id,

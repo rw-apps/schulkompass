@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n.dart';
 import '../../mail/payment_request.dart' show formatCents;
 import '../kit.dart';
+import 'payment_card.dart' show paymentStatus;
 
 /// Eine Zahlungsaufforderung in der Übersicht.
 class PaymentEntry {
@@ -101,19 +102,14 @@ class PaymentsPage extends StatefulWidget {
 class _PaymentsPageState extends State<PaymentsPage> {
   late bool _archive = widget.archiveOpen;
 
+  /// Wie die Zeile der Liste (paymentStatus); ohne Frist der Eingangstag.
   String _meta(ForkL10n t, PaymentEntry e) {
-    final today = DateTime(widget.now.year, widget.now.month, widget.now.day);
-    final parts = <String>[
-      if (e.paidOn != null)
-        t.payPaid
-      else if (e.due case final d?)
-        d.isBefore(today)
-            ? t.payDueWas(formatDate(t, t.dateShort, d))
-            : t.payDueUntil(formatDate(t, t.dateShort, d))
-      else if (e.received case final r?)
-        t.payReceived(formatDate(t, t.dateShort, r)),
-    ];
-    return parts.join(' · ');
+    final s = paymentStatus(t, e.due, e.paidOn, widget.now, short: true);
+    if (s.isNotEmpty) return s;
+    if (e.received case final r?) {
+      return t.payReceived(formatDate(t, t.dateShort, r));
+    }
+    return '';
   }
 
   @override

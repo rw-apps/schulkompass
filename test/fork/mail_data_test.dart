@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpException, SocketException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -341,6 +342,72 @@ void main() {
         throwsA(isA<MailNeedsLogin>()),
       );
       expect(store.accounts().single.needsLogin, isTrue);
+    });
+
+    test(
+      'jede OAuth-Ablehnung (400/401) markiert, vorübergehend nicht',
+      () async {
+        for (final (status, code, rejected) in [
+          (400, 'unauthorized_client', true),
+          (401, 'invalid_client', true),
+          (400, 'temporarily_unavailable', false),
+        ]) {
+          final ad = FakeAdapter({
+            tokenPath: (o) => (status, {'error': code}),
+          });
+          await expectLater(
+            MsMail.refresh('rt', dio: Dio()..httpClientAdapter = ad),
+            rejected
+                ? throwsA(isA<MsLoginRejected>())
+                : throwsA(isA<DioException>()),
+            reason: code,
+          );
+        }
+      },
+    );
+
+    test('Senden: unklar nur nach dem Abschicken', () async {
+      Object Function(RequestOptions) answer = (o) => (504, {});
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+        'POST /v1.0/me/sendMail': (o) => answer(o),
+      });
+      final g = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
+      Future<void> send() =>
+          g.sendNew('a@example.org', to: const [], subject: 's', text: 't');
+      await expectLater(send(), throwsA(isA<MailSendUnclear>()));
+      answer = (o) => (
+        400,
+        {
+          'error': {'code': 'ErrorInvalidRecipients'},
+        },
+      );
+      await expectLater(
+        send(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.response?.statusCode,
+            'status',
+            400,
+          ),
+        ),
+      );
+      // Verbindung vor den Kopfzeilen geschlossen: Anfrage war unterwegs.
+      answer = (o) => throw DioException.connectionError(
+        requestOptions: o,
+        reason: 'closed',
+        error: const HttpException(
+          'Connection closed before full header was received',
+        ),
+      );
+      await expectLater(send(), throwsA(isA<MailSendUnclear>()));
+      // Kein Verbindungsaufbau: sicher nicht gesendet.
+      answer = (o) => throw DioException.connectionError(
+        requestOptions: o,
+        reason: 'no route',
+        error: const SocketException('no route'),
+      );
+      await expectLater(send(), throwsA(isNot(isA<MailSendUnclear>())));
     });
 
     test('Netzfehler beim Erneuern markiert nicht', () async {

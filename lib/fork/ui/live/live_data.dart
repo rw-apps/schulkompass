@@ -744,6 +744,7 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
         },
         kids: p is LessonsParentAwareParser ? p.lastKids.length : 0,
         modules: session.travelMenu,
+        schoolName: session.account.schoolName,
         categories: [
           for (final e in _cal.feed.content ?? const <CalendarEvent>[])
             ?e.category?.name,

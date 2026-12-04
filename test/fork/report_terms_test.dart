@@ -102,6 +102,26 @@ void main() {
     expect(r, contains('4.1.0+1 · kalender.php · Kategorie · Elternabend'));
   });
 
+  test('Schul- und Modulnamen nie als Begriff (Gesamtprüfung 04.12.26)', () {
+    final log = TermLog.instance;
+    // Vor dem Laden erfasst: wird beim Laden wieder entfernt.
+    log.note('vertretungsplan.php', 'Art', 'Beispielhausen');
+    log.note('vertretungsplan.php', 'Art', 'Exkursion');
+    noteLoadTerms(
+      account: 3,
+      type: 'Eltern',
+      kids: 1,
+      schoolName: 'Gesamtschule Beispielhausen',
+      modules: [
+        {'Name': 'Förderverein Zauberwald', 'link': 'https://example.org/'},
+      ],
+      categories: ['Zauberwald-Fest', 'Gesamtschule', 'Wandertag'],
+      knownCategory: (_) => false,
+    );
+    log.note('vertretungsplan.php', 'Art', 'beispielhausen');
+    expect([for (final e in log.entries) e.word], ['Wandertag', 'Exkursion']);
+  });
+
   group('Zustimmung', () {
     late List<String> texts;
     Future<bool> send({

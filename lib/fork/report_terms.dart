@@ -43,6 +43,41 @@ class TermLog {
   final List<TermEntry> _entries = [];
   final Set<String> _seen = {};
 
+  /// Wörter aus Schulnamen und Modulnamen der verbundenen Konten,
+  /// kleingeschrieben ([forbid]). Ein Begriff, der eins davon enthält, wird
+  /// nicht gemeldet.
+  final Set<String> _private = {};
+
+  /// Schul- und Modulnamen [names] (vom Konto, nie aus dem Code) als nicht
+  /// meldbar merken und schon erfasste Begriffe mit diesen Wörtern
+  /// entfernen. Ursache (Gesamtprüfung 04.12.26): [safeTerm] ließ ein Wort
+  /// wie den Schulnamen durch, stünde es in „Art“ oder als Kategorie; die
+  /// Berichte dürfen keine Schule und kein Angebot nennen. Wörter unter vier
+  /// Buchstaben bleiben außen vor („an“, „der“ träfen jeden Begriff).
+  /// Filtert eher zu viel („Schule“ aus einem Schulnamen trifft auch
+  /// „Ganztagsschule“) – lieber ein Begriff weniger als ein Name im Bericht.
+  /// Grenze: nur im Speicher. Ein Begriff aus „Art“, erfasst bevor das erste
+  /// volle Laden nach dem Start die Namen kennt, steht so lange in der
+  /// Datei; ein Bericht genau in dieser Lücke (Zustimmung vor dem ersten
+  /// Laden) enthielte ihn.
+  void forbid(Iterable<String> names) {
+    var changed = false;
+    for (final n in names) {
+      for (final w in n.toLowerCase().split(_nonLetter)) {
+        if (w.length >= 4 && _private.add(w)) changed = true;
+      }
+    }
+    if (!changed) return;
+    final before = _entries.length;
+    _entries.removeWhere((e) => _isPrivate(e.word));
+    if (_entries.length != before) _save();
+  }
+
+  bool _isPrivate(String word) {
+    final lower = word.toLowerCase();
+    return _private.any(lower.contains);
+  }
+
   List<TermEntry> get entries => List.unmodifiable(_entries);
 
   /// Neben fork_errors.json (lanis_bootstrap.dart).
@@ -75,7 +110,7 @@ class TermLog {
   void note(String area, String column, String? raw) {
     if (ErrorLog.instance.muted) return;
     final w = safeTerm(raw);
-    if (w == null) return;
+    if (w == null || _isPrivate(w)) return;
     final e = TermEntry(
       version: ErrorLog.instance.version,
       area: area,
@@ -163,6 +198,7 @@ String? safeTerm(String? raw) {
 }
 
 final _space = RegExp(r'\s+');
+final _nonLetter = RegExp(r'[^a-zäöüß]+');
 final _termShape = RegExp(r'^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .\-/]*$');
 final _honorific = RegExp(r'^(herr|frau|hr|fr)\.?$', caseSensitive: false);
 final _kuerzel = RegExp(r'^[A-ZÄÖÜ]{2,4}\.?$');
@@ -293,10 +329,17 @@ void noteLoadTerms({
   required List<dynamic> modules,
   required Iterable<String> categories,
   required bool Function(String lower) knownCategory,
+  String schoolName = '',
   TermLog? log,
   ReportContext? context,
 }) {
   final l = log ?? TermLog.instance;
+  // Vor dem Erfassen: Schul- und Modulnamen sind nie Begriffe (forbid).
+  l.forbid([
+    schoolName,
+    for (final m in modules)
+      if (m is Map) '${m['Name'] ?? ''}',
+  ]);
   final links = <String>[
     for (final m in modules)
       if (m is Map)
