@@ -1,5 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9527** – Elternadresse: Korrekturen nach einer Gesamtprüfung (weiter nur für die Entwicklung)
+
+- **Senden:** Bricht die Verbindung erst nach dem Abschicken ab, meldet die App „unklar“ und bittet, zuerst in Outlook unter „Gesendete Elemente“ nachzusehen – statt „fehlgeschlagen“, was zum doppelten Senden verleitete. Längeres Zeitlimit für Mails mit Anhängen.
+- **Anmeldung:** Entzieht die Schule der App die Freigabe, steht jetzt „Neu anmelden“ statt dauerhaft „gerade nicht erreichbar“.
+- **Zahlungen:** Mails in Papierkorb, „Gesendet“ oder „Entwürfe“ zählen auch beim Öffnen und in gewählten Ordnern nicht als Zahlung. Einträge älter als 400 Tage verschwinden zuverlässig. Geteilte GiroCodes werden beim Trennen mit gelöscht.
+- **Testseite:** Vor dem Verbinden ein Hinweis, was gespeichert wird.
+- **Fehlerberichte:** Schulnamen und Namen eigener Angebote der Schule gehen nie als „unbekannter Begriff“ mit.
+
 **4.1.0+9526** – Elternadresse: Übersicht „Zahlungen“ (weiter nur für die Entwicklung)
 
 - **Übersicht „Zahlungen“:** kommende Fristen, Fristen der letzten 3 Monate, darunter ein zugeklapptes Archiv (als bezahlt markiert oder älter). Erreichbar über „Zahlungen“ in „Nachrichten“ und über „Heute“.
