@@ -2413,7 +2413,7 @@
   "@mailUnreadNew": {"placeholders": {"count": {"type": "int"}}},
   "mailConnect": "Elternadresse verbinden",
   "mailDevConsentTitle": "Entwicklerfunktion",
-  "mailDevConsentText": "Die Anmeldung läuft über Microsoft, das das Postfach im Auftrag der Schule betreibt. Auf diesem Gerät gespeichert werden: die Adresse, ein geschützter Zugangsschlüssel (kein Passwort), die Ordnerwahl, Absender und Betreff neuer Mails für Benachrichtigungen sowie erkannte Zahlungsaufforderungen. Der Datenschutzhinweis beschreibt das erst mit der allgemeinen Freischaltung – nur zum Testen verwenden.",
+  "mailDevConsentText": "Die Anmeldung läuft über Microsoft, das das Postfach im Auftrag der Schule betreibt. Auf diesem Gerät gespeichert werden: die Adresse, ein geschützter Zugangsschlüssel (kein Passwort), die Ordnerwahl, Absender und Betreff neuer Mails für Benachrichtigungen erkannte Zahlungsaufforderungen mit der Markierung „Als bezahlt“ sowie geöffnete Anhänge bis zum Trennen. Der Datenschutzhinweis beschreibt das erst mit der allgemeinen Freischaltung – nur zum Testen verwenden.",
   "mailConnectDetail": "E-Mails der Schule unter Nachrichten zeigen",
   "mailConnectFailed": "Verbinden fehlgeschlagen:",
   "mailConnectForWhom": "Für welches Kind?",

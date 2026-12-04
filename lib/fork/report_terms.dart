@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'error_log.dart';
+import 'school_apps.dart' show knownModules;
 
 /// Unbekannte Fachbegriffe der Schule und Kontext ohne Namen (pseudonym) für die
 /// automatischen Fehlerberichte (Zustimmung ab [autoReportScopeTerms],
@@ -43,30 +44,45 @@ class TermLog {
   final List<TermEntry> _entries = [];
   final Set<String> _seen = {};
 
-  /// Wörter aus Schulnamen und Modulnamen der verbundenen Konten,
-  /// kleingeschrieben ([forbid]). Ein Begriff, der eins davon enthält, wird
-  /// nicht gemeldet.
+  /// Wörter aus Schulnamen (als Teilwort geprüft) und aus Namen eigener
+  /// Angebote der Schule (nur als ganzes Wort), kleingeschrieben ([forbid]).
   final Set<String> _private = {};
+  final Set<String> _privateWords = {};
 
-  /// Schul- und Modulnamen [names] (vom Konto, nie aus dem Code) als nicht
-  /// meldbar merken und schon erfasste Begriffe mit diesen Wörtern
-  /// entfernen. Ursache (Gesamtprüfung 04.12.26): [safeTerm] ließ ein Wort
-  /// wie den Schulnamen durch, stünde es in „Art“ oder als Kategorie; die
-  /// Berichte dürfen keine Schule und kein Angebot nennen. Wörter unter vier
-  /// Buchstaben bleiben außen vor („an“, „der“ träfen jeden Begriff).
-  /// Filtert eher zu viel („Schule“ aus einem Schulnamen trifft auch
-  /// „Ganztagsschule“) – lieber ein Begriff weniger als ein Name im Bericht.
+  /// Schulnamen [schools] und Angebotsnamen [offers] (vom Konto, nie aus dem
+  /// Code) als nicht meldbar merken und schon erfasste Begriffe mit diesen
+  /// Wörtern entfernen. Ursache (Gesamtprüfung 04.12.26): [safeTerm] ließ
+  /// ein Wort wie den Schulnamen durch, stünde es in „Art“ oder als
+  /// Kategorie; die Berichte dürfen keine Schule und kein Angebot nennen.
+  /// Wörter unter vier Buchstaben bleiben außen vor („der“, „und“).
+  ///
+  /// Schulwörter als Teilwort („musterschule“ trifft auch „Musterschulen“):
+  /// filtert eher zu viel, „schule“ aus „Gesamtschule X“ trifft auch
+  /// „Ganztagsschule“ – lieber ein Begriff weniger als ein Name im Bericht. Angebotswörter nur
+  /// als ganzes Wort und nur von Angeboten außerhalb der bekannten Module
+  /// (noteLoadTerms): Standardnamen wie „Mein Unterricht“ verwürfen sonst
+  /// genau die gesuchten Begriffe („Kein Unterricht“, „allgemein“;
+  /// Nachprüfung 04.12.26).
+  ///
   /// Grenze: nur im Speicher. Ein Begriff aus „Art“, erfasst bevor das erste
   /// volle Laden nach dem Start die Namen kennt, steht so lange in der
   /// Datei; ein Bericht genau in dieser Lücke (Zustimmung vor dem ersten
   /// Laden) enthielte ihn.
-  void forbid(Iterable<String> names) {
+  void forbid({
+    Iterable<String> schools = const [],
+    Iterable<String> offers = const [],
+  }) {
     var changed = false;
-    for (final n in names) {
-      for (final w in n.toLowerCase().split(_nonLetter)) {
-        if (w.length >= 4 && _private.add(w)) changed = true;
+    void add(Set<String> into, Iterable<String> names) {
+      for (final n in names) {
+        for (final w in n.toLowerCase().split(_nonLetter)) {
+          if (w.length >= 4 && into.add(w)) changed = true;
+        }
       }
     }
+
+    add(_private, schools);
+    add(_privateWords, offers);
     if (!changed) return;
     final before = _entries.length;
     _entries.removeWhere((e) => _isPrivate(e.word));
@@ -75,7 +91,8 @@ class TermLog {
 
   bool _isPrivate(String word) {
     final lower = word.toLowerCase();
-    return _private.any(lower.contains);
+    return _private.any(lower.contains) ||
+        lower.split(_nonLetter).any(_privateWords.contains);
   }
 
   List<TermEntry> get entries => List.unmodifiable(_entries);
@@ -334,12 +351,16 @@ void noteLoadTerms({
   ReportContext? context,
 }) {
   final l = log ?? TermLog.instance;
-  // Vor dem Erfassen: Schul- und Modulnamen sind nie Begriffe (forbid).
-  l.forbid([
-    schoolName,
-    for (final m in modules)
-      if (m is Map) '${m['Name'] ?? ''}',
-  ]);
+  // Vor dem Erfassen: Schul- und Angebotsnamen sind nie Begriffe (forbid);
+  // Namen bekannter Module sind Portal-Standard, keine eigenen Angebote.
+  l.forbid(
+    schools: [schoolName],
+    offers: [
+      for (final m in modules)
+        if (m is Map && !knownModules.contains('${m['link'] ?? ''}'.trim()))
+          '${m['Name'] ?? ''}',
+    ],
+  );
   final links = <String>[
     for (final m in modules)
       if (m is Map)

@@ -13,8 +13,9 @@ import '../kit.dart';
 /// feststehen, ob sich ein Eltern-Postfach der Schule (Microsoft 365) mit
 /// der registrierten App öffnen lässt und ob Eltern selbst zustimmen dürfen
 /// oder die Schul-IT freigeben muss. Grenze: nur hinter der Entwickler-
-/// Freischaltung (7× Version antippen, about_page.dart), nichts wird
-/// gespeichert, kein Hintergrundabruf.
+/// Freischaltung (7× Version antippen, about_page.dart). „Anmeldung
+/// testen“ speichert nichts; „Elternadresse verbinden“ verbindet wie in
+/// Stufe 1 (mail_access.dart) und speichert, was der Hinweis davor nennt.
 class MailTestPage extends ConsumerStatefulWidget {
   const MailTestPage({super.key, this.initialResult});
 
@@ -60,16 +61,16 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(c.t.mailDevConsentTitle),
-        content: Text(c.t.mailDevConsentText),
+        title: Text(c.t.mailDevConsentTitle, style: Kit.of(c).sheetTitle),
+        content: Text(c.t.mailDevConsentText, style: Kit.of(c).body),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: Text(c.t.cancel),
+            child: Text(c.t.cancel, style: Kit.of(c).link),
           ),
-          FilledButton(
+          TextButton(
             onPressed: () => Navigator.pop(c, true),
-            child: Text(c.t.mailConnect),
+            child: Text(c.t.mailConnect, style: Kit.of(c).link),
           ),
         ],
       ),

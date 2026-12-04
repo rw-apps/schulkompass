@@ -115,6 +115,39 @@ class _FolderLoader extends FeedLoader<_Entry> {
   /// versucht es neu (Prüfbefund 03.12.26).
   static const pageTimeout = Duration(seconds: 12);
 
+  /// Erkannte Zahlungen der Seite für die Übersicht merken
+  /// (PaymentRegister) – nicht aus Papierkorb, Gesendet, Entwürfe: Der
+  /// Hintergrund nimmt sie dort heraus, sonst schaukelte der Eintrag hin
+  /// und her (Gesamtprüfung 04.12.26). Ohne Warten auf die Seite, damit die
+  /// Ordnerabfrage [pageTimeout] nicht verlängert (Nachprüfung 04.12.26).
+  /// Posteingang ohne Zusatzabfrage; kommt die Ordnerabfrage nicht binnen
+  /// [pageTimeout], wird nichts eingetragen (der Hintergrund holt es nach).
+  Future<void> _register(List<MailSummary> items) async {
+    final found = [
+      for (final m in items)
+        if (parsePaymentPreview(m.subject, m.preview) case final pay?) (m, pay),
+    ];
+    if (found.isEmpty) return;
+    if (source.folderId != inboxAlias) {
+      final skip = await graph
+          .skipFolderIds(source.address)
+          .timeout(pageTimeout, onTimeout: () => const {'*'});
+      if (skip.contains('*') || skip.contains(source.folderId)) return;
+    }
+    final reg = PaymentRegister(graph.store.settings);
+    for (final (m, pay) in found) {
+      reg.put(
+        source.address,
+        m.id,
+        linked: graph.store.isLinked(source.address),
+        items: pay.items,
+        cents: pay.totalCents,
+        due: pay.due,
+        received: m.received,
+      );
+    }
+  }
+
   @override
   Future<({List<(DateTime, _Entry)> items, bool more})> next() async {
     if (_started && _next == null) {
@@ -125,30 +158,7 @@ class _FolderLoader extends FeedLoader<_Entry> {
         .timeout(pageTimeout);
     _started = true;
     _next = p.next;
-    // Erkannte Zahlungen für die Übersicht merken (PaymentRegister) – nicht
-    // aus Papierkorb, Gesendet, Entwürfe: Der Hintergrund nimmt sie dort
-    // heraus, sonst schaukelte der Eintrag hin und her (Gesamtprüfung
-    // 04.12.26). Für den Posteingang ohne Zusatzabfrage.
-    final skip = source.folderId == inboxAlias
-        ? const <String>{}
-        : await graph
-              .skipFolderIds(source.address)
-              .catchError((Object _) => <String>{});
-    final reg = PaymentRegister(graph.store.settings);
-    for (final m
-        in skip.contains(source.folderId) ? const <MailSummary>[] : p.items) {
-      if (parsePaymentPreview(m.subject, m.preview) case final pay?) {
-        reg.put(
-          source.address,
-          m.id,
-          linked: graph.store.isLinked(source.address),
-          items: pay.items,
-          cents: pay.totalCents,
-          due: pay.due,
-          received: m.received,
-        );
-      }
-    }
+    unawaited(_register(p.items));
     return (
       items: [
         for (final m in p.items)

@@ -376,6 +376,9 @@ void main() {
       Future<void> send() =>
           g.sendNew('a@example.org', to: const [], subject: 's', text: 't');
       await expectLater(send(), throwsA(isA<MailSendUnclear>()));
+      final post = ad.calls.lastWhere((c) => c.uri.path.endsWith('/sendMail'));
+      expect(post.receiveTimeout, MailGraph.sendTimeout);
+      expect(post.sendTimeout, MailGraph.sendTimeout);
       answer = (o) => (
         400,
         {
@@ -408,6 +411,27 @@ void main() {
         error: const SocketException('no route'),
       );
       await expectLater(send(), throwsA(isNot(isA<MailSendUnclear>())));
+    });
+
+    test('Senden: Zeitlimit beim Token-Erneuern ist nicht unklar', () async {
+      final ad = FakeAdapter({
+        tokenPath: (o) => throw DioException.receiveTimeout(
+          timeout: const Duration(seconds: 20),
+          requestOptions: o,
+        ),
+        'POST /v1.0/me/sendMail': (o) => fail('darf nicht senden'),
+      });
+      final g = MailGraph(store, dio: Dio()..httpClientAdapter = ad);
+      await expectLater(
+        g.sendNew('a@example.org', to: const [], subject: 's', text: 't'),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.type,
+            'type',
+            DioExceptionType.receiveTimeout,
+          ),
+        ),
+      );
     });
 
     test('Netzfehler beim Erneuern markiert nicht', () async {

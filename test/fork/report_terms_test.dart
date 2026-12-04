@@ -114,12 +114,27 @@ void main() {
       schoolName: 'Gesamtschule Beispielhausen',
       modules: [
         {'Name': 'Förderverein Zauberwald', 'link': 'https://example.org/'},
+        // Bekanntes Modul: sein Name sperrt keine Begriffe.
+        {'Name': 'Mein Unterricht', 'link': 'meinunterricht.php'},
       ],
-      categories: ['Zauberwald-Fest', 'Gesamtschule', 'Wandertag'],
+      categories: [
+        'Zauberwald-Fest',
+        'Gesamtschule',
+        'Wandertag',
+        'Unterrichtsfrei',
+        'Zauberwaldig', // Angebotswort nur als ganzes Wort gesperrt
+      ],
       knownCategory: (_) => false,
     );
     log.note('vertretungsplan.php', 'Art', 'beispielhausen');
-    expect([for (final e in log.entries) e.word], ['Wandertag', 'Exkursion']);
+    log.note('vertretungsplan.php', 'Art', 'Kein Unterricht');
+    expect(log.entries.map((e) => e.word).toSet(), {
+      'Kein Unterricht',
+      'Wandertag',
+      'Unterrichtsfrei',
+      'Zauberwaldig',
+      'Exkursion',
+    });
   });
 
   group('Zustimmung', () {

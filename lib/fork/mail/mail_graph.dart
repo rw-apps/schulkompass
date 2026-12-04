@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show HttpException;
+import 'dart:io' show HttpException, TlsException;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -7,6 +7,14 @@ import 'package:dio/dio.dart';
 import 'mail_store.dart';
 import 'ms_mail.dart';
 import 'payment_request.dart';
+
+/// Ob die Mail angekommen ist, ist unklar (MailGraph._sendMail).
+class MailSendUnclear implements Exception {
+  const MailSendUnclear(this.cause);
+  final Object cause;
+  @override
+  String toString() => 'MailSendUnclear($cause)';
+}
 
 /// Zugriff auf die Postfächer der Elternadressen über Microsoft Graph
 /// (Stufe 1, Abnahme 03.12.26: lesen, Ordner, ältere Mails, Anhänge, als
@@ -19,14 +27,6 @@ import 'payment_request.dart';
 /// und wirft [MailNeedsLogin]; die Liste lässt die Adresse dann weg.
 /// Grenze: Ein 401 trotz frischem Token (Freigabe gerade entzogen) wird
 /// einmal mit neuem Token wiederholt ([_send]), danach als Fehler gemeldet.
-/// Ob die Mail angekommen ist, ist unklar (MailGraph._sendMail).
-class MailSendUnclear implements Exception {
-  const MailSendUnclear(this.cause);
-  final Object cause;
-  @override
-  String toString() => 'MailSendUnclear($cause)';
-}
-
 class MailGraph {
   MailGraph(this.store, {Dio? dio, DateTime Function()? clock})
     : _dio =
@@ -378,11 +378,6 @@ class MailGraph {
     return Uint8List.fromList(r.data ?? const []);
   }
 
-  /// Antworten auf Mail [messageId] an genau [to]/[cc] (Antworten und
-  /// Allen antworten gleich: die Auswahl der Antwortseite gilt, nicht die
-  /// Voreinstellung von Microsoft). Graph hängt die ursprüngliche Nachricht
-  /// an, setzt den Betreff („AW:“ bzw. „RE:“ je Sprache des Postfachs) und
-  /// legt die Antwort unter „Gesendete Elemente“ ab.
   /// Senden mit Anhängen bis 2,8 MB braucht im Mobilnetz länger als die
   /// 20 s fürs Lesen.
   static const sendTimeout = Duration(seconds: 90);
@@ -395,13 +390,23 @@ class MailGraph {
   /// geschlossen“ als connectionError mit HttpException (dio io_adapter) –
   /// dann war die Anfrage schon unterwegs, also auch unklar. Grenze: Ein
   /// Abbruch beim Verbinden (connectionError mit SocketException,
-  /// connectionTimeout, sendTimeout mitten im Hochladen) gilt als nicht
-  /// gesendet.
+  /// connectionTimeout, TLS-Fehler beim Aufbau – etwa WLAN mit
+  /// Anmeldeseite) gilt als nicht gesendet. Ein Abriss mitten im Hochladen
+  /// ohne Zeitlimit (dio: unknown) gilt dagegen als unklar – die sichere
+  /// Richtung, die Mail ist dann meist nicht angekommen.
+  ///
+  /// Das Token wird vorher geholt und nur Fehler der Graph-Anfrage selbst
+  /// geprüft (Nachprüfung 04.12.26): Sonst meldete ein abgelaufenes Token
+  /// mit wackeligem Netz (Zeitlimit bei login.microsoftonline.com) „unklar“,
+  /// obwohl nie etwas abgeschickt wurde.
   Future<void> _sendMail(String address, String url, Object data) async {
+    await _token(address);
     try {
       await _send<void>(address, 'POST', url, data: data, timeout: sendTimeout);
     } on DioException catch (e) {
       final status = e.response?.statusCode;
+      final toGraph = e.requestOptions.uri.toString().startsWith(MsMail.graph);
+      if (!toGraph || e.error is TlsException) rethrow;
       if (e.type == DioExceptionType.receiveTimeout ||
           e.type == DioExceptionType.unknown ||
           (e.type == DioExceptionType.connectionError &&
@@ -414,6 +419,11 @@ class MailGraph {
     }
   }
 
+  /// Antworten auf Mail [messageId] an genau [to]/[cc] (Antworten und
+  /// Allen antworten gleich: die Auswahl der Antwortseite gilt, nicht die
+  /// Voreinstellung von Microsoft). Graph hängt die ursprüngliche Nachricht
+  /// an, setzt den Betreff („AW:“ bzw. „RE:“ je Sprache des Postfachs) und
+  /// legt die Antwort unter „Gesendete Elemente“ ab.
   Future<void> reply(
     String address,
     String messageId, {
@@ -452,10 +462,11 @@ class MailGraph {
   });
 
   /// Kennungen der Ordner Gelöscht, Gesendet, Entwürfe einer Adresse,
-  /// gleichzeitig geholt. Gemerkt nur, wenn alle drei kamen – nach einem
-  /// Fehler fragt der nächste Aufruf neu. Grenze: Nur der Hintergrundlauf
-  /// sucht Zahlungen (mail_notify.dart syncPayments, je Lauf eine eigene
-  /// MailGraph), der Speicher hält also höchstens einen Lauf lang.
+  /// gleichzeitig geholt; wirft nie (fehlende Ordner fehlen in der Menge).
+  /// Gemerkt nur, wenn alle drei kamen – nach einem Fehler fragt der
+  /// nächste Aufruf neu. Im Vordergrund (mail_access.dart, eine MailGraph
+  /// für die Laufzeit der App) gilt der Speicher bis zum Beenden oder
+  /// Trennen (forgetAddress), im Hintergrund je Lauf.
   final _skipFolders = <String, Set<String>>{};
 
   Future<Set<String>> skipFolderIds(String address) async {

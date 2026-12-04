@@ -988,7 +988,7 @@
   "mailUnreadNew": "{count} yeni",
   "mailConnect": "Veli adresini bağla",
   "mailDevConsentTitle": "Geliştirici özelliği",
-  "mailDevConsentText": "Giriş, posta kutusunu okul adına işleten Microsoft üzerinden yapılır. Bu cihazda saklananlar: adres, korumalı bir erişim anahtarı (şifre değil), klasör seçimi, bildirimler için yeni e-postaların göndereni ve konusu ve tanınan ödeme talepleri. Gizlilik bildirimi bunu ancak genel kullanıma açıldığında kapsar – yalnızca test için kullanın.",
+  "mailDevConsentText": "Giriş, posta kutusunu okul adına işleten Microsoft üzerinden yapılır. Bu cihazda saklananlar: adres, korumalı bir erişim anahtarı (şifre değil), klasör seçimi, bildirimler için yeni e-postaların göndereni ve konusu, “ödendi” işaretiyle tanınan ödeme talepleri ve bağlantı kesilene kadar açılan ekler. Gizlilik bildirimi bunu ancak genel kullanıma açıldığında kapsar – yalnızca test için kullanın.",
   "mailConnectDetail": "Okul e-postalarını Mesajlar altında göster",
   "mailConnectFailed": "Bağlantı başarısız:",
   "mailConnectForWhom": "Hangi çocuk için?",

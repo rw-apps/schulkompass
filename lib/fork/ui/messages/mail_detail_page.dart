@@ -66,6 +66,45 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
   String? _opening;
   String? _attError;
 
+  /// Zahlung mit dem Volltext in die Übersicht (genauer als die Vorschau
+  /// der Liste: alle Posten, Frist auch bei langer Anrede); liegt die Mail
+  /// in Papierkorb/Gesendet/Entwürfe, stattdessen heraus (wie der
+  /// Hintergrund, MailGraph.paymentCandidates). Ohne Warten: Die Mail steht
+  /// sofort da, und „gelesen“ hängt nicht an der Ordnerabfrage
+  /// (Nachprüfung 04.12.26). Ordnerabfrage nur bei einer Zahlung oder einem
+  /// vorhandenen Eintrag; kommt sie nicht binnen 12 s, bleibt alles, wie es
+  /// ist.
+  Future<void> _register(MailGraph g, MailDetail d) async {
+    final reg = PaymentRegister(g.store.settings);
+    final pay = _payment(d);
+    final known = reg.entries().any(
+      (e) => e.address == widget.address && e.id == widget.id,
+    );
+    if (pay == null && !known) return;
+    if (d.folderId != null) {
+      final skip = await g
+          .skipFolderIds(widget.address)
+          .timeout(const Duration(seconds: 12), onTimeout: () => const {'*'});
+      if (skip.contains('*')) return;
+      if (skip.contains(d.folderId)) {
+        reg.remove(widget.address, widget.id);
+        return;
+      }
+    }
+    if (pay != null) {
+      reg.put(
+        widget.address,
+        widget.id,
+        linked: g.store.isLinked(widget.address),
+        full: true,
+        items: pay.items,
+        cents: pay.totalCents,
+        due: pay.due,
+        received: d.received,
+      );
+    }
+  }
+
   Future<MailDetail> _load() async {
     final g = mailGraphOf(ref);
     final shared = ref.read(sharedOverAccountSettingsProvider);
@@ -86,29 +125,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     // hat die Mail nicht gesehen (und die Liste behielte sonst einen Punkt
     // für eine im Postfach gelesene Mail).
     if (!mounted) return d;
-    // Zahlung mit dem Volltext in die Übersicht (genauer als die Vorschau
-    // der Liste: alle Posten, Frist auch bei langer Anrede).
-    final skip = d.folderId == null
-        ? const <String>{}
-        : await g
-              .skipFolderIds(widget.address)
-              .catchError((Object _) => <String>{});
-    if (skip.contains(d.folderId)) {
-      // Papierkorb/Gesendet/Entwurf: keine Zahlung in der Übersicht (wie
-      // der Hintergrund, MailGraph.paymentCandidates).
-      PaymentRegister(g.store.settings).remove(widget.address, widget.id);
-    } else if (_payment(d) case final pay?) {
-      PaymentRegister(g.store.settings).put(
-        widget.address,
-        widget.id,
-        linked: g.store.isLinked(widget.address),
-        full: true,
-        items: pay.items,
-        cents: pay.totalCents,
-        due: pay.due,
-        received: d.received,
-      );
-    }
+    unawaited(_register(g, d));
     // Zeile aus der Sammelmeldung nehmen (mail_notify.dart) – auch wenn die
     // Mail schon anderswo gelesen war; Fehler dabei bleiben folgenlos.
     Future<void> drop() async {
