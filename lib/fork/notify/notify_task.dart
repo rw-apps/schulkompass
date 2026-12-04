@@ -398,41 +398,45 @@ Future<void> _run(
   }
   if (notices.isNotEmpty) s.setJsonList(sentNoticesSetting, remembered);
 
-  if (offersStorage(session.travelMenu)) {
-    await _storageNews(
-      session: session,
-      s: s,
-      firstName: firstName,
-      t: t,
-      tools: tools,
-      now: now,
-    );
-  }
+  // Weniger Dringendes in den zweiten Durchgang (callbackDispatcher,
+  // Entscheidung 04.12.26): erst Sammelmeldung, dann das hier.
+  await tools.later(() async {
+    if (offersStorage(session.travelMenu)) {
+      await _storageNews(
+        session: session,
+        s: s,
+        firstName: firstName,
+        t: t,
+        tools: tools,
+        now: now,
+      );
+    }
 
-  if (offersModule(session.travelMenu, electionModule)) {
-    await _electionNews(
-      session: session,
-      s: s,
-      firstName: firstName,
-      t: t,
-      tools: tools,
-      now: now,
-    );
-  }
+    if (offersModule(session.travelMenu, electionModule)) {
+      await _electionNews(
+        session: session,
+        s: s,
+        firstName: firstName,
+        t: t,
+        tools: tools,
+        now: now,
+      );
+    }
 
-  if (offers(Applets.byPhpUrl('meinunterricht.php')) && lessons.isNotEmpty) {
-    await _courseNews(
-      container: container,
-      s: s,
-      items: courseItemsFrom(lessons, ownNames: ownNames, plan: plan),
-      firstName: firstName,
-      t: t,
-      tools: tools,
-      now: now,
-      withCalendar: offers(Applets.byPhpUrl('kalender.php')),
-      className: className,
-    );
-  }
+    if (offers(Applets.byPhpUrl('meinunterricht.php')) && lessons.isNotEmpty) {
+      await _courseNews(
+        container: container,
+        s: s,
+        items: courseItemsFrom(lessons, ownNames: ownNames, plan: plan),
+        firstName: firstName,
+        t: t,
+        tools: tools,
+        now: now,
+        withCalendar: offers(Applets.byPhpUrl('kalender.php')),
+        className: className,
+      );
+    }
+  });
 }
 
 /// Ab dieser Stunde sieht der Hintergrund einmal täglich in die Kursmappen.

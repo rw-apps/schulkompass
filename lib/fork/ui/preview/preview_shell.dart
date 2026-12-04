@@ -292,7 +292,11 @@ class _PreviewShellState extends State<PreviewShell> {
     NavDest(
       Icons.chat_bubble_outline,
       Icons.chat_bubble,
-      t.navMessages,
+      // Kurz „Post“ in der Leiste (Entscheidung 04.12.26): Mit
+      // „Nachrichten“ bestimmte das längste Wort die gemeinsame Größe
+      // (_labelScale) – alle Beschriftungen wurden kleiner und wuchsen bei
+      // großer Schrift nicht mehr mit. Die Seite heißt weiter „Nachrichten“.
+      t.navMessagesShort,
       count: b.unread,
     ),
     NavDest(Icons.more_horiz, Icons.more_horiz, t.navMore),

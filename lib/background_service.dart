@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:background_fetch/background_fetch.dart';
 import 'package:crypto/crypto.dart';
@@ -176,15 +177,14 @@ Future<void> _setupBackgroundService() async {
       // und meldete alle Konten ein zweites Mal an. Grenze: Zeitfenster und
       // Nachtregel prüft weiter der Lauf selbst (callbackDispatcher); die
       // regelmäßige Abfrage richtet configure oben unverändert ein.
-      if (startRunDue(
-        lastFullRun(shared),
-        DateTime.now(),
-        Duration(minutes: targetIntervalMinutes),
-      )) {
+      // Fällig nach dem Turnus (fullRunInterval, Entscheidung 04.12.26);
+      // zufällig 10 s bis 3 min verzögert (startRunDelay).
+      final now = DateTime.now();
+      if (startRunDue(lastFullRun(shared), now, fullRunInterval(now))) {
         await BackgroundFetch.scheduleTask(
           TaskConfig(
             taskId: _oneShotTaskId,
-            delay: 10000,
+            delay: startRunDelay(math.Random()).inMilliseconds,
             enableHeadless: true,
             stopOnTerminate: false,
           ),
@@ -224,6 +224,10 @@ Future<void> initializeNotifications() async {
 }
 
 const _runLockKey = 'fork/bg-run-since';
+
+/// Bis hierher (ab Laufbeginn) darf der zweite Durchgang laufen – mit
+/// Abstand zum Ende eines Android-Jobs (_runLockFor).
+const _extrasUntil = Duration(minutes: 7);
 
 /// Länger dauert ein Lauf nicht: Android beendet einen JobScheduler-Job
 /// nach höchstens 10 Minuten (Android-Doku JobService/JobScheduler);
@@ -295,6 +299,21 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
         await _quietSummary(container);
         return;
       }
+      // Fork: Turnus (fullRunInterval, Entscheidung 04.12.26): morgens
+      // stündlich, sonst alle 2 Stunden – die regelmäßige Abfrage kommt
+      // stündlich, ein noch nicht fälliger Lauf meldet niemanden an.
+      {
+        final shared = container.read(sharedOverAccountSettingsProvider);
+        final now = DateTime.now();
+        final last = inWindow
+            ? lastFullRun(shared)
+            : DateTime.tryParse(shared.getString(notifyLastNightRunKey) ?? '');
+        if (!startRunDue(last, now, fullRunInterval(now))) {
+          backgroundLogger.i('Not due yet (interval), skipping');
+          await _quietSummary(container);
+          return;
+        }
+      }
 
       if (!await container.read(connectionCheckerProvider).connected) {
         backgroundLogger.w('No network connection, aborting background fetch');
@@ -355,104 +374,167 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // Sitzung des Laufs verfällt im Portal von selbst. Grenze: headless
       // (App geschlossen) wird wie bisher abgemeldet.
       final db = container.read(lanisDatabaseProvider);
-      for (final summary in accounts) {
-        // Inzwischen entfernt (Abmelden während des Laufs): nichts mehr
-        // für dieses Konto schreiben oder melden (Gesamtprüfung Bereich 3,
-        // 04.12.26 – sonst kehrten seine Meldungen zurück).
-        if (await db.getAccount(summary.localId) == null) continue;
-        final settings = TypedSettings.account(db, summary.localId);
-        if (settings.getBool('notifications-allow') == false) {
-          continue;
+      // Fork: zwei Durchgänge (Entscheidung 04.12.26). Erst für alle Konten
+      // das Wichtige (Vertretungen, Nachrichten, Vorabend), dann die
+      // Sammelmeldung, danach – solange [_extrasUntil] reicht – Dateispeicher,
+      // Wahlen und Kursmappen (BackgroundTaskToolkit.later). Ursache: Bei
+      // vielen Konten und langsamem Netz beendete Android den Lauf (nach
+      // spätestens etwa 10 Minuten, _runLockFor), bevor die Sammelmeldung
+      // kam. Die Sitzungen bleiben dafür bis zum Schluss offen (open).
+      // Grenze: Was im zweiten Durchgang nicht mehr drankommt, holt der
+      // nächste fällige Lauf nach.
+      final runStarted = DateTime.now();
+      final deferred = <Future<void> Function()>[];
+      final open = <(ProviderContainer, bool)>[];
+      try {
+        for (final summary in accounts) {
+          // Inzwischen entfernt (Abmelden während des Laufs): nichts mehr
+          // für dieses Konto schreiben oder melden (Gesamtprüfung Bereich 3,
+          // 04.12.26 – sonst kehrten seine Meldungen zurück).
+          if (await db.getAccount(summary.localId) == null) continue;
+          final settings = TypedSettings.account(db, summary.localId);
+          if (settings.getBool('notifications-allow') == false) {
+            continue;
+          }
+
+          final c = ProviderContainer(
+            overrides: [
+              ...overrides,
+              lanisDatabaseProvider.overrideWithValue(db),
+            ],
+          );
+          var authenticated = false;
+          try {
+            await c
+                .read(activeAccountProvider.notifier)
+                .select(summary.localId);
+            final account = c.read(activeAccountProvider);
+            if (account == null) continue;
+
+            for (final applet in AppDefinitions.applets.where(
+              (a) => a.notificationTask != null,
+            )) {
+              final accountType = account.accountType ?? AccountType.student;
+              // Nachts nur die Nachrichten (siehe oben).
+              if (night && applet.appletPhpUrl != 'nachrichten.php') continue;
+              // Fork: Der Vertretungsplan-Abruf liefert auch die großen
+              // Termine am Vorabend – er läuft, wenn einer der beiden
+              // Schalter an ist (notify_keys.dart).
+              final enabled =
+                  (settings.getBool('notification-${applet.appletPhpUrl}') ??
+                      true) ||
+                  (applet.appletPhpUrl == 'vertretungsplan.php' &&
+                      notifyEventsOn(settings));
+              if (!applet.supportedAccountTypes.contains(accountType) ||
+                  !enabled) {
+                continue;
+              }
+
+              if (!authenticated) {
+                // Fork: nie mit einem schon abgelehnten Passwort und nie
+                // während einer Sperre des Portals (login_guard.dart) – sonst
+                // verlängerte jeder Lauf die Sperre, auch für die Webseite.
+                // Fork: last_login wie vorher. Ursache (Prüfung 27.10.26):
+                // Session.authenticate setzt ihn für jedes Konto; nach jedem
+                // Lauf startete die App mit dem zuletzt geprüften Konto (bei
+                // zwei Konten abwechselnd). Gleiche Lösung wie family.dart
+                // (_start, restoreLastLogin).
+                final before = (await db.getAccount(
+                  account.localId,
+                ))?.lastLogin;
+                await guardedLogin(
+                  settings,
+                  account.password,
+                  () => c
+                      .read(sessionProvider.notifier)
+                      .authenticate(withoutData: true),
+                );
+                authenticated = true;
+                await restoreLastLogin(db, account.localId, before);
+              }
+
+              final session = c.read(sessionProvider).asData?.value;
+              if (session == null) continue;
+              if (!session.doesSupportFeature(
+                Applets.byPhpUrl(applet.appletPhpUrl),
+                overrideAccountType: accountType,
+              )) {
+                continue;
+              }
+
+              // One shared session/Dio — run applet tasks sequentially.
+              // Fork: eine fehlerhafte Aufgabe stoppt die übrigen nicht.
+              try {
+                await applet.notificationTask!(
+                  c,
+                  accountType,
+                  BackgroundTaskToolkit(
+                    accountId: account.localId,
+                    username: account.username,
+                    schoolName: account.schoolName,
+                    settings: settings,
+                    appletId: applet.appletPhpUrl,
+                    multiAccount: accounts.length > 1,
+                    hideOnLockScreen: notifyHideLockScreen(
+                      container.read(sharedOverAccountSettingsProvider),
+                    ),
+                    deferred: deferred,
+                  ),
+                );
+              } catch (e, s) {
+                backgroundLogger.e('Task ${applet.appletPhpUrl} failed');
+                backgroundLogger.e(e, stackTrace: s);
+              }
+            }
+          } catch (e, s) {
+            backgroundLogger.e('Account ${summary.localId} skipped');
+            backgroundLogger.e(e, stackTrace: s);
+          } finally {
+            open.add((c, authenticated));
+          }
         }
 
-        final c = ProviderContainer(
-          overrides: [
-            ...overrides,
-            lanisDatabaseProvider.overrideWithValue(db),
-          ],
+        // Fork: Ende eines vollständigen Laufs im Zeitfenster merken – der
+        // Einmal-Lauf nach dem App-Start entfällt dann (startRunDue,
+        // Prüfung 27.10.26, Befund 9). Grenze: Nachts (nur Nachrichten) nicht,
+        // sonst fehlte morgens der Vertretungsplan bis zum nächsten Takt;
+        // gescheiterte Anmeldungen einzelner Konten zählen mit – der Lauf hat
+        // sie versucht, der nächste Takt versucht es wieder.
+        if (inWindow) {
+          noteFullRun(sharedPolicy, DateTime.now());
+        } else {
+          // Nachts eigener Zeitstempel für den Turnus (fullRunInterval).
+          sharedPolicy.setString(
+            notifyLastNightRunKey,
+            DateTime.now().toIso8601String(),
+          );
+        }
+
+        // Fork: Elternadressen (forkMailSummary), vor der Schleife gestartet.
+        await mailRun;
+
+        // Fork: Sammel-Benachrichtigung aus allen Konten (summary.dart).
+        await showForkSummary(
+          container,
+          [for (final a in accounts) a.localId],
+          alert: !night,
+          parents: _parentIds(accounts),
         );
-        var authenticated = false;
-        try {
-          await c.read(activeAccountProvider.notifier).select(summary.localId);
-          final account = c.read(activeAccountProvider);
-          if (account == null) continue;
 
-          for (final applet in AppDefinitions.applets.where(
-            (a) => a.notificationTask != null,
-          )) {
-            final accountType = account.accountType ?? AccountType.student;
-            // Nachts nur die Nachrichten (siehe oben).
-            if (night && applet.appletPhpUrl != 'nachrichten.php') continue;
-            // Fork: Der Vertretungsplan-Abruf liefert auch die großen
-            // Termine am Vorabend – er läuft, wenn einer der beiden
-            // Schalter an ist (notify_keys.dart).
-            final enabled =
-                (settings.getBool('notification-${applet.appletPhpUrl}') ??
-                    true) ||
-                (applet.appletPhpUrl == 'vertretungsplan.php' &&
-                    notifyEventsOn(settings));
-            if (!applet.supportedAccountTypes.contains(accountType) ||
-                !enabled) {
-              continue;
-            }
-
-            if (!authenticated) {
-              // Fork: nie mit einem schon abgelehnten Passwort und nie
-              // während einer Sperre des Portals (login_guard.dart) – sonst
-              // verlängerte jeder Lauf die Sperre, auch für die Webseite.
-              // Fork: last_login wie vorher. Ursache (Prüfung 27.10.26):
-              // Session.authenticate setzt ihn für jedes Konto; nach jedem
-              // Lauf startete die App mit dem zuletzt geprüften Konto (bei
-              // zwei Konten abwechselnd). Gleiche Lösung wie family.dart
-              // (_start, restoreLastLogin).
-              final before = (await db.getAccount(account.localId))?.lastLogin;
-              await guardedLogin(
-                settings,
-                account.password,
-                () => c
-                    .read(sessionProvider.notifier)
-                    .authenticate(withoutData: true),
-              );
-              authenticated = true;
-              await restoreLastLogin(db, account.localId, before);
-            }
-
-            final session = c.read(sessionProvider).asData?.value;
-            if (session == null) continue;
-            if (!session.doesSupportFeature(
-              Applets.byPhpUrl(applet.appletPhpUrl),
-              overrideAccountType: accountType,
-            )) {
-              continue;
-            }
-
-            // One shared session/Dio — run applet tasks sequentially.
-            // Fork: eine fehlerhafte Aufgabe stoppt die übrigen nicht.
-            try {
-              await applet.notificationTask!(
-                c,
-                accountType,
-                BackgroundTaskToolkit(
-                  accountId: account.localId,
-                  username: account.username,
-                  schoolName: account.schoolName,
-                  settings: settings,
-                  appletId: applet.appletPhpUrl,
-                  multiAccount: accounts.length > 1,
-                  hideOnLockScreen: notifyHideLockScreen(
-                    container.read(sharedOverAccountSettingsProvider),
-                  ),
-                ),
-              );
-            } catch (e, s) {
-              backgroundLogger.e('Task ${applet.appletPhpUrl} failed');
-              backgroundLogger.e(e, stackTrace: s);
-            }
+        // Fork: zweiter Durchgang (siehe oben), je Aufgabe abgesichert.
+        for (final job in deferred) {
+          if (DateTime.now().difference(runStarted) > _extrasUntil) {
+            backgroundLogger.w('Extras skipped: time budget used');
+            break;
           }
-        } catch (e, s) {
-          backgroundLogger.e('Account ${summary.localId} skipped');
-          backgroundLogger.e(e, stackTrace: s);
-        } finally {
+          try {
+            await job();
+          } catch (e, s) {
+            backgroundLogger.e(e, stackTrace: s);
+          }
+        }
+      } finally {
+        for (final (c, authenticated) in open) {
           if (authenticated && !inApp) {
             try {
               await c.read(sessionProvider.notifier).deAuthenticate();
@@ -461,27 +543,6 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
           c.dispose();
         }
       }
-
-      // Fork: Ende eines vollständigen Laufs im Zeitfenster merken – der
-      // Einmal-Lauf nach dem App-Start entfällt dann (startRunDue,
-      // Prüfung 27.10.26, Befund 9). Grenze: Nachts (nur Nachrichten) nicht,
-      // sonst fehlte morgens der Vertretungsplan bis zum nächsten Takt;
-      // gescheiterte Anmeldungen einzelner Konten zählen mit – der Lauf hat
-      // sie versucht, der nächste Takt versucht es wieder.
-      if (inWindow) {
-        noteFullRun(sharedPolicy, DateTime.now());
-      }
-
-      // Fork: Elternadressen (forkMailSummary), vor der Schleife gestartet.
-      await mailRun;
-
-      // Fork: Sammel-Benachrichtigung aus allen Konten (summary.dart).
-      await showForkSummary(
-        container,
-        [for (final a in accounts) a.localId],
-        alert: !night,
-        parents: _parentIds(accounts),
-      );
 
       backgroundLogger.i('Background fetch completed');
     } finally {
@@ -535,6 +596,17 @@ class BackgroundTaskToolkit {
   /// Sperrbildschirm (notify_keys.dart notifyHideLockScreen).
   final bool hideOnLockScreen;
 
+  /// Zweiter Durchgang (callbackDispatcher); null = sofort ausführen.
+  final List<Future<void> Function()>? deferred;
+
+  /// Weniger Dringendes (Dateispeicher, Wahlen, Kursmappen) in den zweiten
+  /// Durchgang legen – oder sofort, wenn es keinen gibt (Tests).
+  Future<void> later(Future<void> Function() job) async {
+    final d = deferred;
+    if (d == null) return job();
+    d.add(job);
+  }
+
   BackgroundTaskToolkit({
     required this.accountId,
     required this.username,
@@ -543,6 +615,7 @@ class BackgroundTaskToolkit {
     required this.appletId,
     this.multiAccount = false,
     this.hideOnLockScreen = true,
+    this.deferred,
   });
 
   /// Platform notification id: account + applet + local slot (0–9999).

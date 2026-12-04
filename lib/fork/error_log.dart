@@ -112,7 +112,43 @@ class ErrorLog {
   bool muted = false;
   final List<ErrorRecord> _records = [];
 
-  List<ErrorRecord> get records => List.unmodifiable(_records);
+  /// Datei des Hintergrunds (nur in der App gesetzt, [attachSibling]).
+  File? _sibling;
+
+  /// Ob schon eine Datei festgelegt ist (lanis_bootstrap.dart: der Lauf im
+  /// Prozess der App behält die Datei der App).
+  bool get attached => _file != null;
+
+  /// Eigene Einträge, in der App zusammen mit denen des Hintergrunds
+  /// ([attachSibling]) – gleiche Fehler zusammengezählt, nichts gespeichert.
+  List<ErrorRecord> get records {
+    final s = _sibling;
+    if (s == null) return List.unmodifiable(_records);
+    final all = List.of(_records);
+    try {
+      if (s.existsSync()) {
+        final v = jsonDecode(s.readAsStringSync());
+        if (v is List) {
+          for (final j in v.whereType<Map<String, dynamic>>()) {
+            _mergeInto(all, ErrorRecord.fromJson(j));
+          }
+        }
+      }
+    } catch (_) {
+      // Unlesbar – nur die eigenen.
+    }
+    return List.unmodifiable(all);
+  }
+
+  /// Getrennte Datei des Hintergrundlaufs festlegen (nur in der App).
+  /// Ursache (Gesamtprüfung Bereich 3, 04.12.26, Entscheidung Reinhard):
+  /// Schrieben App und headless Lauf dieselbe Datei, überschrieb der zuletzt
+  /// Speichernde die Einträge des anderen. Jetzt schreibt jeder seine eigene
+  /// (lanis_bootstrap.dart), [records] führt sie nur beim Lesen zusammen –
+  /// ohne Zurückschreiben, daher keine verdoppelten Zähler (Fehlerbericht
+  /// 21.10.26). Grenze: Der Lauf im Prozess der geöffneten App schreibt in
+  /// die Datei der App.
+  void attachSibling(File? file) => _sibling = file;
 
   /// Datei festlegen und Gespeichertes laden; vor dem ERSTEN Festlegen
   /// Erfasstes bleibt und wird dazugezählt.
@@ -187,12 +223,17 @@ class ErrorLog {
   void clear() {
     _records.clear();
     _save();
+    try {
+      _sibling?.deleteSync();
+    } catch (_) {}
   }
 
-  void _merge(ErrorRecord r) {
-    final i = _records.indexWhere((x) => x.key == r.key);
+  void _merge(ErrorRecord r) => _mergeInto(_records, r);
+
+  static void _mergeInto(List<ErrorRecord> list, ErrorRecord r) {
+    final i = list.indexWhere((x) => x.key == r.key);
     if (i >= 0) {
-      final old = _records.removeAt(i);
+      final old = list.removeAt(i);
       r = ErrorRecord(
         first: old.first.isBefore(r.first) ? old.first : r.first,
         last: old.last.isAfter(r.last) ? old.last : r.last,
@@ -203,10 +244,10 @@ class ErrorLog {
         count: old.count + r.count,
       );
     }
-    _records.insert(0, r);
-    _records.sort((a, b) => b.last.compareTo(a.last));
-    if (_records.length > maxRecords) {
-      _records.removeRange(maxRecords, _records.length);
+    list.insert(0, r);
+    list.sort((a, b) => b.last.compareTo(a.last));
+    if (list.length > maxRecords) {
+      list.removeRange(maxRecords, list.length);
     }
   }
 

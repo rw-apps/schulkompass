@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:liblanis/liblanis.dart' show TypedSettings;
 
 /// Schalter der Benachrichtigungen, gemeinsam für „Was und wann“
@@ -53,6 +55,30 @@ bool startRunDue(DateTime? lastRun, DateTime now, Duration interval) {
   if (lastRun == null || lastRun.isAfter(now)) return true;
   return now.difference(lastRun) >= interval;
 }
+
+/// Abstand zwischen zwei vollständigen Läufen (Entscheidung 04.12.26):
+/// morgens 6–8 Uhr stündlich (dann ändern sich Vertretungen am häufigsten),
+/// sonst alle 2 Stunden. Die regelmäßige Abfrage bleibt bei 60 Minuten
+/// (BackgroundFetch, minimumFetchInterval); callbackDispatcher überspringt
+/// Läufe, die nach diesem Abstand noch nicht fällig sind. Je 5 Minuten
+/// Spielraum: Android löst ungenau aus – ein Lauf nach 58 Minuten soll
+/// morgens nicht ausfallen. Ursache: Bei einer ganzen Schule (über 1000
+/// Geräte) halbiert das die Anmeldungen am Portal. Grenze: Android hält
+/// die Zeiten nicht genau ein; „stündlich“ heißt höchstens stündlich.
+Duration fullRunInterval(DateTime now) => now.hour >= 6 && now.hour < 8
+    ? const Duration(minutes: 55)
+    : const Duration(minutes: 115);
+
+/// Letzter nächtlicher Lauf (nur Nachrichten, notifyNightMessages) –
+/// nachts gilt derselbe 2-Stunden-Abstand wie tagsüber.
+const notifyLastNightRunKey = 'fork-notify/last-night-run';
+
+/// Zufällige Verzögerung des Einmal-Laufs nach dem Öffnen der App
+/// (10 s bis 3 min). Ursache (Entscheidung 04.12.26): Öffnen viele die App
+/// zur selben Zeit (morgens, nach einer Rundmail), meldeten sich ihre
+/// Geräte sonst alle genau 10 s später am Portal an.
+Duration startRunDelay(math.Random random) =>
+    Duration(seconds: 10 + random.nextInt(171));
 
 /// „Inhalte auf dem Sperrbildschirm ausblenden“ (Wunsch 04.12.26, nach
 /// Gesamtprüfung Bereich 3). Ursache: Hinweise nennen Lehrkräfte,
