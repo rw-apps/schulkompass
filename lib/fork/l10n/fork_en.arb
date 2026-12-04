@@ -958,6 +958,8 @@
   "payGiroFailed": "Could not load the GiroCode.",
   "payListSubject": "Payment: {title} · {amount} €",
   "payDateLong": "EEEE, MMMM d, y",
+  "payHintDue": "due {date}",
+  "payHintOverdue": "overdue",
   "mailSearch": "Search",
   "mailSearchClear": "Clear search",
   "mailAttachmentFailed": "The attachment could not be opened.",

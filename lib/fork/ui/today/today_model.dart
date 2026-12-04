@@ -77,6 +77,23 @@ class ChangeItem {
   final String? room;
 }
 
+/// Eine Zahlungsaufforderung für den Hinweis an der Kinderkarte; [address]
+/// und [id] öffnen die Mail.
+class OpenPayment {
+  const OpenPayment({
+    required this.title,
+    required this.cents,
+    required this.due,
+    required this.address,
+    required this.id,
+  });
+  final String title;
+  final int cents;
+  final DateTime due;
+  final String address;
+  final String id;
+}
+
 class ChildToday {
   const ChildToday({
     required this.firstName,
@@ -100,7 +117,13 @@ class ChildToday {
     this.reportedAbsence,
     this.sickDays = const {},
     this.mealCancel = const [],
+    this.payments = const [],
   });
+
+  /// Offene Zahlungsaufforderungen der Elternadresse mit Frist in den
+  /// nächsten Tagen oder kurz vorbei (payment_register.dart duePayments) –
+  /// Hinweis „fällig …“ an der Karte, bis sie als bezahlt markiert sind.
+  final List<OpenPayment> payments;
 
   /// Guthaben beim Caterer unter 15 € („12,50“), sonst null
   /// (mensa_store.lowMealBalance) – gelber Hinweis „bitte überweisen“.

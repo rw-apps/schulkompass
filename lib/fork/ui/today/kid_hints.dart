@@ -13,6 +13,7 @@ import '../../data/portal_rules.dart';
 import '../../l10n/l10n.dart';
 import '../../widget/home_widget_data.dart' show widgetSlotShort;
 import 'today_from_lanis.dart' show freeDaysFrom;
+import '../../mail/payment_request.dart' show formatCents;
 import 'today_model.dart';
 import 'today_page.dart' show dayDiff, relativeDay;
 
@@ -25,6 +26,7 @@ enum HintKind {
   exam,
   balance,
   submission,
+  payment,
 }
 
 class KidHint {
@@ -39,7 +41,11 @@ class KidHint {
     this.day,
     this.toMeal = false,
     this.cancelMeal = false,
+    this.payment,
   });
+
+  /// Zahlungsaufforderung: Antippen öffnet die Mail (KidCard.onOpenPayment).
+  final OpenPayment? payment;
 
   /// Bestelltes Essen an einem Krankheitstag: Antippen öffnet gleich die
   /// Rückfrage zum Abbestellen dieses Tages (KidCard.onCancelMeal).
@@ -385,6 +391,24 @@ List<KidHint> kidHints(
         what: t.mealTransferShort,
         toMeal: true,
         detail: t.mealTransfer,
+      ),
+    );
+  }
+  // Zahlung fällig (Entwurf 04.12.26): ohne Tag wie das Guthaben, bleibt
+  // also unabhängig vom gezeigten Tag stehen, bis sie als bezahlt markiert
+  // ist. Grau: keine Planänderung (Farbregel in today_page.dart _HintLine).
+  for (final p in kid.payments) {
+    final amount = '${formatCents(p.cents)} €';
+    final what = p.due.isBefore(today)
+        ? t.payHintOverdue
+        : t.payHintDue(formatDate(t, t.dateShort, p.due));
+    out.add(
+      KidHint(
+        kind: HintKind.payment,
+        title: '${p.title} · $amount $what',
+        subject: '${p.title} · $amount',
+        what: what,
+        payment: p,
       ),
     );
   }

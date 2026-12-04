@@ -91,6 +91,7 @@ class TodayPage extends StatelessWidget {
     required this.data,
     this.onReportAbsence,
     this.onOpenHomework,
+    this.onOpenPayment,
     this.onOpenExams,
     this.onOpenMessages,
     this.onOpenCalendar,
@@ -112,6 +113,9 @@ class TodayPage extends StatelessWidget {
   final FamilyToday data;
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
+
+  /// Zahlungshinweis antippen: die Mail mit der Zahlungsaufforderung.
+  final void Function(OpenPayment payment)? onOpenPayment;
 
   /// „Arbeiten & Noten“ des Kindes (Arbeits-Hinweis, Rückmeldung 30.10.26).
   final void Function(ChildToday child)? onOpenExams;
@@ -193,6 +197,7 @@ class TodayPage extends StatelessWidget {
           now: data.now,
           onReportAbsence: onReportAbsence,
           onOpenHomework: onOpenHomework,
+          onOpenPayment: onOpenPayment,
           onOpenExams: onOpenExams,
           onOpenMessages: onOpenMessages,
           onOrderMeal: onOrderMeal,
@@ -330,6 +335,7 @@ class KidCard extends StatelessWidget {
     required this.now,
     this.onReportAbsence,
     this.onOpenHomework,
+    this.onOpenPayment,
     this.onOpenExams,
     this.onOpenMessages,
     this.onOrderMeal,
@@ -360,6 +366,9 @@ class KidCard extends StatelessWidget {
   final String? nextNote;
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
+
+  /// Zahlungshinweis antippen: die Mail mit der Zahlungsaufforderung.
+  final void Function(OpenPayment payment)? onOpenPayment;
 
   /// „Arbeiten & Noten“ des Kindes (Arbeits-Hinweis, Rückmeldung 30.10.26).
   final void Function(ChildToday child)? onOpenExams;
@@ -442,6 +451,8 @@ class KidCard extends StatelessWidget {
         // Abgabe: zur Liste „Offene Hausaufgaben“, dort steht „Abgeben“.
         : h.kind == HintKind.submission
         ? (onOpenHomework == null ? null : () => onOpenHomework!(kid))
+        : h.payment != null
+        ? (onOpenPayment == null ? null : () => onOpenPayment!(h.payment!))
         : (onOpenDay == null ? null : () => onOpenDay!(kid, day));
 
     return Container(
@@ -1030,7 +1041,7 @@ class _HintLine extends StatelessWidget {
     // Rot = Ausfall, Gelb = Vertretung/Raum/Essen).
     final tone = h.cancelled
         ? k.p.cancel
-        : h.kind == HintKind.exam
+        : h.kind == HintKind.exam || h.kind == HintKind.payment
         ? k.p.todo
         : k.p.change;
     final icon = switch (h.kind) {
@@ -1042,6 +1053,7 @@ class _HintLine extends StatelessWidget {
       HintKind.exam => weekIcon(WeekKind.exam),
       HintKind.balance => Icons.account_balance_wallet_outlined,
       HintKind.submission => Icons.upload_file_outlined,
+      HintKind.payment => Icons.euro_symbol,
     };
     final slot = h.slot;
     final detail = h.detail;

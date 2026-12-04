@@ -958,6 +958,8 @@
   "payGiroFailed": "GiroCode yüklenemedi.",
   "payListSubject": "Ödeme: {title} · {amount} €",
   "payDateLong": "d MMMM y, EEEE",
+  "payHintDue": "son tarih {date}",
+  "payHintOverdue": "süresi geçti",
   "mailSearch": "Ara",
   "mailSearchClear": "Aramayı temizle",
   "mailAttachmentFailed": "Ek açılamadı.",
