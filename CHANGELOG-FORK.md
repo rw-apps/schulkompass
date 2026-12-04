@@ -1,5 +1,14 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9529** – Benachrichtigungen: Korrekturen nach einer Gesamtprüfung
+
+- **Essen bestellen bei Geschwistern:** Die Erinnerung nennt das richtige Kind und klingelt nach dem Öffnen der App nicht erneut.
+- **Kind abmelden:** Seine Benachrichtigungen verschwinden sofort, auch die Zeilen der Sammelmeldung; ein laufender Abruf bringt sie nicht zurück.
+- **Kein doppelter Abruf:** Zwei Hintergrundabrufe laufen nicht mehr gleichzeitig (doppelter Ton).
+- **Zeitfenster über Mitternacht:** Beginn nach Ende (z. B. 21–6 Uhr) schaltete still alles ab; jetzt gilt es als Fenster über Mitternacht, und die Einstellung sagt „Über Mitternacht – tagsüber ist Ruhe“.
+- **Tipp auf eine Meldung eines entfernten Kindes:** öffnet „Heute“ statt einer Seite beim falschen Kind.
+- **Kursseite:** Bei großer Schrift stößt der Name der Lehrkraft nicht mehr an „Schreiben“.
+
 **4.1.0+9528** – Elternadresse: Hinweis bei Erinnerungsmails (weiter nur für die Entwicklung)
 
 - **Erinnerung erkannt:** Ist eine gleiche Zahlung (gleiches Kind, gleicher Betrag, gleicher Posten, höchstens drei Monate auseinander) schon als bezahlt markiert, steht in der Liste „Gleiche Zahlung markiert“ statt der Frist und oben in der Karte „Gleiche Zahlung am … als bezahlt markiert – vor erneutem Überweisen Kontoauszug prüfen.“ Kopierfelder und „Als bezahlt markieren“ bleiben, weil es auch eine neue Forderung gleicher Höhe sein kann.

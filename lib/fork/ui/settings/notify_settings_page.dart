@@ -98,7 +98,13 @@ class _NotifySettingsPageState extends ConsumerState<NotifySettingsPage> {
             SettingsRow(
               icon: Icons.schedule,
               label: t.timeWindow,
-              detail: t.timeWindowDetail,
+              // Beginn nach Ende gilt als Fenster über Mitternacht
+              // (notify_window.dart) – sagen, damit niemand „21–6“ als
+              // Ruhezeit meint und tagsüber nichts bekommt (Nachprüfung
+              // Bereich 3, 04.12.26).
+              detail: start[0] * 60 + start[1] > end[0] * 60 + end[1]
+                  ? t.timeWindowOvernight
+                  : t.timeWindowDetail,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

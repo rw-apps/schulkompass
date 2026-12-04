@@ -788,8 +788,9 @@ String? mealOwnerFor(Iterable<String> keys, int id, String? mealKid) {
     for (final k in keys)
       if (k.startsWith('$id:')) k,
   ];
-  if (mealKid != null)
+  if (mealKid != null) {
     return own.contains('$id:$mealKid') ? '$id:$mealKid' : null;
+  }
   return own.length == 1 ? own.single : null;
 }
 

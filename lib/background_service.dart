@@ -225,8 +225,11 @@ Future<void> initializeNotifications() async {
 
 const _runLockKey = 'fork/bg-run-since';
 
-/// Länger dauert ein Lauf nicht: Android beendet einen Job von
-/// BackgroundFetch (JobScheduler) nach etwa 10 Minuten.
+/// Länger dauert ein Lauf nicht: Android beendet einen JobScheduler-Job
+/// nach höchstens 10 Minuten (Android-Doku JobService/JobScheduler);
+/// BackgroundFetch läuft darüber. Für tsbackgroundfetch selbst nicht
+/// gesondert belegt – kommt das Ende früher, sperrt der Riegel höchstens
+/// bis hierher.
 const _runLockFor = Duration(minutes: 10);
 
 /// [inApp]: Lauf im Prozess der geöffneten App (siehe _runFetchTask).

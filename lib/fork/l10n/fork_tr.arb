@@ -121,6 +121,7 @@
   "notifyMessages": "Yeni mesajlar",
   "timeWindow": "Zaman aralığı",
   "timeWindowDetail": "Bu saatler dışında sessiz",
+  "timeWindowOvernight": "Gece yarısını aşıyor – gündüz sessiz",
   "sectionAppearance": "Görünüm",
   "likePhone": "Cihazdaki gibi",
   "themeLight": "Açık",

@@ -34,8 +34,8 @@ import 'payment_request.dart';
 ///   erst mit „Neu anmelden“; den Hinweis zeigt „Nachrichten“.
 /// - Alle Adressen laufen gleichzeitig mit je [perAddress] Zeitlimit,
 ///   damit eine hängende Adresse die Sammelmeldung am Ende des Laufs nicht
-///   aufhält (Android beendet einen Job nach etwa 10 Minuten, iOS nach
-///   30 s; background_service.dart _runLockFor).
+///   aufhält (Android-Doku: JobScheduler-Jobs höchstens 10 min; iOS gibt
+///   BackgroundFetch 30 s; background_service.dart _runLockFor).
 const recent = Duration(days: 7);
 const perAddress = Duration(seconds: 15);
 

@@ -1,3 +1,4 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/notify/summary.dart';
@@ -17,6 +18,7 @@ TypedSettings mem() {
 }
 
 void main() {
+  mainAlerted();
   final now = DateTime(2026, 10, 27, 10);
   final next = DateTime(2026, 10, 28);
 
@@ -185,5 +187,56 @@ void main() {
     expect(readSummaryAllowed(s), {
       '3': {'plan', 'meals'},
     });
+  });
+}
+
+class _Plugin implements FlutterLocalNotificationsPlugin {
+  final loud = <bool>[];
+  var active = false;
+  @override
+  dynamic noSuchMethod(Invocation i) {
+    if (i.memberName == #show) {
+      final d = i.namedArguments[#notificationDetails] as NotificationDetails;
+      loud.add(!(d.android?.silent ?? false));
+      active = true;
+      return Future<void>.value();
+    }
+    if (i.memberName == #cancel) {
+      active = false;
+      return Future<void>.value();
+    }
+    if (i.memberName == #getActiveNotifications) {
+      return Future.value(<ActiveNotification>[
+        if (active) const ActiveNotification(id: summaryNotificationId),
+      ]);
+    }
+    return super.noSuchMethod(i);
+  }
+}
+
+void mainAlerted() {
+  // Nachprüfung Bereich 3 (04.12.26): Fällt eine Zeile still heraus
+  // (Abmelden) und kommt im nächsten Lauf zurück, klingelt sie nicht erneut.
+  test('still gekürzt: zurückkehrende Zeile klingelt nicht', () async {
+    final s = mem();
+    final p = _Plugin();
+    const mail = SummaryItem(
+      key: 'm|mail:eltern@example.org|1',
+      kind: SummaryKind.message,
+      name: '',
+      text: 'Wandertag',
+    );
+    putSummaryItems(s, '1/mail', const [mail]);
+    await showSummary(s, de, plugin: p);
+    expect(p.loud, [true]);
+    // Konto 1 abgemeldet: still gekürzt.
+    writeSummaryAllowed(s, {});
+    pruneSummarySources(s, {});
+    await showSummary(s, de, alert: false, plugin: p);
+    // Nächster Lauf: dieselbe Mail unter dem Geschwister.
+    putSummaryItems(s, '2/mail', const [mail]);
+    await showSummary(s, de, plugin: p);
+    // Kein neuer lauter Aufruf (vorher: zweites `true`).
+    expect(p.loud, [true]);
   });
 }

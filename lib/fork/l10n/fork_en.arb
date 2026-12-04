@@ -121,6 +121,7 @@
   "notifyMessages": "New messages",
   "timeWindow": "Time window",
   "timeWindowDetail": "Quiet outside these hours",
+  "timeWindowOvernight": "Across midnight – quiet during the day",
   "sectionAppearance": "Appearance",
   "likePhone": "Same as device",
   "themeLight": "Light",

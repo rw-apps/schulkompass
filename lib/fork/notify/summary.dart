@@ -259,10 +259,21 @@ Future<void> showSummary(
     for (final k in (_read(shared, summaryAlertedKey)['k'] as List? ?? []))
       '$k',
   };
+  // Still ([alert] false: Aufräumen, Kürzen beim Abmelden) behält die schon
+  // gemeldeten Schlüssel, statt die Liste auf die sichtbaren zu kürzen.
+  // Ursache (Nachprüfung Bereich 3, 04.12.26): Fiel eine Zeile still heraus
+  // (Mail einer mit einem Geschwister geteilten Adresse beim Abmelden) und
+  // kam sie im nächsten Lauf unter dem Geschwister zurück, klingelte sie
+  // erneut. Grenze: Die Liste wächst so bis zum nächsten lauten Lauf.
+  Set<String> remember(Set<String> shown) =>
+      alert ? shown : {...alerted, ...shown};
   try {
     if (items.isEmpty) {
       await p.cancel(id: summaryNotificationId);
-      shared.setString(summaryAlertedKey, jsonEncode({'k': []}));
+      shared.setString(
+        summaryAlertedKey,
+        jsonEncode({'k': remember(const {}).toList()}),
+      );
       return;
     }
     final fresh = keys.difference(alerted).isNotEmpty;
@@ -275,7 +286,10 @@ Future<void> showSummary(
         );
       } catch (_) {}
       if (!active) {
-        shared.setString(summaryAlertedKey, jsonEncode({'k': keys.toList()}));
+        shared.setString(
+          summaryAlertedKey,
+          jsonEncode({'k': remember(keys).toList()}),
+        );
         return;
       }
     }
@@ -311,7 +325,10 @@ Future<void> showSummary(
       // bleibt es gewählt.
       payload: notifyPayload(WidgetTarget.today),
     );
-    shared.setString(summaryAlertedKey, jsonEncode({'k': keys.toList()}));
+    shared.setString(
+      summaryAlertedKey,
+      jsonEncode({'k': remember(keys).toList()}),
+    );
   } catch (_) {
     // Ohne Benachrichtigungsrecht bleibt es still.
   }
