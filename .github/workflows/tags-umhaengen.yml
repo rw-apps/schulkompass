@@ -12,7 +12,7 @@ jobs:
     steps:
       - name: Tags auf die bereinigten Commits setzen
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.TAG_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           ok=0; fail=0
