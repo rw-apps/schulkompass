@@ -2344,7 +2344,7 @@
   "@payPaidOn": {"placeholders": {"date": {"type": "String"}}},
   "payPaid": "Als bezahlt markiert",
   "paySimilarPaid": "Gleiche Zahlung markiert",
-  "paySimilarPaidOn": "Eine gleiche Zahlung (gleicher Betrag und Posten) hast du am {date} als bezahlt markiert. Ist diese Mail eine Erinnerung, bitte zuerst im Kontoauszug nachsehen, bevor du noch einmal überweist.",
+  "paySimilarPaidOn": "Gleiche Zahlung am {date} als bezahlt markiert – vor erneutem Überweisen Kontoauszug prüfen.",
   "@paySimilarPaidOn": {"placeholders": {"date": {"type": "String"}}},
   "payRecipient": "Empfänger",
   "payIban": "IBAN",
