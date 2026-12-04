@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart'
+    show FlutterLocalNotificationsPlugin;
 import 'package:liblanis/liblanis.dart';
 import 'package:path/path.dart' as p;
 import 'package:webview_flutter/webview_flutter.dart' show WebViewCookieManager;
@@ -15,6 +17,12 @@ import 'package:lanis/fork/mail/mail_store.dart' show MailStore;
 import 'package:lanis/fork/mensa.dart' show MensaAddresses;
 import 'package:lanis/fork/mensa_login.dart' show forgetMensaLogin;
 import 'package:lanis/fork/mensa_store.dart' show forgetMealAccount;
+import 'package:lanis/fork/notify/summary.dart'
+    show
+        pruneSummarySources,
+        readSummaryAllowed,
+        showSummary,
+        writeSummaryAllowed;
 import 'package:lanis/fork/ui/live/live_data.dart' show mensaUrlsSetting;
 import 'package:lanis/fork/ui/language.dart' show languageProvider;
 import 'package:lanis/fork/widget/home_widget_sync.dart'
@@ -93,6 +101,35 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
       ref.read(sharedOverAccountSettingsProvider),
     ).unlinkAccount(localId);
     await clearMailFiles();
+  } catch (_) {}
+  // Meldungen des Kontos: Einzelmeldungen (Nummernbereich localId × 10⁶,
+  // BackgroundTaskToolkit._seedId) und seine Zeilen der Sammelmeldung.
+  // Ursache (Gesamtprüfung Bereich 3, 04.12.26): Sie trugen Namen, Fächer
+  // und Dateinamen des abgemeldeten Kindes weiter. Grenze: Ein Lauf, der
+  // gerade läuft, prüft das Konto erst am Anfang jedes Kontos
+  // (background_service.dart) und vor der Sammelmeldung (showForkSummary).
+  try {
+    final plugin = FlutterLocalNotificationsPlugin();
+    for (final n in await plugin.getActiveNotifications()) {
+      final id = n.id;
+      if (id != null && id ~/ 1000000 == localId) await plugin.cancel(id: id);
+    }
+  } catch (_) {}
+  try {
+    final shared = ref.read(sharedOverAccountSettingsProvider);
+    final allowed = readSummaryAllowed(shared)..remove('$localId');
+    writeSummaryAllowed(shared, allowed);
+    pruneSummarySources(shared, allowed);
+    await showSummary(
+      shared,
+      forkL10nFor(
+        resolveLanguage(
+          language,
+          PlatformDispatcher.instance.locale.languageCode,
+        ),
+      ),
+      alert: false,
+    );
   } catch (_) {}
   await ref
       .read(authControllerProvider.notifier)

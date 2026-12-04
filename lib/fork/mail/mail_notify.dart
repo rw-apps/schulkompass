@@ -33,8 +33,9 @@ import 'payment_request.dart';
 ///   weg – sie ließen sich in der App nicht öffnen, und der Zustand endet
 ///   erst mit „Neu anmelden“; den Hinweis zeigt „Nachrichten“.
 /// - Alle Adressen laufen gleichzeitig mit je [perAddress] Zeitlimit,
-///   damit der Hintergrundlauf (Android gibt etwa 30 s) die Sammelmeldung
-///   noch zeigt.
+///   damit eine hängende Adresse die Sammelmeldung am Ende des Laufs nicht
+///   aufhält (Android beendet einen Job nach etwa 10 Minuten, iOS nach
+///   30 s; background_service.dart _runLockFor).
 const recent = Duration(days: 7);
 const perAddress = Duration(seconds: 15);
 

@@ -223,6 +223,12 @@ Future<void> initializeNotifications() async {
   }
 }
 
+const _runLockKey = 'fork/bg-run-since';
+
+/// Länger dauert ein Lauf nicht: Android beendet einen Job von
+/// BackgroundFetch (JobScheduler) nach etwa 10 Minuten.
+const _runLockFor = Duration(minutes: 10);
+
 /// [inApp]: Lauf im Prozess der geöffneten App (siehe _runFetchTask).
 @pragma('vm:entry-point')
 Future<void> callbackDispatcher({bool inApp = false}) async {
@@ -245,6 +251,26 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
     // geöffneten App bleibt unberührt).
     final overrides = await bootstrapLanisClient(forApp: false);
     final container = ProviderContainer(overrides: overrides);
+    // Fork: Riegel gegen gleichzeitige Läufe (Gesamtprüfung Bereich 3,
+    // 04.12.26). Ursache: Der Einmal-Lauf 10 s nach dem Start (eigene
+    // Task-ID) und die regelmäßige Abfrage sind getrennte Jobs; liefen zwei
+    // zugleich, meldeten beide jedes Konto an, und zwei showSummary konnten
+    // dieselbe neue Zeile beide mit Ton zeigen. Der Zeitstempel liegt in der
+    // gemeinsamen Datenbank, gilt also auch zwischen App und headless Lauf.
+    // Grenze: Lesen und Schreiben sind nicht atomar – zwei Läufe in
+    // derselben Sekunde kommen beide durch; ein abgestürzter Lauf sperrt
+    // höchstens [_runLockFor] lang.
+    final lockSettings = container.read(sharedOverAccountSettingsProvider);
+    final since = DateTime.tryParse(lockSettings.getString(_runLockKey) ?? '');
+    final started = DateTime.now();
+    if (since != null &&
+        started.difference(since) < _runLockFor &&
+        !started.isBefore(since)) {
+      backgroundLogger.w('Another background run is active, skipping');
+      container.dispose();
+      return;
+    }
+    lockSettings.setString(_runLockKey, started.toIso8601String());
     try {
       // Fork: Außerhalb der Uhrzeiten nur Nachrichten, still, wenn
       // „Nachrichten auch nachts“ an ist (notify_keys.dart, Abnahme
@@ -290,6 +316,10 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
               channelId: notificationChannelId,
             );
           } catch (_) {}
+        // Sammelmeldung still kürzen (vergangene Tage fallen weg), sonst
+        // bliebe „Morgen: …“ bis zur Zustimmung stehen (Gesamtprüfung
+        // Bereich 3, 04.12.26). Ruft nichts ab.
+        await _quietSummary(container);
         return;
       }
 
@@ -323,6 +353,10 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // (App geschlossen) wird wie bisher abgemeldet.
       final db = container.read(lanisDatabaseProvider);
       for (final summary in accounts) {
+        // Inzwischen entfernt (Abmelden während des Laufs): nichts mehr
+        // für dieses Konto schreiben oder melden (Gesamtprüfung Bereich 3,
+        // 04.12.26 – sonst kehrten seine Meldungen zurück).
+        if (await db.getAccount(summary.localId) == null) continue;
         final settings = TypedSettings.account(db, summary.localId);
         if (settings.getBool('notifications-allow') == false) {
           continue;
@@ -445,6 +479,11 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
 
       backgroundLogger.i('Background fetch completed');
     } finally {
+      try {
+        if (lockSettings.getString(_runLockKey) == started.toIso8601String()) {
+          lockSettings.setString(_runLockKey, null);
+        }
+      } catch (_) {}
       container.dispose();
     }
   } catch (e, s) {

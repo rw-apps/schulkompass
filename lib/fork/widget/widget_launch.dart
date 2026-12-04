@@ -144,8 +144,8 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
   /// es sonst nicht, und Seiten je Kind (Dateispeicher, „Arbeiten & Noten“)
   /// öffneten beim falschen bzw. gar nicht. build läuft bei jeder Änderung
   /// der Familie erneut (FamilyData.scopeOf hängt von ihr ab). Grenze: Nach
-  /// [_waitForKid] (Anmeldung scheitert, Konto entfernt) öffnet das Ziel
-  /// ohne Kindwahl.
+  /// [_waitForKid] (Anmeldung scheitert, Konto entfernt) öffnet nur „Heute“,
+  /// ohne Kindwahl; bis dahin gibt es keine Rückmeldung.
   void _schedule() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final l = _pending;
@@ -160,7 +160,14 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
       _pending = null;
       _pendingTimer?.cancel();
       if (id != null && known) family?.onSelect?.call(id);
-      widget.onTarget(context, l);
+      // Kind nie gefunden (Konto entfernt, Anmeldung gescheitert): nur
+      // „Heute“ – ein Ziel je Kind (Dateispeicher, „Arbeiten & Noten“)
+      // öffnete sonst beim gerade gewählten, anderen Kind (Gesamtprüfung
+      // Bereich 3, 04.12.26).
+      widget.onTarget(
+        context,
+        known ? l : const WidgetLaunch(target: WidgetTarget.today),
+      );
     });
     // addPostFrameCallback plant selbst kein Bild ein.
     WidgetsBinding.instance.scheduleFrame();

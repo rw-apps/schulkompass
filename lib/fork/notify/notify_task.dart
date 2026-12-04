@@ -70,11 +70,10 @@ Future<void> forkSubstitutionsTask(
   AccountType accountType,
   BackgroundTaskToolkit tools,
 ) async {
-  // Nichts darf aus dieser Aufgabe herausfallen: Ein Fehler bräche in
-  // callbackDispatcher (background_service.dart) die Schleife über alle
-  // Konten samt Abmelden ab (Prüfbefund 17.10.26). Grenze: Die Anmeldung
-  // selbst liegt davor im Dispatcher (Lanis-Code) und ist hier nicht
-  // abgedeckt.
+  // Nichts darf aus dieser Aufgabe herausfallen (Prüfbefund 17.10.26): Ein
+  // Fehler verlöre sonst die Meldungen dieses Kontos. Die Schleife über die
+  // Konten schützt inzwischen zusätzlich jedes Konto einzeln
+  // (callbackDispatcher, background_service.dart).
   try {
     await _run(container, accountType, tools);
   } catch (e, st) {
@@ -105,9 +104,8 @@ Future<void> _run(
   }
   final now = DateTime.now();
 
-  // Ein Fehler hier darf die Schleife über die Konten nicht abbrechen
-  // (callbackDispatcher, background_service.dart): sonst entfiele für alle
-  // folgenden Konten die Meldung und das Abmelden (Prüfbefund 17.10.26).
+  // Ein Fehler hier soll nur diesen Teil treffen, nicht die übrigen
+  // Meldungen des Kontos (Prüfbefund 17.10.26).
   final TimeTable tt;
   final SubstitutionPlan subs;
   try {
@@ -141,6 +139,7 @@ Future<void> _run(
       ? shortFirstName(kids.first.firstName)
       : '';
   rememberKidName(tools.settings, loadedName);
+  if (kids.isNotEmpty) rememberMealKid(tools.settings, kids.first.pupilId);
   final firstName = loadedName.isNotEmpty
       ? loadedName
       : (accountType == AccountType.parent || tools.multiAccount)
@@ -777,6 +776,23 @@ Future<void> forkMailSummary(
   }
 }
 
+/// Welche gespeicherte Essenswoche (Schlüssel `<Konto>:<Kind>`) der
+/// Hintergrund für Konto [id] meldet: die des Kindes, dessen Essen die App
+/// zeigt ([mealKid], kid_name.dart mealKidSetting). Ohne gemerktes Kind
+/// (App noch nie geöffnet) nur bei genau einer Woche des Kontos, sonst
+/// keine – lieber keine Erinnerung als eine mit falschem Namen, die nach
+/// jedem Öffnen der App erneut klingelt (Gesamtprüfung Bereich 3,
+/// 04.12.26).
+String? mealOwnerFor(Iterable<String> keys, int id, String? mealKid) {
+  final own = [
+    for (final k in keys)
+      if (k.startsWith('$id:')) k,
+  ];
+  if (mealKid != null)
+    return own.contains('$id:$mealKid') ? '$id:$mealKid' : null;
+  return own.length == 1 ? own.single : null;
+}
+
 /// Nach allen Konten (bzw. bei einem abgebrochenen Lauf mit [alert]
 /// false): Essens-Einträge bilden, Erlaubtes merken, Sammel-Benachrichtigung
 /// zeigen bzw. entfernen (summary.dart).
@@ -807,8 +823,14 @@ Future<void> showForkSummary(
     );
     final now = DateTime.now();
     final meals = readMealEntries(shared);
+    // Nur Konten, die noch bestehen: Wurde eins während des Laufs entfernt
+    // (account_removal.dart), läse summaryTopicsFor für es den Standard
+    // „alles erlaubt“, und seine Zeilen kämen zurück (Gesamtprüfung
+    // Bereich 3, 04.12.26).
+    final existing = {for (final a in await db.listAccounts()) a.localId};
     final allowed = <String, Set<String>>{};
     for (final id in accounts) {
+      if (!existing.contains(id)) continue;
       final acc = TypedSettings.account(db, id);
       final topics = summaryTopicsFor(acc);
       if (topics.isEmpty) continue;
@@ -820,8 +842,13 @@ Future<void> showForkSummary(
       final items = <SummaryItem>[];
       // Krankheitstage je Kind (absence_days.dart), Schlüssel wie e.key.
       final sickByKid = readSickDays(acc, now);
+      // Nur das Kind, dessen Essen die App zeigt (mealKidSetting): sonst
+      // trüge die Zeile des zweiten Kindes den Namen des ersten und kehrte
+      // nach jedem Öffnen der App als „neu“ zurück. Ohne gemerktes Kind
+      // (App noch nie geöffnet) nur bei genau einer Woche des Kontos.
+      final pick = mealOwnerFor(meals.keys, id, storedMealKid(acc));
       for (final e in meals.entries) {
-        if (!e.key.startsWith('$id:')) continue;
+        if (e.key != pick) continue;
         final kid = e.key.substring('$id:'.length);
         final address = mensa.of(kid);
         if (address == null) continue;
