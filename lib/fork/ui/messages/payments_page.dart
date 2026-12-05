@@ -17,6 +17,7 @@ class PaymentEntry {
     required this.paidOn,
     required this.address,
     required this.id,
+    this.confirmedOn,
   });
   final String title;
   final int cents;
@@ -27,6 +28,9 @@ class PaymentEntry {
   final DateTime? paidOn;
   final String address;
   final String id;
+
+  /// Eingang von der Schule bestätigt (payment_request.dart).
+  final DateTime? confirmedOn;
 
   /// Bezugstag für „aktuell“ und Sortierung: Frist, ohne Frist der Eingang.
   DateTime? get day => due ?? received;
@@ -61,7 +65,10 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
   final archive = <PaymentEntry>[];
   for (final e in all) {
     final d = e.day;
-    if (e.paidOn != null || d == null || d.isBefore(limit)) {
+    if (e.paidOn != null ||
+        e.confirmedOn != null ||
+        d == null ||
+        d.isBefore(limit)) {
       archive.add(e);
     } else if (e.due != null && !e.due!.isBefore(today)) {
       upcoming.add(e);
@@ -104,7 +111,14 @@ class _PaymentsPageState extends State<PaymentsPage> {
 
   /// Wie die Zeile der Liste (paymentStatus); ohne Frist der Eingangstag.
   String _meta(ForkL10n t, PaymentEntry e) {
-    final s = paymentStatus(t, e.due, e.paidOn, widget.now, short: true);
+    final s = paymentStatus(
+      t,
+      e.due,
+      e.paidOn,
+      widget.now,
+      short: true,
+      confirmedOn: e.confirmedOn,
+    );
     if (s.isNotEmpty) return s;
     if (e.received case final r?) {
       return t.payReceived(formatDate(t, t.dateShort, r));
@@ -208,7 +222,11 @@ class _PaymentRow extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: Sp.xxs, right: Sp.m),
                 child: Icon(
-                  e.paidOn != null ? Icons.check : Icons.euro_symbol,
+                  e.confirmedOn != null
+                      ? Icons.done_all
+                      : e.paidOn != null
+                      ? Icons.check
+                      : Icons.euro_symbol,
                   size: Sz.iconSmall,
                   color: k.p.muted,
                 ),
