@@ -67,20 +67,51 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         if (owners[id]!.isNotEmpty) owners[id]!,
     ].join(' + ');
     jobs.add(() async {
-      // Zahlungen für die Übersicht (payment_request.dart PaymentRegister):
-      // gleichzeitig, eigenes Zeitlimit; ein Fehler hier stört die
-      // Benachrichtigung nicht.
+      // Zahlungen und Eingangsbestätigungen für die Übersicht
+      // (payment_request.dart): gleichzeitig, eigenes Zeitlimit; ein Fehler
+      // hier stört die Benachrichtigung nicht.
       final sync = syncPayments(store, graph, a.address);
       try {
         final unread = await graph
             .unreadSince(a.address, now.subtract(recent))
             .timeout(perAddress);
-        // Je Schlüssel der Sammelmeldung die Mail (mailSummaryKey) – statt
-        // die Kennung aus dem Schlüssel zurückzurechnen.
-        final byKey = {
-          for (final m in unread) mailSummaryKey(a.address, m.id): m,
-        };
         final reg = PaymentRegister(store.settings);
+        final receipts = PaymentReceipts(store.settings);
+        final linked = store.isLinked(a.address);
+        // Ungelesene Zahlungs- und Bestätigungsmails gleich eintragen, damit
+        // „Heute“ und die Zeilen unten nicht erst auf den Suchindex warten.
+        final pays = <String, PaymentPreview>{};
+        final receiptIds = <String>{};
+        for (final m in unread) {
+          if (parsePaymentPreview(m.subject, m.preview) case final p?) {
+            pays[m.id] = p;
+            reg.put(
+              a.address,
+              m.id,
+              linked: linked,
+              items: p.items,
+              cents: p.totalCents,
+              due: p.due,
+              received: m.received,
+              subject: m.subject,
+            );
+          } else if (parsePaymentReceipt(m.subject, m.preview) case final c?) {
+            receiptIds.add(m.id);
+            receipts.put(
+              a.address,
+              m.id,
+              linked: linked,
+              cents: c,
+              received: m.received,
+            );
+          }
+        }
+        await sync;
+        final all = reg.entries(now: now);
+        // Mit ausgeblendeten: Die erste Aufforderung ist oft schon gelöscht,
+        // wenn die Erinnerung kommt.
+        final withRemoved = reg.entries(now: now, withRemoved: true);
+        final match = storedPaymentMatch(store.settings, now: now);
         out[owner]!.addAll([
           for (final i in messageSummaryItems(
             // Ergibt mailSummaryKey(address, id) – 'm|mail:<adresse>|<id>';
@@ -94,42 +125,58 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
             ],
             t: t,
           ))
-            // Zahlungsaufforderung (Abnahme 04.12.26): einmal beim Eintreffen
-            // Posten, Betrag und Frist statt „E-Mail von …“ – reine Info, keine
-            // wiederkehrende Mahnung. Gleich in die Liste, damit „Heute“ nicht
-            // erst auf den Suchindex wartet.
-            switch (byKey[i.key]) {
-              final m? when parsePaymentPreview(m.subject, m.preview) != null =>
-                () {
-                  final p = parsePaymentPreview(m.subject, m.preview)!;
-                  reg.put(
-                    a.address,
-                    m.id,
-                    linked: store.isLinked(a.address),
-                    items: p.items,
-                    cents: p.totalCents,
-                    due: p.due,
-                    received: m.received,
-                  );
-                  return SummaryItem(
-                    key: i.key,
-                    kind: i.kind,
-                    name: i.name,
-                    text: paymentSummaryText(t, p),
-                  );
-                }(),
+            switch (_mailId(i.key, a.address)) {
+              // Zahlungsaufforderung (Abnahme 04.12.26): einmal beim
+              // Eintreffen Posten und Frist statt „E-Mail von …“; eine
+              // Erinnerung der Schule als „Zahlungserinnerung“ (Wunsch
+              // 05.12.26) – am Betreff oder an einer früheren gleichen
+              // Aufforderung (remindsOf).
+              final id? when pays[id] != null => i.withText(
+                paymentSummaryText(
+                  t,
+                  pays[id]!,
+                  reminder:
+                      isPaymentReminder(
+                        unread.firstWhere((m) => m.id == id).subject,
+                      ) ||
+                      withRemoved.any(
+                        (r) =>
+                            r.address == a.address &&
+                            r.id == id &&
+                            remindsOf(r, withRemoved),
+                      ),
+                ),
+              ),
+              // Eingangsbestätigung (Wunsch 05.12.26): „Zahlung eingegangen:
+              // Posten“, ohne Betrag.
+              final id? when receiptIds.contains(id) => i.withText(
+                receiptSummaryText(
+                  t,
+                  match.receiptTargets[PaymentMarks.key(a.address, id)],
+                ),
+              ),
               _ => i,
             },
+          ...dueSoonSummaryItems(
+            t: t,
+            address: a.address,
+            name: name,
+            entries: all.where((r) => r.address == a.address),
+            match: match,
+            marks: PaymentMarks(store.settings).all(),
+            now: now,
+          ),
         ]);
       } on MailNeedsLogin {
         // Gerade abgelehnt: Zeilen fallen weg wie bei needsLogin oben.
+        await sync;
       } catch (e) {
         debugPrint(
           'Elternadresse im Hintergrund übersprungen: ${e.runtimeType}',
         );
         keep.putIfAbsent(owner, () => {}).add(mailSummaryPrefix(a.address));
+        await sync;
       }
-      await sync;
     }());
   }
   await Future.wait(jobs);
@@ -141,27 +188,98 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
   return out;
 }
 
+/// Mail-Kennung aus dem Schlüssel der Sammelmeldung (mailSummaryKey).
+String? _mailId(String key, String address) {
+  final prefix = mailSummaryPrefix(address);
+  return key.startsWith(prefix) ? key.substring(prefix.length) : null;
+}
+
 /// „Zahlung Skifahrt Klasse 8 bis Fr 15.1.“ – ohne Frist ohne
-/// „bis …“.
+/// „bis …“; mit [reminder] „Zahlungserinnerung: …“.
 /// Ohne Betrag (Wunsch 04.12.26 nach Gesamtprüfung Bereich 3): Eine
 /// Benachrichtigung kann auf dem Sperrbildschirm stehen; Betrag und
 /// Verwendungszweck gehören in die App (Zahlungskarte, Übersicht).
-String paymentSummaryText(ForkL10n t, PaymentPreview p) {
+String paymentSummaryText(
+  ForkL10n t,
+  PaymentPreview p, {
+  bool reminder = false,
+}) {
   final title = paymentTitle(t, p.items);
   return switch (p.due) {
+    final d? when reminder => t.summaryPaymentReminderDue(
+      title,
+      formatDate(t, t.dateShort, d),
+    ),
+    null when reminder => t.summaryPaymentReminder(title),
     final d? => t.summaryPaymentDue(title, formatDate(t, t.dateShort, d)),
     null => t.summaryPayment(title),
   };
 }
 
-/// Zahlungsaufforderungen der Adresse suchen und in die Liste eintragen
+/// Zeile einer Eingangsbestätigung: der Posten, wenn die Bestätigung auf
+/// genau eine Zahlung fiel oder alle Zahlungen der Gruppe denselben Titel
+/// tragen; sonst ohne Posten (nicht eindeutig oder keiner Zahlung
+/// zugeordnet) – die App rät nicht.
+String receiptSummaryText(ForkL10n t, List<RegisteredPayment>? targets) {
+  final titles = {
+    for (final r in targets ?? const []) paymentTitle(t, r.items),
+  };
+  return titles.length == 1
+      ? t.summaryPaymentConfirmed(titles.single)
+      : t.summaryPaymentConfirmedAny;
+}
+
+/// Wie viele Tage vor der Frist die Zeile „Frist für Zahlung …“ erscheint.
+const paymentDueSoonDays = 3;
+
+/// Zeilen „Frist für Zahlung …“ (Wunsch 05.12.26): ab [paymentDueSoonDays]
+/// Tagen vor der Frist bis zum Fristtag, nur ohne Bestätigung der Schule
+/// und ohne eigene Marke ([possiblyOpenPayments]). Mit Tag ([SummaryItem.day]),
+/// damit die Zeile „Morgen“/„Di 8.12.“ sagt und nach der Frist von selbst
+/// wegfällt. Klingelt nur einmal: Der Schlüssel bleibt gleich, die
+/// Sammelmeldung klingelt nur bei neuen Schlüsseln (summary.dart).
+/// Grenze: Läuft im Hintergrund nur mit erlaubter Mail-Benachrichtigung.
+List<SummaryItem> dueSoonSummaryItems({
+  required ForkL10n t,
+  required String address,
+  required String name,
+  required Iterable<RegisteredPayment> entries,
+  required PaymentMatch match,
+  required Map<String, DateTime> marks,
+  required DateTime now,
+}) {
+  final today = DateTime(now.year, now.month, now.day);
+  final end = DateTime(now.year, now.month, now.day + paymentDueSoonDays);
+  return [
+    for (final r in possiblyOpenPayments(entries, match, marks))
+      if (r.due case final d? when !d.isBefore(today) && !d.isAfter(end))
+        SummaryItem(
+          key: '${mailSummaryPrefix(address)}due:${r.id}',
+          kind: SummaryKind.message,
+          name: name,
+          text: t.summaryPaymentDueSoon(paymentTitle(t, r.items)),
+          day: d,
+        ),
+  ];
+}
+
+/// Zahlungsaufforderungen und Eingangsbestätigungen der Adresse suchen und
+/// eintragen
 /// (Übersicht „Zahlungen“, Zeile auf „Heute“); Treffer im Papierkorb, in
 /// „Gesendet“ oder „Entwürfe“ herausnehmen. Fehler und Zeitlimit
 /// schlucken: Beim nächsten Lauf oder beim Öffnen von „Nachrichten“ kommt
 /// die Liste nach. Grenze: Läuft nur für Konten, deren
 /// Nachrichten-Benachrichtigungen an sind (forkMailSummary bricht sonst
 /// vorher ab); dann füllt sich die Liste nur über „Nachrichten“.
-Future<void> syncPayments(
+Future<void> syncPayments(MailStore store, MailGraph graph, String address) =>
+    // Gleichzeitig: Beide zusammen bleiben im Zeitlimit [perAddress] (iOS
+    // gibt dem Hintergrundabruf 30 s).
+    Future.wait([
+      _syncRequests(store, graph, address),
+      _syncReceipts(store, graph, address),
+    ]);
+
+Future<void> _syncRequests(
   MailStore store,
   MailGraph graph,
   String address,
@@ -183,9 +301,39 @@ Future<void> syncPayments(
         cents: p.totalCents,
         due: p.due,
         received: m.received,
+        subject: m.subject,
       );
     }
   } catch (e) {
     debugPrint('Zahlungen im Hintergrund übersprungen: ${e.runtimeType}');
+  }
+}
+
+Future<void> _syncReceipts(
+  MailStore store,
+  MailGraph graph,
+  String address,
+) async {
+  try {
+    final r = await graph
+        .paymentCandidates(address, term: 'Überweisung eingegangen')
+        .timeout(perAddress);
+    final receipts = PaymentReceipts(store.settings);
+    // Nur gefundene, nicht [gone]: Eine weitergeleitete Kopie in
+    // „Gesendet“ zählte sonst als zweite Bestätigung. Eine schon
+    // eingetragene Bestätigung bleibt, auch wenn die Mail gelöscht wird.
+    for (final m in r.found) {
+      final c = parsePaymentReceipt(m.subject, m.preview);
+      if (c == null) continue;
+      receipts.put(
+        address,
+        m.id,
+        linked: store.isLinked(address),
+        cents: c,
+        received: m.received,
+      );
+    }
+  } catch (e) {
+    debugPrint('Bestätigungen im Hintergrund übersprungen: ${e.runtimeType}');
   }
 }

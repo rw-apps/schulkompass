@@ -60,6 +60,10 @@ class SummaryItem {
   /// nach Mitternacht noch „Morgen“ für heute da.
   final DateTime? day;
 
+  /// Gleicher Eintrag mit anderem Text (Zahlungszeilen, mail_notify.dart).
+  SummaryItem withText(String text) =>
+      SummaryItem(key: key, kind: kind, name: name, text: text, day: day);
+
   /// „Jonas · Morgen: 3. Musik – fällt aus“.
   String line(ForkL10n t, DateTime now) {
     final head = [

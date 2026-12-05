@@ -656,9 +656,11 @@ void main() {
         t: de,
         now: DateTime(2026, 12, 3, 12),
       );
+      // Dieselbe Aufforderung kam schon einen Monat früher (z0, gleiche
+      // Frist): Die neue gilt als Erinnerung (remindsOf, Wunsch 05.12.26).
       expect(
         r[1]!.single.line(de, DateTime(2026, 12, 3)),
-        startsWith('Lena: Zahlung Skifahrt Klasse 8 bis '),
+        startsWith('Lena: Zahlungserinnerung: Skifahrt Klasse 8 bis '),
       );
       // Die ungelesene Zahlungsmail kommt gleich mit (nicht erst über den
       // Suchindex).
@@ -669,7 +671,13 @@ void main() {
       final search = ad.calls.firstWhere(
         (c) => c.uri.path == '/v1.0/me/messages',
       );
-      expect(search.uri.queryParameters[r'$search'], '"Zahlungsaufforderung"');
+      expect(
+        ad.calls
+            .where((c) => c.uri.path == '/v1.0/me/messages')
+            .map((c) => c.uri.queryParameters[r'$search'])
+            .toSet(),
+        {'"Zahlungsaufforderung"', '"Überweisung eingegangen"'},
+      );
       expect(search.headers['Prefer'], 'IdType="ImmutableId"');
     },
   );

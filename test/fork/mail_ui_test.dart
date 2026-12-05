@@ -11,6 +11,7 @@ import 'package:lanis/fork/mail/mail_store.dart';
 import 'package:lanis/fork/mail/payment_request.dart';
 import 'package:lanis/fork/ui/live/family.dart';
 import 'package:lanis/fork/ui/live/live_data.dart';
+import 'package:lanis/fork/ui/segments.dart';
 import 'package:lanis/fork/ui/messages/live_messages_page.dart';
 import 'package:lanis/fork/ui/settings/mail_test_page.dart';
 import 'package:liblanis/liblanis.dart';
@@ -472,14 +473,16 @@ void main() {
     // Absender bleibt (Schutz vor fremden Mails mit eigener IBAN).
     expect(find.text('Sekretariat · bis $due'), findsOneWidget);
 
-    // Übersicht „Zahlungen“ über den Verweis neben der Quellenwahl; die
-    // Liste hat die Zahlung schon eingetragen (PaymentRegister).
-    await t.tap(find.text('Zahlungen'));
+    // Reiter „Zahlungen“ (Entwurf 05.12.26) mit Zahl; die Liste hat die
+    // Zahlung schon eingetragen (PaymentRegister).
+    final tabs = find.byType(PillSegments);
+    expect(find.descendant(of: tabs, matching: find.text('1')), findsOneWidget);
+    await t.tap(find.descendant(of: tabs, matching: find.text('Zahlungen')));
     await settle(t);
     expect(find.text('KOMMENDE FRISTEN'), findsOneWidget);
     expect(find.text('Skifahrt Klasse 8'), findsOneWidget);
     expect(find.text('bis $due'), findsOneWidget);
-    await t.binding.handlePopRoute();
+    await t.tap(find.descendant(of: tabs, matching: find.text('Nachrichten')));
     await settle(t);
 
     await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));

@@ -78,10 +78,11 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
   Future<void> _register(MailGraph g, MailDetail d) async {
     final reg = PaymentRegister(g.store.settings);
     final pay = _payment(d);
+    final receipt = pay == null ? parsePaymentReceipt(d.subject, d.body) : null;
     final known = reg.entries().any(
       (e) => e.address == widget.address && e.id == widget.id,
     );
-    if (pay == null && !known) return;
+    if (pay == null && receipt == null && !known) return;
     if (d.folderId != null) {
       final skip = await g
           .skipFolderIds(widget.address)
@@ -101,6 +102,18 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         items: pay.items,
         cents: pay.totalCents,
         due: pay.due,
+        received: d.received,
+        subject: d.subject,
+      );
+    }
+    // Eingangsbestätigung (payment_request.dart PaymentReceipts); nicht aus
+    // Papierkorb, Gesendet, Entwürfe (oben schon ausgeschieden).
+    if (receipt != null) {
+      PaymentReceipts(g.store.settings).put(
+        widget.address,
+        widget.id,
+        linked: g.store.isLinked(widget.address),
+        cents: receipt,
         received: d.received,
       );
     }
@@ -435,6 +448,9 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                     due: pay.due,
                     details: pay.details,
                     paidOn: _marks.paidOn(widget.address, widget.id),
+                    confirmedOn: storedPaymentMatch(
+                      mailStoreOf(ref).settings,
+                    ).confirmed[PaymentMarks.key(widget.address, widget.id)],
                     similarPaidOn: similarPaidOn(
                       mailStoreOf(ref),
                       address: widget.address,

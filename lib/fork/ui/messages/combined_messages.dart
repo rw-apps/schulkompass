@@ -12,11 +12,13 @@ import '../../mail/mail_store.dart';
 import '../kit.dart';
 import '../live/family.dart';
 import '../nav.dart';
+import '../segments.dart';
 import 'mail_compose_page.dart';
 import 'mail_detail_page.dart';
 import 'mail_sources_sheet.dart';
 import 'messages_page.dart';
 import 'payment_card.dart';
+import 'payments_page.dart' show paymentsNeedingAttention;
 import 'payments_route.dart';
 
 /// Eine Portalnachricht für die gemischte Liste: Zeitpunkt (zum Sortieren),
@@ -127,7 +129,12 @@ class _FolderLoader extends FeedLoader<_Entry> {
       for (final m in items)
         if (parsePaymentPreview(m.subject, m.preview) case final pay?) (m, pay),
     ];
-    if (found.isEmpty) return;
+    // Eingangsbestätigungen ebenso (payment_request.dart PaymentReceipts).
+    final receipts = [
+      for (final m in items)
+        if (parsePaymentReceipt(m.subject, m.preview) case final c?) (m, c),
+    ];
+    if (found.isEmpty && receipts.isEmpty) return;
     if (source.folderId != inboxAlias) {
       final skip = await graph
           .skipFolderIds(source.address)
@@ -143,6 +150,17 @@ class _FolderLoader extends FeedLoader<_Entry> {
         items: pay.items,
         cents: pay.totalCents,
         due: pay.due,
+        received: m.received,
+        subject: m.subject,
+      );
+    }
+    final store = PaymentReceipts(graph.store.settings);
+    for (final (m, c) in receipts) {
+      store.put(
+        source.address,
+        m.id,
+        linked: graph.store.isLinked(source.address),
+        cents: c,
         received: m.received,
       );
     }
@@ -209,6 +227,9 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
 
   MailGraph get _graph => mailGraphOf(ref);
   PaymentMarks get _marks => PaymentMarks(_graph.store.settings);
+
+  /// Reiter „Nachrichten | Zahlungen“ (Entwurf 05.12.26); 1 = Zahlungen.
+  int _tab = 0;
 
   /// „Als bezahlt markiert“ in der geöffneten Mail: Zeile sofort anpassen.
   void _onPayment() {
@@ -603,6 +624,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     DateTime now,
     Map<String, ({String? kids, int color})> owners,
     PaymentSimilarity similar,
+    PaymentMatch match,
   ) => switch (e) {
     _PortalEntry(:final row) => MessageItem(
       id: row.item.id,
@@ -629,10 +651,22 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
           formatCents(pay.totalCents),
         ),
         sender: mail.sender,
-        // Nicht markiert, aber eine gleiche Zahlung schon (Erinnerung):
-        // statt der Frist „Gleiche Zahlung markiert“ (similarPaidOn).
-        date: switch (_marks.paidOn(source.address, mail.id)) {
-          null
+        // Von der Schule bestätigt (Wunsch 05.12.26) vor allem anderen;
+        // in einer nicht eindeutigen Gruppe deren Stand („1 von 2
+        // Eingängen bestätigt“). Nicht markiert, aber eine gleiche Zahlung
+        // schon (Erinnerung): statt der Frist „Gleiche Zahlung markiert“
+        // (similarPaidOn).
+        date: switch ((
+          _marks.paidOn(source.address, mail.id),
+          match.groups[PaymentMarks.key(source.address, mail.id)],
+        )) {
+          _
+              when match.confirmed.containsKey(
+                PaymentMarks.key(source.address, mail.id),
+              ) =>
+            t.payConfirmed,
+          (null, final g?) => t.payGroupStatus(g.confirmed, g.size),
+          (null, _)
               when similar.paidOn(
                     address: source.address,
                     id: mail.id,
@@ -643,7 +677,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
                   ) !=
                   null =>
             t.paySimilarPaid,
-          final paidOn => paymentStatus(t, pay.due, paidOn, now, short: true),
+          (final paidOn, _) => paymentStatus(
+            t,
+            pay.due,
+            paidOn,
+            now,
+            short: true,
+          ),
         },
         unread: !mail.read && !_readIds.contains(mail.id),
         kidName: owners[source.address]?.kids,
@@ -651,19 +691,47 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         source: _sourceLabel(t, source),
         attachment: mail.attachments,
       ),
-      null => MessageItem(
-        id: 'mail|${source.key}|${mail.id}',
-        subject: mail.subject,
-        sender: mail.sender,
-        date: mailDateLabel(t, mail.received, now),
-        unread: !mail.read && !_readIds.contains(mail.id),
-        kidName: owners[source.address]?.kids,
-        kidColor: owners[source.address]?.color ?? 0,
-        source: _sourceLabel(t, source),
-        attachment: mail.attachments,
-      ),
+      null => _plainOrReceipt(t, source, mail, now, owners, match),
     },
   };
+
+  /// Eingangsbestätigung (Entwurf 05.12.26): eindeutig zugeordnet
+  /// „Eingang bestätigt: Posten · Betrag“, in einer Gruppe nur „Eingang
+  /// bestätigt · Betrag“ (die App rät nicht), ohne passende Zahlung der
+  /// Betreff mit „Eingang bestätigt · keiner Zahlung zugeordnet“ statt des
+  /// Datums. Sonst die Mail wie jede andere.
+  MessageItem _plainOrReceipt(
+    ForkL10n t,
+    FolderSource source,
+    MailSummary mail,
+    DateTime now,
+    Map<String, ({String? kids, int color})> owners,
+    PaymentMatch match,
+  ) {
+    final cents = parsePaymentReceipt(mail.subject, mail.preview);
+    final targets = cents == null
+        ? null
+        : match.receiptTargets[PaymentMarks.key(source.address, mail.id)];
+    return MessageItem(
+      id: 'mail|${source.key}|${mail.id}',
+      subject: switch (targets) {
+        [final one] => t.payReceiptSubject(
+          '${paymentTitle(t, one.items)} · ${formatCents(cents!)} €',
+        ),
+        [_, _, ...] => t.payReceiptAmount(formatCents(cents!)),
+        _ => mail.subject,
+      },
+      sender: mail.sender,
+      date: cents != null && targets == null
+          ? t.payReceiptUnmatched
+          : mailDateLabel(t, mail.received, now),
+      unread: !mail.read && !_readIds.contains(mail.id),
+      kidName: owners[source.address]?.kids,
+      kidColor: owners[source.address]?.color ?? 0,
+      source: _sourceLabel(t, source),
+      attachment: mail.attachments,
+    );
+  }
 
   List<String> _notes(ForkL10n t) {
     final ids = _ids;
@@ -690,9 +758,40 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     final owners = _owners();
     final entries = _feed.visible;
     final similar = PaymentSimilarity(_graph.store);
+    final match = storedPaymentMatch(_graph.store.settings);
     final items = [
-      for (final e in entries) _item(t, e.data, now, owners, similar),
+      for (final e in entries) _item(t, e.data, now, owners, similar, match),
     ];
+    // Reiter „Nachrichten | Zahlungen“ (Entwurf 05.12.26, ersetzt den Knopf
+    // „Zahlungen“), sobald eine Elternadresse verbunden ist. Alle Kinder,
+    // nicht nur die dieser Seite: Sonst fehlten in der Übersicht die Namen
+    // der Geschwister und gleiche Forderungen verschmolzen (Gesamtprüfung
+    // 04.12.26). Die Zahl: offene oder möglicherweise offene Zahlungen
+    // (paymentsNeedingAttention) – sagt nie „offen“.
+    final family = FamilyData.of(context);
+    final hasMail = _graph.store.accounts().isNotEmpty;
+    final tab = hasMail ? _tab : 0;
+    final tabs = hasMail
+        ? PillSegments.strong(
+            labels: [t.postTabMessages, t.payOverviewTitle],
+            counts: [
+              0,
+              paymentsNeedingAttention(
+                livePaymentEntries(t, _graph.store, family),
+                now,
+              ),
+            ],
+            selected: tab,
+            onChanged: (i) => setState(() => _tab = i),
+          )
+        : null;
+    if (tab == 1) {
+      return MessagesPage(
+        items: const [],
+        toolbar: [tabs!],
+        body: LivePayments(members: family),
+      );
+    }
     final byId = {for (final (i, e) in entries.indexed) items[i].id: e.data};
     final unread = items.where((i) => i.unread).length;
     final page = widget.page;
@@ -719,24 +818,10 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         loading: entries.isEmpty && (!_firstDone || page.loading),
         notes: _notes(t),
         toolbar: [
-          // Neben der Quellenwahl die Übersicht „Zahlungen“ (Abnahme
-          // 04.12.26: auch ohne aktuelle Frist auffindbar), sobald eine
-          // Elternadresse verbunden ist.
-          Wrap(
-            spacing: Sp.s,
-            runSpacing: Sp.s,
-            children: [
-              _SourceChip(label: _chipLabel(t), onTap: _pick),
-              if (_graph.store.accounts().isNotEmpty)
-                _SourceChip(
-                  label: t.payOverviewTitle,
-                  icon: Icons.euro_symbol,
-                  // Alle Kinder, nicht nur die dieser Seite: Sonst fehlten in
-                  // der Übersicht die Namen der Geschwister und gleiche
-                  // Forderungen verschmolzen (Gesamtprüfung 04.12.26).
-                  onTap: () => openPayments(context, FamilyData.of(context)),
-                ),
-            ],
+          ?tabs,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _SourceChip(label: _chipLabel(t), onTap: _pick),
           ),
           _SearchField(
             controller: _search,
@@ -821,14 +906,10 @@ class _StillLoading extends StatelessWidget {
 }
 
 class _SourceChip extends StatelessWidget {
-  const _SourceChip({required this.label, required this.onTap, this.icon});
+  const _SourceChip({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
-
-  /// Ohne: Quellenwahl (Posteingang-Zeichen und Pfeil); mit: Verweis, ohne
-  /// Pfeil.
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -844,11 +925,7 @@ class _SourceChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon ?? Icons.inbox_outlined,
-                size: Sz.iconSmall,
-                color: k.p.ink,
-              ),
+              Icon(Icons.inbox_outlined, size: Sz.iconSmall, color: k.p.ink),
               const SizedBox(width: Sp.s),
               Flexible(
                 child: Text(
@@ -857,10 +934,8 @@ class _SourceChip extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (icon == null) ...[
-                const SizedBox(width: Sp.xs),
-                Icon(Icons.arrow_drop_down, size: Sz.iconSmall, color: k.p.ink),
-              ],
+              const SizedBox(width: Sp.xs),
+              Icon(Icons.arrow_drop_down, size: Sz.iconSmall, color: k.p.ink),
             ],
           ),
         ),

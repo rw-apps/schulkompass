@@ -198,19 +198,20 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
   // Kalendertage statt Duration: über die Zeitumstellung genau 14 Tage.
   final t0 = DateTime(now.year, now.month, now.day);
   final end = DateTime(now.year, now.month, now.day + paymentTodayDays);
-  final marks = PaymentMarks(store.settings);
-  bool paid(RegisteredPayment r) => marks.paidOn(r.address, r.id) != null;
+  final marks = PaymentMarks(store.settings).all();
+  // Ohne Bestätigung der Schule und ohne Marke (Wunsch 05.12.26); aus
+  // einer nicht eindeutigen Gruppe nur so viele, wie Bestätigungen fehlen
+  // (possiblyOpenPayments).
+  final open = possiblyOpenPayments(
+    PaymentRegister(
+      store.settings,
+    ).entries(now: now).where((r) => addresses.contains(r.address)),
+    storedPaymentMatch(store.settings, now: now),
+    marks,
+  );
   return [
-    for (final r in distinctPayments(
-      PaymentRegister(
-        store.settings,
-      ).entries().where((r) => addresses.contains(r.address)),
-      paid,
-    ))
-      if (r.due != null &&
-          !r.due!.isBefore(t0) &&
-          !r.due!.isAfter(end) &&
-          !paid(r))
+    for (final r in distinctPayments(open, (_) => false))
+      if (r.due != null && !r.due!.isBefore(t0) && !r.due!.isAfter(end))
         OpenPayment(
           title: r.firstLabel,
           cents: r.cents,
@@ -219,6 +220,56 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
           id: r.id,
           count: r.count,
         ),
+  ];
+}
+
+/// Einträge der Übersicht „Zahlungen“: alle erkannten Aufforderungen der
+/// verbundenen Adressen, Doppel einmal (distinctPayments), mit Marke,
+/// Bestätigung der Schule und Gruppe (matchPaymentReceipts).
+List<PaymentEntry> livePaymentEntries(
+  ForkL10n t,
+  MailStore store,
+  List<FamilyMember> members, {
+  DateTime? now,
+}) {
+  final owners = paymentOwners(store, members);
+  final accountKeys = {
+    for (final a in store.accounts())
+      a.address: ([...a.accountIds]..sort()).join(','),
+  };
+  final marks = PaymentMarks(store.settings).all();
+  final match = storedPaymentMatch(store.settings, now: now);
+  DateTime? paidOn(RegisteredPayment r) =>
+      marks[PaymentMarks.key(r.address, r.id)];
+  return [
+    for (final r in distinctPayments(
+      PaymentRegister(store.settings).entries(now: now),
+      (r) => paidOn(r) != null,
+      // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
+      // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter
+      // zusammen, Geschwister nicht).
+      owner: (r) => accountKeys[r.address] ?? r.address,
+    ))
+      // Nur verbundene Adressen (getrennte räumt MailStore.unlink ab).
+      if (owners[r.address] case final o?)
+        if (PaymentMarks.key(r.address, r.id) case final key)
+          PaymentEntry(
+            title: paymentTitle(t, r.items),
+            cents: r.cents,
+            due: r.due,
+            received: r.received,
+            kidName: o.names.isEmpty ? null : o.names,
+            kidColor: o.color,
+            paidOn: paidOn(r),
+            address: r.address,
+            id: r.id,
+            confirmedOn: match.confirmed[key],
+            groupKey: match.groups[key]?.key,
+            groupConfirmed: match.groups[key]?.confirmed ?? 0,
+            groupSize: match.groups[key]?.size ?? 0,
+            groupConfirmedOn: match.groups[key]?.last,
+            paymentKey: match.paymentOf[key],
+          ),
   ];
 }
 
@@ -235,6 +286,23 @@ class _LivePayments extends StatefulWidget {
 }
 
 class _LivePaymentsState extends State<_LivePayments> {
+  @override
+  Widget build(BuildContext context) =>
+      LivePayments(members: widget.members, embedded: false);
+}
+
+/// Übersicht „Zahlungen“ mit Daten aus dem Gerät; baut bei jeder Änderung
+/// (paymentRevision) neu auf. [embedded]: als Reiter in Post.
+class LivePayments extends StatefulWidget {
+  const LivePayments({super.key, required this.members, this.embedded = true});
+  final List<FamilyMember> members;
+  final bool embedded;
+
+  @override
+  State<LivePayments> createState() => _LivePaymentsListState();
+}
+
+class _LivePaymentsListState extends State<LivePayments> {
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -255,38 +323,10 @@ class _LivePaymentsState extends State<_LivePayments> {
   Widget build(BuildContext context) {
     final t = context.t;
     final store = mailStoreIn(context);
-    final owners = paymentOwners(store, widget.members);
-    final accountKeys = {
-      for (final a in store.accounts())
-        a.address: ([...a.accountIds]..sort()).join(','),
-    };
-    final marks = PaymentMarks(store.settings);
-    final entries = [
-      for (final r in distinctPayments(
-        PaymentRegister(store.settings).entries(),
-        (r) => marks.paidOn(r.address, r.id) != null,
-        // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
-        // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter
-        // zusammen, Geschwister nicht).
-        owner: (r) => accountKeys[r.address] ?? r.address,
-      ))
-        // Nur verbundene Adressen (getrennte räumt MailStore.unlink ab).
-        if (owners[r.address] case final o?)
-          PaymentEntry(
-            title: paymentTitle(t, r.items),
-            cents: r.cents,
-            due: r.due,
-            received: r.received,
-            kidName: o.names.isEmpty ? null : o.names,
-            kidColor: o.color,
-            paidOn: marks.paidOn(r.address, r.id),
-            address: r.address,
-            id: r.id,
-          ),
-    ];
     return PaymentsPage(
-      entries: entries,
+      entries: livePaymentEntries(t, store, widget.members),
       now: DateTime.now(),
+      embedded: widget.embedded,
       onOpen: (e) => pushInTab<bool>(
         context,
         (_) => MailDetailPage(

@@ -500,16 +500,22 @@ class MailGraph {
   /// Grenze: $search findet nur, was Graph schon indiziert hat; ganz frische
   /// Mails kommen beim nächsten Lauf (die ungelesenen trägt der Hintergrund
   /// direkt ein, mail_notify.dart).
+  ///
+  /// [term]: „Überweisung eingegangen“ für die Eingangsbestätigungen
+  /// (payment_request.dart parsePaymentReceipt) – eine eigene Abfrage statt
+  /// OR in $search, dessen Verknüpfung Graph je Postfach verschieden
+  /// auslegt (unbelegt; so bleibt die bewährte Zahlungs-Suche unverändert).
   Future<({List<MailSummary> found, Set<String> gone})> paymentCandidates(
     String address, {
     int top = 25,
+    String term = 'Zahlungsaufforderung',
   }) async {
     final skip = await skipFolderIds(address);
     final j = await _json(
       address,
       '/me/messages',
       query: {
-        r'$search': '"Zahlungsaufforderung"',
+        r'$search': '"$term"',
         r'$top': '$top',
         r'$select':
             'id,subject,from,receivedDateTime,isRead,bodyPreview,'

@@ -20,7 +20,9 @@ class PaymentEntry {
     this.confirmedOn,
     this.groupKey,
     this.groupConfirmed = 0,
+    this.groupSize = 0,
     this.groupConfirmedOn,
+    this.paymentKey,
   });
   final String title;
   final int cents;
@@ -39,9 +41,18 @@ class PaymentEntry {
   /// passen (Wunsch 05.12.26): „2 × 12 € angefordert, 1 × 12 € bestätigt“ –
   /// die App rät nicht, welche, sondern zeigt beide zusammen mit der Zahl
   /// der Bestätigungen [groupConfirmed] (zuletzt [groupConfirmedOn]).
+  /// [groupSize] zählt Zahlungen, nicht Zeilen: Eine Erinnerung steht als
+  /// eigene Zeile da, ist aber dieselbe Zahlung (matchPaymentReceipts).
   final String? groupKey;
   final int groupConfirmed;
+  final int groupSize;
   final DateTime? groupConfirmedOn;
+
+  /// Kennung der Zahlung (Erinnerung und Aufforderung gleich); null = die
+  /// eigene Mail.
+  final String? paymentKey;
+
+  String get _payment => paymentKey ?? '$address|$id';
 
   /// Bezugstag für „aktuell“ und Sortierung: Frist, ohne Frist der Eingang.
   DateTime? get day => due ?? received;
@@ -87,6 +98,28 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
       recent.add(e);
     }
   }
+  // Eine Gruppe steht zusammen im dringendsten Abschnitt ihrer Mitglieder
+  // (kommend vor zurückliegend vor Archiv) – sonst zerfiele die Karte „1
+  // von 2 bestätigt“ auf zwei Abschnitte.
+  final rank = <String, int>{};
+  for (final (i, l) in [upcoming, recent, archive].indexed) {
+    for (final e in l) {
+      if (e.groupKey case final g?) {
+        rank[g] = (rank[g] ?? i) < i ? rank[g]! : i;
+      }
+    }
+  }
+  final sections = [upcoming, recent, archive];
+  for (final (i, l) in sections.indexed) {
+    final moved = [
+      for (final e in l)
+        if (e.groupKey case final g? when rank[g]! != i) e,
+    ];
+    for (final e in moved) {
+      l.remove(e);
+      sections[rank[e.groupKey]!].add(e);
+    }
+  }
   int asc(PaymentEntry a, PaymentEntry b) =>
       (a.day ?? today).compareTo(b.day ?? today);
   upcoming.sort(asc);
@@ -101,20 +134,23 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
 /// Bestätigungen, die zu ihr passen.
 int paymentsNeedingAttention(List<PaymentEntry> all, DateTime now) {
   final s = splitPayments(all, now);
-  var n = 0;
-  final groups = <String, (int, int)>{};
+  final single = <String>{};
+  final groups = <String, (Set<String>, int, int)>{};
   for (final e in [...s.upcoming, ...s.recent]) {
     if (e.paidOn != null || e.confirmedOn != null) continue;
     final g = e.groupKey;
     if (g == null) {
-      n++;
+      single.add(e._payment);
     } else {
-      final (c, conf) = groups[g] ?? (0, e.groupConfirmed);
-      groups[g] = (c + 1, conf);
+      final (keys, size, conf) =
+          groups[g] ?? (<String>{}, e.groupSize, e.groupConfirmed);
+      groups[g] = (keys..add(e._payment), size, conf);
     }
   }
-  for (final (c, conf) in groups.values) {
-    n += (c - conf).clamp(0, c);
+  var n = single.length;
+  for (final (keys, size, conf) in groups.values) {
+    // Nicht mehr als Zahlungen der Gruppe ohne eigene Marke sichtbar sind.
+    n += (size - conf).clamp(0, keys.length);
   }
   return n;
 }
@@ -180,6 +216,10 @@ class _PaymentsPageState extends State<PaymentsPage> {
       inGroup: inGroup,
       onTap: widget.onOpen == null ? null : () => widget.onOpen!(e),
     );
+    // Zahl der Zahlungen; ältere Einträge ohne [PaymentEntry.groupSize]
+    // (Entwürfe) zählen die Zeilen.
+    int size(PaymentEntry e, List<PaymentEntry> members) =>
+        e.groupSize > 0 ? e.groupSize : members.length;
     // Gruppen zusammenhalten: an der Stelle ihres ersten Mitglieds.
     List<Widget> rows(List<PaymentEntry> list) {
       final out = <Widget>[];
@@ -197,16 +237,16 @@ class _PaymentsPageState extends State<PaymentsPage> {
         out.add(
           Padding(
             padding: const EdgeInsets.only(bottom: Sp.s),
-            child: members.length > 1
+            child: g != null && size(e, members) > 1
                 ? _PaymentGroupCard(
                     status: e.groupConfirmedOn == null
-                        ? t.payGroupStatus(e.groupConfirmed, members.length)
+                        ? t.payGroupStatus(e.groupConfirmed, size(e, members))
                         : t.payGroupStatusOn(
                             e.groupConfirmed,
-                            members.length,
+                            size(e, members),
                             formatDate(t, t.dateShort, e.groupConfirmedOn!),
                           ),
-                    missing: members.length - e.groupConfirmed,
+                    missing: size(e, members) - e.groupConfirmed,
                     children: [for (final m in members) row(m, inGroup: true)],
                   )
                 : row(e),
@@ -221,7 +261,8 @@ class _PaymentsPageState extends State<PaymentsPage> {
         Sp.page,
         widget.embedded ? Sp.m : 0,
         Sp.page,
-        Sp.xl,
+        // Als Reiter über der schwebenden Leiste (Scaffold extendBody).
+        Sp.xl + (widget.embedded ? MediaQuery.paddingOf(context).bottom : 0),
       ),
       children: [
         Text(t.payOverviewNote, style: k.meta),
