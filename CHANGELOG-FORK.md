@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9533** – Elternadresse: kopierte Eingangsbestätigung zählt einmal (weiter nur für die Entwicklung)
+
+- Wird eine Bestätigungsmail in einen anderen Ordner kopiert, zählt sie nicht mehr als zweite Überweisung und steht in Post wie das Original. Erkannt an der unveränderten Kennung der Mail (Message-ID); gespeichert wird davon nur ein Kürzel. Schon doppelt gespeicherte Bestätigungen werden beim nächsten Abruf bereinigt.
+
 **4.1.0+9532** – Elternadresse: Eingangsbestätigungen der Schule, Reiter „Zahlungen“ (weiter nur für die Entwicklung)
 
 - **Eingang bestätigt:** Mails „Überweisung eingegangen“ werden der passenden Zahlungsaufforderung zugeordnet (gleiche Adresse, gleicher Betrag, Aufforderung vorher eingegangen). Passen mehrere gleich hohe Zahlungen, rät die App nicht: Sie stehen zusammen in einer Karte („1 von 2 Eingängen bestätigt“) mit dem Hinweis, dass eine Bestätigung noch fehlt. Eine Bestätigung ohne passende Zahlung steht in Post mit „keiner Zahlung zugeordnet“.

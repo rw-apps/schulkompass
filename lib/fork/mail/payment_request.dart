@@ -764,22 +764,28 @@ class PaymentReceipts {
   /// Schlüssel, unter dem die Bestätigung gespeichert ist: bei einer Kopie
   /// der des Originals (gleiches Kürzel, gleiche Adresse), sonst der eigene.
   /// Für die Anzeige der Kopie in Post und die Zeile der Sammelmeldung.
-  String keyFor(String address, String id, String messageId) {
+  String keyFor(String address, String id, String messageId, int cents) {
     final own = PaymentMarks.key(address, id);
     final d = digest(messageId);
     if (d == null) return own;
     final all = _all();
     if (all.containsKey(own)) return own;
     for (final e in all.entries) {
-      if (e.key.startsWith('$address|') && e.value['m'] == d) return e.key;
+      if (e.key.startsWith('$address|') &&
+          e.value['m'] == d &&
+          e.value['c'] == cents) {
+        return e.key;
+      }
     }
     return own;
   }
 
   List<PaymentReceipt> entries({DateTime? now}) {
     final limit = _limit(now ?? DateTime.now());
-    // Je Adresse und Kürzel nur die erste (ältere Stände können Kopien
-    // enthalten, die vor dem Abgleich gespeichert wurden).
+    // Je Adresse, Kürzel und Betrag nur die erste – Sicherung, falls
+    // Vorder- und Hintergrund gleichzeitig speichern. Alte Kopien ohne 'm' räumt put
+    // ab, sobald Original oder Kopie wieder gesehen wird; ist das Original
+    // schon vor dem Update gelöscht worden, gibt es nichts zum Abgleichen.
     final seen = <String>{};
     return [
       for (final e in _all().entries)
@@ -788,7 +794,7 @@ class PaymentReceipts {
             if (PaymentRegister._parseDay(e.value['r']) case final r?)
               if (!r.isBefore(limit))
                 if (e.value['m'] is! String ||
-                    seen.add('${e.key.substring(0, i)}|${e.value['m']}'))
+                    seen.add('${e.key.substring(0, i)}|${e.value['m']}|$cents'))
                   PaymentReceipt(
                     address: e.key.substring(0, i),
                     id: e.key.substring(i + 1),
@@ -822,15 +828,25 @@ class PaymentReceipts {
     m.removeWhere(
       (_, e) => PaymentRegister._parseDay(e['r'])?.isBefore(limit) ?? true,
     );
+    // Gleicher Betrag dazu: Manche Versandsysteme vergeben dieselbe
+    // Message-ID an mehrere Mails – eine echte zweite Bestätigung anderer
+    // Höhe darf nicht verschluckt werden (Nachprüfung 05.12.26). Grenze:
+    // Gleiche Message-ID UND gleicher Betrag gilt als Kopie.
     final copy =
         d != null &&
         m.entries.any(
           (e) =>
               e.key != key &&
               e.key.startsWith('$address|') &&
-              e.value['m'] == d,
+              e.value['m'] == d &&
+              e.value['c'] == cents,
         );
-    if (!copy && !DateTime.parse(v['r']! as String).isBefore(limit)) {
+    if (copy) {
+      // Ein eigener Eintrag aus der Zeit vor dem Abgleich (ohne 'm') fällt
+      // weg – sonst zählte eine schon gespeicherte Kopie bis zu 400 Tage
+      // weiter doppelt (Nachprüfung 05.12.26).
+      m.remove(key);
+    } else if (!DateTime.parse(v['r']! as String).isBefore(limit)) {
       m[key] = v;
     }
     if (jsonEncode(m) == before) return;

@@ -81,7 +81,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         // Ungelesene Zahlungs- und Bestätigungsmails gleich eintragen, damit
         // „Heute“ und die Zeilen unten nicht erst auf den Suchindex warten.
         final pays = <String, PaymentPreview>{};
-        final receiptIds = <String>{};
+        final receiptIds = <String, int>{};
         for (final m in unread) {
           if (parsePaymentPreview(m.subject, m.preview) case final p?) {
             pays[m.id] = p;
@@ -96,7 +96,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
               subject: m.subject,
             );
           } else if (parsePaymentReceipt(m.subject, m.preview) case final c?) {
-            receiptIds.add(m.id);
+            receiptIds[m.id] = c;
             receipts.put(
               a.address,
               m.id,
@@ -150,7 +150,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
               ),
               // Eingangsbestätigung (Wunsch 05.12.26): „Zahlung eingegangen:
               // Posten“, ohne Betrag.
-              final id? when receiptIds.contains(id) => i.withText(
+              final id? when receiptIds.containsKey(id) => i.withText(
                 receiptSummaryText(
                   t,
                   // Kopie einer gespeicherten Bestätigung: deren Zuordnung.
@@ -158,6 +158,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
                     a.address,
                     id,
                     unread.firstWhere((m) => m.id == id).messageId,
+                    receiptIds[id]!,
                   )],
                 ),
               ),

@@ -548,9 +548,9 @@ void main() {
       now: now,
     );
     expect(r.entries(now: now).map((e) => e.id), ['e1']);
-    expect(r.keyFor('a', 'e1-kopie', mid), 'a|e1');
-    expect(r.keyFor('a', 'e2', '<anders@mail.example.org>'), 'a|e2');
-    // Kein Kürzel der Message-ID im Klartext gespeichert.
+    expect(r.keyFor('a', 'e1-kopie', mid, 1200), 'a|e1');
+    expect(r.keyFor('a', 'e2', '<anders@mail.example.org>', 1200), 'a|e2');
+    // Keine Message-ID im Klartext gespeichert, nur das Kürzel.
     expect(s.getString(paymentReceiptsKey), isNot(contains('example.org')));
     // Andere Adresse: eigene Bestätigung (eigene Elternadresse).
     r.put(
@@ -567,6 +567,44 @@ void main() {
     r.put('a', 'e3', linked: true, cents: 1200, received: now, now: now);
     r.put('a', 'e4', linked: true, cents: 1200, received: now, now: now);
     expect(r.entries(now: now).length, 4);
+  });
+
+  test('alte Bestätigungen ohne Kürzel werden beim nächsten Sehen '
+      'bereinigt; anderer Betrag ist keine Kopie', () {
+    final s = memSettings();
+    final now = DateTime(2026, 12, 5);
+    const mid = '<abc123@mail.example.org>';
+    // Stand vor dem Abgleich: Original und Kopie, beide ohne 'm'.
+    s.setString(
+      paymentReceiptsKey,
+      '{"a|e1":{"c":1200,"r":"2026-12-04"},'
+      '"a|e1k":{"c":1200,"r":"2026-12-04"}}',
+    );
+    final r = PaymentReceipts(s);
+    expect(r.entries(now: now).length, 2);
+    for (final id in ['e1', 'e1k']) {
+      r.put(
+        'a',
+        id,
+        linked: true,
+        cents: 1200,
+        received: DateTime(2026, 12, 4),
+        messageId: mid,
+        now: now,
+      );
+    }
+    expect(r.entries(now: now).map((e) => e.id), ['e1']);
+    // Gleiche Message-ID, anderer Betrag: eigene Bestätigung.
+    r.put(
+      'a',
+      'e2',
+      linked: true,
+      cents: 850,
+      received: now,
+      messageId: mid,
+      now: now,
+    );
+    expect(r.entries(now: now).length, 2);
   });
 
   test('parseMailPage liest die Message-ID', () {

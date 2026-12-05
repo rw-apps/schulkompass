@@ -719,7 +719,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         // das Original, statt „keiner Zahlung zugeordnet“.
         : match.receiptTargets[PaymentReceipts(
             _graph.store.settings,
-          ).keyFor(source.address, mail.id, mail.messageId)];
+          ).keyFor(source.address, mail.id, mail.messageId, cents)];
     return MessageItem(
       id: 'mail|${source.key}|${mail.id}',
       subject: switch (targets) {
