@@ -165,6 +165,7 @@ class _FolderLoader extends FeedLoader<_Entry> {
         linked: graph.store.isLinked(source.address),
         cents: c,
         received: m.received,
+        messageId: m.messageId,
       );
     }
   }
@@ -714,7 +715,11 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     final cents = parsePaymentReceipt(mail.subject, mail.preview);
     final targets = cents == null
         ? null
-        : match.receiptTargets[PaymentMarks.key(source.address, mail.id)];
+        // Kopie einer gespeicherten Bestätigung (gleiche Message-ID): wie
+        // das Original, statt „keiner Zahlung zugeordnet“.
+        : match.receiptTargets[PaymentReceipts(
+            _graph.store.settings,
+          ).keyFor(source.address, mail.id, mail.messageId)];
     return MessageItem(
       id: 'mail|${source.key}|${mail.id}',
       subject: switch (targets) {

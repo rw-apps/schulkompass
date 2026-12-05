@@ -103,6 +103,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
               linked: linked,
               cents: c,
               received: m.received,
+              messageId: m.messageId,
             );
           }
         }
@@ -152,7 +153,12 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
               final id? when receiptIds.contains(id) => i.withText(
                 receiptSummaryText(
                   t,
-                  match.receiptTargets[PaymentMarks.key(a.address, id)],
+                  // Kopie einer gespeicherten Bestätigung: deren Zuordnung.
+                  match.receiptTargets[receipts.keyFor(
+                    a.address,
+                    id,
+                    unread.firstWhere((m) => m.id == id).messageId,
+                  )],
                 ),
               ),
               _ => i,
@@ -355,8 +361,7 @@ Future<void> _syncReceipts(
     // Eine weitergeleitete Kopie in „Gesendet“ zählte sonst als zweite
     // Bestätigung und schlösse eine Gruppe dauerhaft. Eine schon
     // eingetragene Bestätigung bleibt, auch wenn die Mail gelöscht wird.
-    // Grenze: Eine von Hand in einen Unterordner KOPIERTE Bestätigung (neue
-    // Kennung) zählt doppelt.
+    // Eine von Hand kopierte zählt einmal (PaymentReceipts: Message-ID).
     if (!r.complete) return;
     final receipts = PaymentReceipts(store.settings);
     for (final m in r.found) {
@@ -368,6 +373,7 @@ Future<void> _syncReceipts(
         linked: store.isLinked(address),
         cents: c,
         received: m.received,
+        messageId: m.messageId,
       );
     }
   } catch (e) {

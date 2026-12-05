@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:liblanis/liblanis.dart' show TypedSettings;
 
@@ -715,10 +716,22 @@ class PaymentReceipt {
   String get key => PaymentMarks.key(address, id);
 }
 
-/// Erkannte Eingangsbestätigungen je Adresse|Mail-Kennung: nur Betrag und
-/// Tag, nur auf dem Gerät, [paymentKeepDays] Tage. Bleiben auch, wenn die
-/// Mail gelöscht wird – die Bestätigung gilt weiter (wie eine Marke).
-/// Gefüllt wie [PaymentRegister] aus Liste, geöffneter Mail und Hintergrund.
+/// Erkannte Eingangsbestätigungen je Adresse|Mail-Kennung: nur Betrag, Tag
+/// und ein Kürzel der Message-ID, nur auf dem Gerät, [paymentKeepDays] Tage.
+/// Bleiben auch, wenn die Mail gelöscht wird – die Bestätigung gilt weiter
+/// (wie eine Marke). Gefüllt wie [PaymentRegister] aus Liste, geöffneter
+/// Mail und Hintergrund.
+///
+/// Kopien: Kopiert man eine Bestätigung in einen anderen Ordner, vergibt
+/// Graph eine neue [PaymentReceipt.id], die Message-ID (MailSummary.messageId)
+/// bleibt. Ohne Abgleich zählte die Kopie als zweite Überweisung und
+/// schlösse eine Gruppe „1 von 2“ dauerhaft (Nachprüfung 05.12.26, Wunsch
+/// 05.12.26 „bereinigen“). Gespeichert wird nur ein Kürzel ('m', SHA-256,
+/// 16 Zeichen) – die Message-ID selbst enthält oft den Rechnernamen der
+/// Schule. Grenze: Liefert Graph keine Message-ID (leer), gibt es keinen
+/// Abgleich; schickt die Schule dieselbe Bestätigung zweimal als neue Mail
+/// (neue Message-ID), zählt sie zweimal – das ist von einer zweiten
+/// Überweisung gleicher Höhe nicht zu unterscheiden.
 class PaymentReceipts {
   const PaymentReceipts(this.settings);
   final TypedSettings settings;
@@ -741,44 +754,85 @@ class PaymentReceipts {
   static DateTime _limit(DateTime now) =>
       DateTime(now.year, now.month, now.day - paymentKeepDays);
 
+  /// Kürzel der Message-ID; null ohne Message-ID.
+  static String? digest(String messageId) {
+    final t = messageId.trim();
+    if (t.isEmpty) return null;
+    return sha256.convert(utf8.encode(t)).toString().substring(0, 16);
+  }
+
+  /// Schlüssel, unter dem die Bestätigung gespeichert ist: bei einer Kopie
+  /// der des Originals (gleiches Kürzel, gleiche Adresse), sonst der eigene.
+  /// Für die Anzeige der Kopie in Post und die Zeile der Sammelmeldung.
+  String keyFor(String address, String id, String messageId) {
+    final own = PaymentMarks.key(address, id);
+    final d = digest(messageId);
+    if (d == null) return own;
+    final all = _all();
+    if (all.containsKey(own)) return own;
+    for (final e in all.entries) {
+      if (e.key.startsWith('$address|') && e.value['m'] == d) return e.key;
+    }
+    return own;
+  }
+
   List<PaymentReceipt> entries({DateTime? now}) {
     final limit = _limit(now ?? DateTime.now());
+    // Je Adresse und Kürzel nur die erste (ältere Stände können Kopien
+    // enthalten, die vor dem Abgleich gespeichert wurden).
+    final seen = <String>{};
     return [
       for (final e in _all().entries)
         if (e.key.indexOf('|') case final i when i > 0)
           if (e.value['c'] case final int cents)
             if (PaymentRegister._parseDay(e.value['r']) case final r?)
               if (!r.isBefore(limit))
-                PaymentReceipt(
-                  address: e.key.substring(0, i),
-                  id: e.key.substring(i + 1),
-                  cents: cents,
-                  received: r,
-                ),
+                if (e.value['m'] is! String ||
+                    seen.add('${e.key.substring(0, i)}|${e.value['m']}'))
+                  PaymentReceipt(
+                    address: e.key.substring(0, i),
+                    id: e.key.substring(i + 1),
+                    cents: cents,
+                    received: r,
+                  ),
     ];
   }
 
   /// Nur für verbundene Adressen ([linked], wie [PaymentRegister.put]);
   /// ohne Eingangstag nichts (die Reihenfolge entscheidet die Zuordnung).
-  /// Meldet nur bei echter Änderung (paymentRevision).
+  /// Eine Kopie einer schon gespeicherten Bestätigung ([messageId], siehe
+  /// Klasse) wird nicht gespeichert. Meldet nur bei echter Änderung
+  /// (paymentRevision).
   void put(
     String address,
     String id, {
     required bool linked,
     required int cents,
     required DateTime? received,
+    String messageId = '',
     DateTime? now,
   }) {
     if (!linked || received == null) return;
     final limit = _limit(now ?? DateTime.now());
     final m = _all();
     final key = PaymentMarks.key(address, id);
-    final v = {'c': cents, 'r': _day(received.toLocal())};
+    final d = digest(messageId);
+    final v = {'c': cents, 'r': _day(received.toLocal()), 'm': ?d};
     final before = jsonEncode(m);
     m.removeWhere(
       (_, e) => PaymentRegister._parseDay(e['r'])?.isBefore(limit) ?? true,
     );
-    if (!DateTime.parse(v['r']! as String).isBefore(limit)) m[key] = v;
+    final copy =
+        d != null &&
+        m.entries.any(
+          (e) =>
+              e.key != key &&
+              e.key.startsWith('$address|') &&
+              e.value['m'] == d,
+        );
+    if (!copy && !DateTime.parse(v['r']! as String).isBefore(limit)) {
+      m[key] = v;
+    }
     if (jsonEncode(m) == before) return;
     settings.setString(paymentReceiptsKey, m.isEmpty ? null : jsonEncode(m));
     paymentRevision.value++;

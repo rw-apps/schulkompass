@@ -118,6 +118,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         linked: g.store.isLinked(widget.address),
         cents: receipt,
         received: d.received,
+        messageId: d.messageId,
       );
     }
   }

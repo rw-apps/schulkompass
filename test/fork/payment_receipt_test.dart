@@ -523,6 +523,63 @@ void main() {
     expect(r.entries(now: now).map((e) => e.address), ['a']);
   });
 
+  test('kopierte Bestätigung (gleiche Message-ID) zählt einmal', () {
+    final s = memSettings();
+    final r = PaymentReceipts(s);
+    final now = DateTime(2026, 12, 5);
+    const mid = '<abc123@mail.example.org>';
+    r.put(
+      'a',
+      'e1',
+      linked: true,
+      cents: 1200,
+      received: now,
+      messageId: mid,
+      now: now,
+    );
+    // Kopie im Unterordner: neue Kennung, gleiche Message-ID.
+    r.put(
+      'a',
+      'e1-kopie',
+      linked: true,
+      cents: 1200,
+      received: now,
+      messageId: mid,
+      now: now,
+    );
+    expect(r.entries(now: now).map((e) => e.id), ['e1']);
+    expect(r.keyFor('a', 'e1-kopie', mid), 'a|e1');
+    expect(r.keyFor('a', 'e2', '<anders@mail.example.org>'), 'a|e2');
+    // Kein Kürzel der Message-ID im Klartext gespeichert.
+    expect(s.getString(paymentReceiptsKey), isNot(contains('example.org')));
+    // Andere Adresse: eigene Bestätigung (eigene Elternadresse).
+    r.put(
+      'b',
+      'e1',
+      linked: true,
+      cents: 1200,
+      received: now,
+      messageId: mid,
+      now: now,
+    );
+    expect(r.entries(now: now).length, 2);
+    // Ohne Message-ID kein Abgleich.
+    r.put('a', 'e3', linked: true, cents: 1200, received: now, now: now);
+    r.put('a', 'e4', linked: true, cents: 1200, received: now, now: now);
+    expect(r.entries(now: now).length, 4);
+  });
+
+  test('parseMailPage liest die Message-ID', () {
+    final p = parseMailPage({
+      'value': [
+        {'id': 'x', 'internetMessageId': '<m@example.org>'},
+        {'id': 'y'},
+      ],
+    });
+    expect(p.items.map((m) => m.messageId), ['<m@example.org>', '']);
+    expect(p.items.first.asRead().messageId, '<m@example.org>');
+  });
+
   test('Benachrichtigung: Eingang, Erinnerung, Frist für Zahlung', () async {
     final s = memSettings();
     final store = MailStore(s, secrets: MemorySecretStore());
