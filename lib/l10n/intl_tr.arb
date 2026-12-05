@@ -475,6 +475,8 @@
   "unknownUploadError": "Bilinmeyen yükleme hatası",
   "addFile": "Dosya ekle",
   "debugExportPresetElections": "Seçimler (oylama aracı, yalnızca görüntüleme)",
+  "debugExportPresetVideoConference": "Video konferans (yalnızca görüntüleme)",
+  "debugExportPresetCourseChoice": "Üst kademe ders seçimi (yalnızca görüntüleme)",
   "debugExportPresetSubmissions": "Teslimler (derslerim, yalnızca görüntüleme)",
   "debugExportPresetProfile": "Profil (fotoğraf, otomatik girişler, yalnızca görüntüleme)",
   "debugExportPresetDataStorageFolders": "Dosya deposu: klasörler (yalnızca görüntüleme)"

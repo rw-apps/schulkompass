@@ -35,6 +35,8 @@ enum DebugExportPresetId {
   calendarEvents,
   conversations,
   elections,
+  videoConference,
+  courseChoice,
   profile,
   submissions,
 }
@@ -448,6 +450,27 @@ final debugExportPresets = <DebugExportPreset>[
     label: (l) => l.debugExportPresetElections,
     buildSections: (_) =>
         _single(DebugExportPresetId.elections, _get('wahl.php')),
+  ),
+  // Fork (Wunsch 05.12.26, Angebote unter „Organisation“ als App-Seiten):
+  // Videokonferenz und Oberstufenkurswahl, nur GET – Aufbau für eigene
+  // Ansichten (Videokonferenz) bzw. das Aufräumen der Portalseite
+  // (Kurswahl). Grenze: Nur der Stand beim Abruf; eine laufende Konferenz
+  // bzw. eine offene Wahl fehlt, wenn gerade keine ist.
+  DebugExportPreset(
+    id: DebugExportPresetId.videoConference,
+    modulePhp: 'videokonferenz.php',
+    label: (l) => l.debugExportPresetVideoConference,
+    buildSections: (_) => _single(
+      DebugExportPresetId.videoConference,
+      _get('videokonferenz.php'),
+    ),
+  ),
+  DebugExportPreset(
+    id: DebugExportPresetId.courseChoice,
+    modulePhp: 'oberstufenwahl.php',
+    label: (l) => l.debugExportPresetCourseChoice,
+    buildSections: (_) =>
+        _single(DebugExportPresetId.courseChoice, _get('oberstufenwahl.php')),
   ),
   // Fork (Wunsch 20.10.26, Abgaben in der App): Seite „Abgaben“ von Mein
   // Unterricht, nur GET. Ursache: Die Übersicht liefert keine Abgaben

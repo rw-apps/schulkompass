@@ -42,6 +42,11 @@ List<DebugExportPresetId> anonPresetsFor(AccountType? type) => [
   ],
   DebugExportPresetId.studyGroups,
   DebugExportPresetId.dataStorage,
+  // Angebote unter „Organisation“ (Wunsch 05.12.26); nur wenn die Schule
+  // sie anbietet (filterPresetsForSchool).
+  DebugExportPresetId.elections,
+  DebugExportPresetId.videoConference,
+  DebugExportPresetId.courseChoice,
   // Stundenplan je Kind (Geschwister im Elternkonto, 05.11.26): klärt, ob
   // das Portal den Plan eines zweiten Kindes über `p=` liefert. Gleiche
   // Wörter bleiben gleich verwürfelt, die Pläne der Kinder lassen sich also

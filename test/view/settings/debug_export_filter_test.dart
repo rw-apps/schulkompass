@@ -19,7 +19,7 @@ void main() {
   ];
 
   test(
-    'Schule A: Dateispeicher, Lerngruppen und Wahltool werden übersprungen',
+    'Schule A: Dateispeicher, Lerngruppen, Wahltool und Kurswahl werden übersprungen',
     () {
       final r = filterPresetsForSchool(
         selected: DebugExportPresetId.values.toSet(),
@@ -32,6 +32,8 @@ void main() {
           DebugExportPresetId.dataStorageFolders,
           DebugExportPresetId.studyGroups,
           DebugExportPresetId.elections,
+          // Keine Oberstufe an Schule A.
+          DebugExportPresetId.courseChoice,
         ]),
       );
       final kept = r.kept.map((p) => p.id).toSet();

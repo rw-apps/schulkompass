@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9531** – Anonymer Export: Wahltool, Videokonferenz, Oberstufenkurswahl
+
+- Der anonyme Export (Einstellungen → Über die App) enthält jetzt auch die Seiten von Wahltool, Videokonferenz und Oberstufenkurswahl, sofern die Schule sie anbietet. Grundlage für eigene App-Ansichten dieser Angebote.
+
 **4.1.0+9530** – Datenschutz auf dem Sperrbildschirm, ruhigerer Abruf
 
 - **Sperrbildschirm:** Neuer Schalter „Nicht auf dem Sperrbildschirm“ (Benachrichtigungen → Was und wann, Standard an): Hinweise erscheinen erst nach dem Entsperren, Ton bleibt. Zahlungen stehen in Benachrichtigungen ohne Betrag.
