@@ -36,6 +36,10 @@ void main() {
           DebugExportPresetId.courseChoice,
         ]),
       );
+      expect(
+        r.kept.map((p) => p.id),
+        contains(DebugExportPresetId.videoConference),
+      );
       final kept = r.kept.map((p) => p.id).toSet();
       expect(kept, contains(DebugExportPresetId.absences));
       expect(kept, contains(DebugExportPresetId.conversations));

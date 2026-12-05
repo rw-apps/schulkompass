@@ -36,6 +36,18 @@ class _FakePortal implements HttpClientAdapter {
         ]),
         'application/json',
       ),
+      '/videokonferenz.php' => (
+        '<html><body><table><tr><td>Musik 07Q</td><td>Xy</td>'
+            '<td><a href="https://konferenz.example.org/r/48151623">Raum</a>'
+            ' PIN 7342</td></tr></table></body></html>',
+        'text/html',
+      ),
+      '/wahl.php' => (
+        '<html><body><form><input type="radio" name="w" value="1" checked>'
+            '<select><option selected>Ja</option></select></form>'
+            '</body></html>',
+        'text/html',
+      ),
       _ => ('<html><body><h1>Anna Beispiel</h1></body></html>', 'text/html'),
     };
     return ResponseBody.fromString(
@@ -133,6 +145,43 @@ void main() {
     );
     expect(r.kept, contains('vertreter'));
   });
+
+  test(
+    'Organisation: dabei, ohne Auswahl und lange Zahlen (05.12.26)',
+    () async {
+      for (final id in [
+        DebugExportPresetId.elections,
+        DebugExportPresetId.videoConference,
+        DebugExportPresetId.courseChoice,
+      ]) {
+        expect(anonPresetsFor(AccountType.student), contains(id));
+      }
+      final dio = Dio()..httpClientAdapter = _FakePortal();
+      final r = await runAnonExport(
+        dio: dio,
+        type: AccountType.student,
+        schoolId: 9999,
+        travelMenu: const [
+          {'link': 'wahl.php'},
+          {'link': 'videokonferenz.php'},
+        ],
+        version: '4.1.0+1',
+        now: DateTime(2026, 12, 5),
+      );
+      final video = r.text
+          .split('=== videoConference')
+          .last
+          .split('\n===')
+          .first;
+      expect(video, isNot(contains('48151623')));
+      expect(video, isNot(contains('7342')));
+      expect(video, contains('07')); // kurze Zahlen bleiben
+      final wahl = r.text.split('=== elections').last.split('\n===').first;
+      expect(wahl, isNot(contains('checked')));
+      expect(wahl, isNot(contains('selected')));
+      expect(r.text, isNot(contains('=== courseChoice'))); // nicht angeboten
+    },
+  );
 
   test('Schülerkonto: Kursseiten aus der Übersicht', () {
     expect(
