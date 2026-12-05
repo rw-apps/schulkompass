@@ -247,24 +247,15 @@ List<PaymentEntry> livePaymentEntries(
   final marks = PaymentMarks(store.settings).all();
   final match = storedPaymentMatch(store.settings, now: now);
   final all = PaymentRegister(store.settings).entries(now: now);
-  String identity(RegisteredPayment r) =>
-      '${accountKeys[r.address] ?? r.address}|${r.cents}|'
-      '${r.due == null ? 'r${r.received}' : 'd${r.due}'}|${r.firstLabel}';
-  // Bestätigung einer Kopie an einer ANDEREN Adresse desselben Kindes gilt
-  // mit (distinctPayments zeigt nur eine Kopie; Nachprüfung 05.12.26).
-  // Nicht innerhalb einer Adresse: Dort sind gleiche Mails Geschwister.
-  final confirmedCopy = <String, (String, DateTime)>{};
-  for (final r in all) {
-    if (match.confirmed[PaymentMarks.key(r.address, r.id)] case final d?) {
-      confirmedCopy[identity(r)] = (r.address, d);
-    }
+  // Bestätigung einer Kopie an einer ANDEREN Adresse desselben Kindes
+  // (distinctPayments zeigt nur eine Kopie) – nur unter den Bedingungen von
+  // confirmedByCopy (zweite Nachprüfung 05.12.26).
+  final copies = confirmedByCopy(all, match, (a) => accountKeys[a] ?? a);
+  DateTime? confirmedOn(RegisteredPayment r) {
+    final k = PaymentMarks.key(r.address, r.id);
+    return match.confirmed[k] ?? copies[k];
   }
-  DateTime? confirmedOn(RegisteredPayment r) =>
-      match.confirmed[PaymentMarks.key(r.address, r.id)] ??
-      switch (confirmedCopy[identity(r)]) {
-        (final a, final d) when a != r.address => d,
-        _ => null,
-      };
+
   DateTime? paidOn(RegisteredPayment r) =>
       marks[PaymentMarks.key(r.address, r.id)];
   return [

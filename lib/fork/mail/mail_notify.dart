@@ -171,6 +171,10 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
             unreadPayments: {
               for (final id in pays.keys) PaymentMarks.key(a.address, id),
             },
+            active: {
+              for (final x in store.accounts())
+                if (!x.needsLogin) x.address,
+            },
             now: now,
           ),
         ]);
@@ -256,6 +260,7 @@ List<SummaryItem> dueSoonSummaryItems({
   required DateTime now,
   Map<String, String> owners = const {},
   Set<String> unreadPayments = const {},
+  Set<String> active = const {},
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final end = DateTime(now.year, now.month, now.day + paymentDueSoonDays);
@@ -274,6 +279,7 @@ List<SummaryItem> dueSoonSummaryItems({
       marks,
       now: now,
       owner: (a) => owners[a] ?? a,
+      active: (a) => active.contains(a),
     ))
       if (r.address == address && !shown.contains(payment(r)))
         if (r.due case final d? when !d.isBefore(today) && !d.isAfter(end))

@@ -1061,6 +1061,53 @@ bool remindsOf(
   return false;
 }
 
+/// Kennung „gleiche Aufforderung“ wie distinctPayments: Konten der Adresse
+/// ([owner]), Betrag, Frist (ohne Frist der Eingangstag), erster Posten.
+String paymentIdentity(RegisteredPayment r, String owner) =>
+    '$owner|${r.cents}|'
+    '${r.due == null ? 'r${r.received}' : 'd${r.due}'}|${r.firstLabel}';
+
+/// Mails, die über eine Kopie an einer ANDEREN Adresse desselben Kindes als
+/// bestätigt gelten → Tag der Bestätigung. Nur, wenn an jener Adresse ALLE
+/// gleichen Mails bestätigt sind und es dort mindestens so viele gibt wie
+/// hier. Ursache (zweite Nachprüfung 05.12.26): Geschwister an zwei
+/// gemeinsamen Adressen mit gleicher Forderung an verschiedenen Tagen – die
+/// Bestätigung der ersten Forderung an x@ machte sonst die zweite an y@
+/// „bestätigt“.
+Map<String, DateTime> confirmedByCopy(
+  Iterable<RegisteredPayment> entries,
+  PaymentMatch match,
+  String Function(String address) owner,
+) {
+  // Identität → Adresse → (Anzahl, bestätigt, letzter Tag).
+  final counts = <String, Map<String, (int, int, DateTime?)>>{};
+  for (final r in entries) {
+    final id = paymentIdentity(r, owner(r.address));
+    final d = match.confirmed[PaymentMarks.key(r.address, r.id)];
+    final byAddr = counts.putIfAbsent(id, () => {});
+    final (n, c, last) = byAddr[r.address] ?? (0, 0, null);
+    byAddr[r.address] = (
+      n + 1,
+      c + (d == null ? 0 : 1),
+      d == null || (last != null && last.isAfter(d)) ? last : d,
+    );
+  }
+  final out = <String, DateTime>{};
+  for (final r in entries) {
+    final key = PaymentMarks.key(r.address, r.id);
+    if (match.confirmed.containsKey(key)) continue;
+    final byAddr = counts[paymentIdentity(r, owner(r.address))]!;
+    final here = byAddr[r.address]!.$1;
+    for (final MapEntry(key: a, value: (n, c, last)) in byAddr.entries) {
+      if (a != r.address && n == c && n >= here && last != null) {
+        out[key] = last;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /// Zahlungen, für die weder eine Bestätigung der Schule noch eine eigene
 /// Marke vorliegt – je Zahlung die neueste Mail ([PaymentMatch.paymentOf]
 /// fasst Erinnerung und Aufforderung zusammen). Für „Heute“ und die Zeile
@@ -1091,12 +1138,14 @@ List<RegisteredPayment> possiblyOpenPayments(
   Map<String, DateTime> marks, {
   DateTime? now,
   String Function(String address)? owner,
+  bool Function(String address)? active,
 }) {
   final n = now ?? DateTime.now();
   final today = DateTime(n.year, n.month, n.day);
+  String ownerOf(String a) => owner?.call(a) ?? a;
   String identity(RegisteredPayment r) =>
-      '${owner?.call(r.address) ?? r.address}|${r.cents}|'
-      '${r.due == null ? 'r${r.received}' : 'd${r.due}'}|${r.firstLabel}';
+      paymentIdentity(r, ownerOf(r.address));
+  final copies = confirmedByCopy(entries, match, ownerOf);
   final byPayment = <String, List<RegisteredPayment>>{};
   for (final r in entries) {
     final k = PaymentMarks.key(r.address, r.id);
@@ -1104,32 +1153,22 @@ List<RegisteredPayment> possiblyOpenPayments(
   }
   bool marked(RegisteredPayment m) =>
       marks.containsKey(PaymentMarks.key(m.address, m.id));
-  bool done(RegisteredPayment m) =>
-      marked(m) ||
-      match.confirmed.containsKey(PaymentMarks.key(m.address, m.id));
-
-  // Markierte Identitäten (überall) und bestätigte je Adresse.
-  final markedIds = <String>{};
-  final confirmedAt = <String, Set<String>>{};
-  for (final members in byPayment.values) {
-    final isMarked = members.any(marked);
-    if (!members.any(done)) continue;
-    for (final m in members) {
-      if (isMarked) markedIds.add(identity(m));
-      confirmedAt.putIfAbsent(identity(m), () => {}).add(m.address);
-    }
+  bool done(RegisteredPayment m) {
+    final k = PaymentMarks.key(m.address, m.id);
+    return marked(m) || match.confirmed.containsKey(k) || copies.containsKey(k);
   }
+
+  // Markierte Identitäten (überall, auch dieselbe Adresse).
+  final markedIds = <String>{
+    for (final members in byPayment.values)
+      if (members.any(marked))
+        for (final m in members) identity(m),
+  };
   final out = <RegisteredPayment>[];
   final grouped = <String, (PaymentGroupState, List<RegisteredPayment>)>{};
   for (final members in byPayment.values) {
     if (members.any(done)) continue;
-    if (members.any(
-      (m) =>
-          markedIds.contains(identity(m)) ||
-          (confirmedAt[identity(m)]?.any((a) => a != m.address) ?? false),
-    )) {
-      continue;
-    }
+    if (members.any((m) => markedIds.contains(identity(m)))) continue;
     final rep = members.reduce(
       (a, b) =>
           (b.received?.isAfter(a.received ?? DateTime(0)) ?? false) ? b : a,
@@ -1159,12 +1198,19 @@ List<RegisteredPayment> possiblyOpenPayments(
     out.addAll(reps.take(allowed));
   }
   // Offene Kopien an mehreren Adressen desselben Kindes: nur die der
-  // ersten Adresse (stabil).
+  // ersten Adresse (stabil), bevorzugt einer aktiven ([active]: nicht
+  // abgemeldet) – sonst fiele die Fristzeile ganz aus, wenn gerade die
+  // erste Adresse neu angemeldet werden muss (Nachprüfung 05.12.26).
+  bool on(String a) => active?.call(a) ?? true;
   final firstAddress = <String, String>{};
   for (final r in out) {
     final id = identity(r);
     final f = firstAddress[id];
-    if (f == null || r.address.compareTo(f) < 0) firstAddress[id] = r.address;
+    final better =
+        f == null ||
+        (on(r.address) && !on(f)) ||
+        (on(r.address) == on(f) && r.address.compareTo(f) < 0);
+    if (better) firstAddress[id] = r.address;
   }
   return [
     for (final r in out)

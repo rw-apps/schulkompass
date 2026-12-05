@@ -353,6 +353,58 @@ void main() {
     );
   });
 
+  test('confirmedByCopy: Geschwister an zwei Adressen, gleiche Forderung '
+      'an verschiedenen Tagen – keine falsche Bestätigung', () {
+    final reqs = [
+      for (final a in ['x@example.org', 'y@example.org']) ...[
+        req(
+          '${a[0]}1',
+          address: a,
+          due: DateTime(2026, 12, 15),
+          received: DateTime(2026, 11, 1),
+        ),
+        req(
+          '${a[0]}2',
+          address: a,
+          due: DateTime(2026, 12, 15),
+          received: DateTime(2026, 11, 10),
+        ),
+      ],
+    ];
+    final m = matchPaymentReceipts(reqs, [
+      rec('e1', DateTime(2026, 11, 3), address: 'x@example.org'),
+    ]);
+    expect(m.confirmed.keys, ['x@example.org|x1']);
+    expect(confirmedByCopy(reqs, m, (_) => '1,2'), isEmpty);
+    // Erst wenn an x@ beide bestätigt sind, gelten die Kopien an y@ mit.
+    final both = matchPaymentReceipts(reqs, [
+      rec('e1', DateTime(2026, 11, 3), address: 'x@example.org'),
+      rec('e2', DateTime(2026, 11, 12), address: 'x@example.org'),
+    ]);
+    expect(confirmedByCopy(reqs, both, (_) => '1,2').keys.toSet(), {
+      'y@example.org|y1',
+      'y@example.org|y2',
+    });
+  });
+
+  test('possiblyOpenPayments: bevorzugt die nicht abgemeldete Adresse', () {
+    final reqs = [
+      req('x1', address: 'x@example.org', due: DateTime(2026, 12, 8)),
+      req('y1', address: 'y@example.org', due: DateTime(2026, 12, 8)),
+    ];
+    expect(
+      possiblyOpenPayments(
+        reqs,
+        PaymentMatch.empty,
+        const {},
+        now: DateTime(2026, 12, 6),
+        owner: (_) => '1',
+        active: (a) => a != 'x@example.org',
+      ).map((r) => r.id),
+      ['y1'],
+    );
+  });
+
   test('paymentsNeedingAttention: markierte Aufforderung, Erinnerung '
       'zählt nicht', () {
     PaymentEntry e(String id, DateTime? paid) => PaymentEntry(
