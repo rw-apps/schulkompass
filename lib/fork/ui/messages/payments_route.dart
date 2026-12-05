@@ -15,6 +15,13 @@ import 'payments_page.dart';
 /// Übersicht – sie drängt niemanden, der schon überwiesen hat.
 const paymentTodayDays = 14;
 
+/// Zugeordnete Konten je Adresse („1,2“) – wer dasselbe Kind ist, für
+/// distinctPayments und possiblyOpenPayments.
+Map<String, String> paymentOwnerKeys(MailStore store) => {
+  for (final a in store.accounts())
+    a.address: ([...a.accountIds]..sort()).join(','),
+};
+
 /// Kinder und Farbe je verbundener Adresse („Lena + Tim“ bei Geschwistern).
 Map<String, ({String names, int color})> paymentOwners(
   MailStore store,
@@ -202,13 +209,16 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
   // Ohne Bestätigung der Schule und ohne Marke (Wunsch 05.12.26); aus
   // einer nicht eindeutigen Gruppe nur so viele, wie Bestätigungen fehlen
   // (possiblyOpenPayments).
+  final keys = paymentOwnerKeys(store);
+  // Alle Adressen hinein, erst danach auf die dieses Kontos: Eine markierte
+  // Kopie an der zweiten Adresse desselben Kindes zählt mit.
   final open = possiblyOpenPayments(
-    PaymentRegister(
-      store.settings,
-    ).entries(now: now).where((r) => addresses.contains(r.address)),
+    PaymentRegister(store.settings).entries(now: now),
     storedPaymentMatch(store.settings, now: now),
     marks,
-  );
+    now: now,
+    owner: (a) => keys[a] ?? a,
+  ).where((r) => addresses.contains(r.address));
   return [
     for (final r in distinctPayments(open, (_) => false))
       if (r.due != null && !r.due!.isBefore(t0) && !r.due!.isAfter(end))
@@ -233,17 +243,33 @@ List<PaymentEntry> livePaymentEntries(
   DateTime? now,
 }) {
   final owners = paymentOwners(store, members);
-  final accountKeys = {
-    for (final a in store.accounts())
-      a.address: ([...a.accountIds]..sort()).join(','),
-  };
+  final accountKeys = paymentOwnerKeys(store);
   final marks = PaymentMarks(store.settings).all();
   final match = storedPaymentMatch(store.settings, now: now);
+  final all = PaymentRegister(store.settings).entries(now: now);
+  String identity(RegisteredPayment r) =>
+      '${accountKeys[r.address] ?? r.address}|${r.cents}|'
+      '${r.due == null ? 'r${r.received}' : 'd${r.due}'}|${r.firstLabel}';
+  // Bestätigung einer Kopie an einer ANDEREN Adresse desselben Kindes gilt
+  // mit (distinctPayments zeigt nur eine Kopie; Nachprüfung 05.12.26).
+  // Nicht innerhalb einer Adresse: Dort sind gleiche Mails Geschwister.
+  final confirmedCopy = <String, (String, DateTime)>{};
+  for (final r in all) {
+    if (match.confirmed[PaymentMarks.key(r.address, r.id)] case final d?) {
+      confirmedCopy[identity(r)] = (r.address, d);
+    }
+  }
+  DateTime? confirmedOn(RegisteredPayment r) =>
+      match.confirmed[PaymentMarks.key(r.address, r.id)] ??
+      switch (confirmedCopy[identity(r)]) {
+        (final a, final d) when a != r.address => d,
+        _ => null,
+      };
   DateTime? paidOn(RegisteredPayment r) =>
       marks[PaymentMarks.key(r.address, r.id)];
   return [
     for (final r in distinctPayments(
-      PaymentRegister(store.settings).entries(now: now),
+      all,
       (r) => paidOn(r) != null,
       // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
       // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter
@@ -263,7 +289,7 @@ List<PaymentEntry> livePaymentEntries(
             paidOn: paidOn(r),
             address: r.address,
             id: r.id,
-            confirmedOn: match.confirmed[key],
+            confirmedOn: confirmedOn(r),
             groupKey: match.groups[key]?.key,
             groupConfirmed: match.groups[key]?.confirmed ?? 0,
             groupSize: match.groups[key]?.size ?? 0,

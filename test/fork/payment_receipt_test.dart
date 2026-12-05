@@ -64,9 +64,9 @@ void main() {
       expect(
         parsePaymentReceipt(
           '',
-          'Ihre Überweisung in Höhe\nvon 165,00 € haben wir erhalten.',
+          'Ihre Überweisung in Höhe\nvon 48,00 € haben wir erhalten.',
         ),
-        16500,
+        4800,
       );
     });
 
@@ -177,17 +177,11 @@ void main() {
       });
     });
 
-    test('Erinnerung und Doppel sind dieselbe Zahlung', () {
+    test('Erinnerung ist dieselbe Zahlung', () {
       final m = matchPaymentReceipts(
         [
           req(
             'z1',
-            due: DateTime(2026, 12, 1),
-            received: DateTime(2026, 11, 1),
-          ),
-          // Kopie in einem anderen Ordner (gleiche Frist).
-          req(
-            'z1b',
             due: DateTime(2026, 12, 1),
             received: DateTime(2026, 11, 1),
           ),
@@ -204,13 +198,60 @@ void main() {
       expect(m.groups, isEmpty);
       expect(m.confirmed.keys.toSet(), {
         'a@example.org|z1',
-        'a@example.org|z1b',
         'a@example.org|z2',
       });
       expect(
         {for (final k in m.confirmed.keys) m.paymentOf[k]},
         {'a@example.org|z1'},
       );
+    });
+
+    test('ganz gleiche Mails an EINE Adresse (Geschwister): Gruppe statt '
+        'falscher Bestätigung', () {
+      final m = matchPaymentReceipts(
+        [
+          for (final id in ['z1', 'z1b'])
+            req(
+              id,
+              due: DateTime(2026, 12, 1),
+              received: DateTime(2026, 11, 1),
+            ),
+        ],
+        [rec('e1', DateTime(2026, 11, 5))],
+      );
+      expect(m.confirmed, isEmpty);
+      expect(m.groups['a@example.org|z1b']!.size, 2);
+    });
+
+    test('Aufforderung ohne Eingangstag nimmt keine Bestätigung auf', () {
+      final m = matchPaymentReceipts(
+        [req('z1')],
+        [rec('e1', DateTime(2026, 11, 5))],
+      );
+      expect(m.confirmed, isEmpty);
+      expect(m.receiptTargets, isEmpty);
+    });
+
+    test('überzählige Bestätigung nach dem Schließen: ohne Zuordnung', () {
+      final m = matchPaymentReceipts(
+        [req('z1', received: DateTime(2026, 11, 1))],
+        [rec('e1', DateTime(2026, 11, 5)), rec('e2', DateTime(2026, 11, 6))],
+      );
+      expect(m.receiptTargets.keys, ['a@example.org|e1']);
+    });
+
+    test('Gruppe wächst: neue Zahlung kommt in die offene Gruppe', () {
+      final m = matchPaymentReceipts(
+        [
+          req('z1', received: DateTime(2026, 11, 1)),
+          req('z2', received: DateTime(2026, 11, 2)),
+          req('z3', received: DateTime(2026, 11, 10)),
+        ],
+        [rec('e1', DateTime(2026, 11, 5)), rec('e2', DateTime(2026, 11, 12))],
+      );
+      final g = m.groups['a@example.org|z3']!;
+      expect((g.size, g.confirmed), (3, 2));
+      expect(m.groups['a@example.org|z1']!.key, g.key);
     });
 
     test('ohne Erinnerung im Betreff: zwei Zahlungen', () {
@@ -256,6 +297,82 @@ void main() {
         'a@example.org|z2': DateTime(2026, 12, 1),
       }).map((r) => r.id),
       ['z3', 'z1'],
+    );
+  });
+
+  test('possiblyOpenPayments: abgelaufene Frist verdrängt die kommende '
+      'nicht', () {
+    final reqs = [
+      req('z1', due: DateTime(2026, 12, 1), received: DateTime(2026, 11, 1)),
+      req(
+        'z2',
+        label: 'Klassenkasse',
+        due: DateTime(2026, 12, 8),
+        received: DateTime(2026, 11, 2),
+      ),
+    ];
+    final m = matchPaymentReceipts(reqs, [rec('e1', DateTime(2026, 11, 5))]);
+    expect(
+      possiblyOpenPayments(
+        reqs,
+        m,
+        const {},
+        now: DateTime(2026, 12, 6),
+      ).map((r) => r.id),
+      ['z2'],
+    );
+  });
+
+  test('possiblyOpenPayments: zwei Adressen am selben Kind', () {
+    final reqs = [
+      req('x1', address: 'x@example.org', due: DateTime(2026, 12, 8)),
+      req('y1', address: 'y@example.org', due: DateTime(2026, 12, 8)),
+    ];
+    String owner(String _) => '1';
+    // Beide offen: nur eine Zeile.
+    expect(
+      possiblyOpenPayments(
+        reqs,
+        PaymentMatch.empty,
+        const {},
+        now: DateTime(2026, 12, 6),
+        owner: owner,
+      ).map((r) => r.id),
+      ['x1'],
+    );
+    // Kopie an x markiert: y gilt mit.
+    expect(
+      possiblyOpenPayments(
+        reqs,
+        PaymentMatch.empty,
+        {'x@example.org|x1': DateTime(2026, 12, 1)},
+        now: DateTime(2026, 12, 6),
+        owner: owner,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('paymentsNeedingAttention: markierte Aufforderung, Erinnerung '
+      'zählt nicht', () {
+    PaymentEntry e(String id, DateTime? paid) => PaymentEntry(
+      title: id,
+      cents: 1200,
+      due: DateTime(2026, 12, 20),
+      received: null,
+      kidName: null,
+      kidColor: 0,
+      paidOn: paid,
+      address: 'a',
+      id: id,
+      paymentKey: 'a|1',
+    );
+    expect(
+      paymentsNeedingAttention([
+        e('1', DateTime(2026, 12, 1)),
+        e('1r', null),
+      ], DateTime(2026, 12, 5)),
+      0,
     );
   });
 
@@ -342,9 +459,16 @@ void main() {
     expect(r.entries(now: now).single.cents, 1200);
     final store = MailStore(s, secrets: MemorySecretStore());
     await store.link(1, 'a@example.org', 'rt');
-    r.put('a@example.org', 'e4', linked: true, cents: 5, received: now);
+    r.put(
+      'a@example.org',
+      'e4',
+      linked: true,
+      cents: 5,
+      received: now,
+      now: now,
+    );
     await store.unlink(1, 'a@example.org');
-    expect(r.entries().map((e) => e.address), ['a']);
+    expect(r.entries(now: now).map((e) => e.address), ['a']);
   });
 
   test('Benachrichtigung: Eingang, Erinnerung, Frist für Zahlung', () async {

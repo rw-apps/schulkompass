@@ -505,7 +505,11 @@ class MailGraph {
   /// (payment_request.dart parsePaymentReceipt) – eine eigene Abfrage statt
   /// OR in $search, dessen Verknüpfung Graph je Postfach verschieden
   /// auslegt (unbelegt; so bleibt die bewährte Zahlungs-Suche unverändert).
-  Future<({List<MailSummary> found, Set<String> gone})> paymentCandidates(
+  ///
+  /// [complete]: alle drei Ordner bekannt. Ohne „Gesendet“ zählte eine
+  /// weitergeleitete Bestätigung doppelt (Nachprüfung 05.12.26).
+  Future<({List<MailSummary> found, Set<String> gone, bool complete})>
+  paymentCandidates(
     String address, {
     int top = 25,
     String term = 'Zahlungsaufforderung',
@@ -533,6 +537,7 @@ class MailGraph {
           if (!gone.contains(m.id)) m,
       ],
       gone: gone,
+      complete: skip.length == 3,
     );
   }
 

@@ -83,6 +83,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       (e) => e.address == widget.address && e.id == widget.id,
     );
     if (pay == null && receipt == null && !known) return;
+    var complete = false;
     if (d.folderId != null) {
       final skip = await g
           .skipFolderIds(widget.address)
@@ -92,6 +93,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         reg.remove(widget.address, widget.id);
         return;
       }
+      complete = skip.length == 3;
     }
     if (pay != null) {
       reg.put(
@@ -107,8 +109,9 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       );
     }
     // Eingangsbestätigung (payment_request.dart PaymentReceipts); nicht aus
-    // Papierkorb, Gesendet, Entwürfe (oben schon ausgeschieden).
-    if (receipt != null) {
+    // Papierkorb, Gesendet, Entwürfe (oben ausgeschieden).
+    // Nur, wenn sicher nicht in „Gesendet“ (vollständige Ordnerliste).
+    if (receipt != null && complete) {
       PaymentReceipts(g.store.settings).put(
         widget.address,
         widget.id,

@@ -161,9 +161,16 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
             t: t,
             address: a.address,
             name: name,
-            entries: all.where((r) => r.address == a.address),
+            entries: all,
             match: match,
             marks: PaymentMarks(store.settings).all(),
+            owners: {
+              for (final x in store.accounts())
+                x.address: ([...x.accountIds]..sort()).join(','),
+            },
+            unreadPayments: {
+              for (final id in pays.keys) PaymentMarks.key(a.address, id),
+            },
             now: now,
           ),
         ]);
@@ -247,19 +254,39 @@ List<SummaryItem> dueSoonSummaryItems({
   required PaymentMatch match,
   required Map<String, DateTime> marks,
   required DateTime now,
+  Map<String, String> owners = const {},
+  Set<String> unreadPayments = const {},
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final end = DateTime(now.year, now.month, now.day + paymentDueSoonDays);
+  String payment(RegisteredPayment r) {
+    final k = PaymentMarks.key(r.address, r.id);
+    return match.paymentOf[k] ?? k;
+  }
+
+  // Steht die Aufforderung noch ungelesen in der Meldung („Zahlung X bis
+  // …“), keine zweite Zeile für dieselbe Zahlung.
+  final shown = {for (final k in unreadPayments) match.paymentOf[k] ?? k};
   return [
-    for (final r in possiblyOpenPayments(entries, match, marks))
-      if (r.due case final d? when !d.isBefore(today) && !d.isAfter(end))
-        SummaryItem(
-          key: '${mailSummaryPrefix(address)}due:${r.id}',
-          kind: SummaryKind.message,
-          name: name,
-          text: t.summaryPaymentDueSoon(paymentTitle(t, r.items)),
-          day: d,
-        ),
+    for (final r in possiblyOpenPayments(
+      entries,
+      match,
+      marks,
+      now: now,
+      owner: (a) => owners[a] ?? a,
+    ))
+      if (r.address == address && !shown.contains(payment(r)))
+        if (r.due case final d? when !d.isBefore(today) && !d.isAfter(end))
+          SummaryItem(
+            // Je Zahlung (erste Mail), nicht je neuester Mail: Eine
+            // Erinnerung im Fenster brächte sonst einen neuen Schlüssel und
+            // erneuten Ton (Nachprüfung 05.12.26).
+            key: '${mailSummaryPrefix(address)}due:${payment(r)}',
+            kind: SummaryKind.message,
+            name: name,
+            text: t.summaryPaymentDueSoon(paymentTitle(t, r.items)),
+            day: d,
+          ),
   ];
 }
 
@@ -318,10 +345,14 @@ Future<void> _syncReceipts(
     final r = await graph
         .paymentCandidates(address, term: 'Überweisung eingegangen')
         .timeout(perAddress);
-    final receipts = PaymentReceipts(store.settings);
-    // Nur gefundene, nicht [gone]: Eine weitergeleitete Kopie in
-    // „Gesendet“ zählte sonst als zweite Bestätigung. Eine schon
+    // Nur gefundene, nicht [gone], und nur bei vollständiger Ordnerliste:
+    // Eine weitergeleitete Kopie in „Gesendet“ zählte sonst als zweite
+    // Bestätigung und schlösse eine Gruppe dauerhaft. Eine schon
     // eingetragene Bestätigung bleibt, auch wenn die Mail gelöscht wird.
+    // Grenze: Eine von Hand in einen Unterordner KOPIERTE Bestätigung (neue
+    // Kennung) zählt doppelt.
+    if (!r.complete) return;
+    final receipts = PaymentReceipts(store.settings);
     for (final m in r.found) {
       final c = parsePaymentReceipt(m.subject, m.preview);
       if (c == null) continue;

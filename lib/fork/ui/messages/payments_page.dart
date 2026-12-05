@@ -134,10 +134,17 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
 /// Bestätigungen, die zu ihr passen.
 int paymentsNeedingAttention(List<PaymentEntry> all, DateTime now) {
   final s = splitPayments(all, now);
+  // Ist eine Zeile der Zahlung markiert oder bestätigt (z. B. die
+  // Aufforderung), zählt auch ihre Erinnerung nicht – wie „Heute“
+  // (possiblyOpenPayments; Nachprüfung 05.12.26).
+  final settled = {
+    for (final e in all)
+      if (e.paidOn != null || e.confirmedOn != null) e._payment,
+  };
   final single = <String>{};
   final groups = <String, (Set<String>, int, int)>{};
   for (final e in [...s.upcoming, ...s.recent]) {
-    if (e.paidOn != null || e.confirmedOn != null) continue;
+    if (settled.contains(e._payment)) continue;
     final g = e.groupKey;
     if (g == null) {
       single.add(e._payment);

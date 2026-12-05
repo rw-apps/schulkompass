@@ -140,6 +140,9 @@ class _FolderLoader extends FeedLoader<_Entry> {
           .skipFolderIds(source.address)
           .timeout(pageTimeout, onTimeout: () => const {'*'});
       if (skip.contains('*') || skip.contains(source.folderId)) return;
+      // Bestätigungen nur bei vollständiger Ordnerliste (weitergeleitete
+      // Kopie in „Gesendet“ zählte sonst doppelt).
+      if (skip.length < 3) receipts.clear();
     }
     final reg = PaymentRegister(graph.store.settings);
     for (final (m, pay) in found) {

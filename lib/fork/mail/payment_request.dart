@@ -676,7 +676,7 @@ bool isPaymentReminder(String subject) =>
     subject.toLowerCase().contains('erinnerung');
 
 /// Eingangsbestätigung der Schule (Wunsch 05.12.26, Vorlage „Überweisung
-/// eingegangen“): „Ihre Überweisung in Höhe von 165,00 € haben wir
+/// eingegangen“): „Ihre Überweisung in Höhe von 48,00 € haben wir
 /// erhalten.“ → Betrag in Cent, sonst null.
 ///
 /// Die Mail nennt nur den Betrag – keinen Posten, keinen Verwendungszweck.
@@ -841,9 +841,14 @@ class _Payment {
   final RegisteredPayment first;
   final List<RegisteredPayment> members;
   String get key => PaymentMarks.key(first.address, first.id);
-  DateTime get since => members
-      .map((m) => m.received ?? DateTime(0))
-      .reduce((a, b) => a.isBefore(b) ? a : b);
+
+  /// Frühester bekannter Eingang; null = keiner bekannt – dann nimmt die
+  /// Zahlung keine Bestätigung auf (sonst passte jede, auch eine ältere;
+  /// Nachprüfung 05.12.26).
+  DateTime? get since => members
+      .map((m) => m.received)
+      .whereType<DateTime>()
+      .fold<DateTime?>(null, (a, b) => a == null || b.isBefore(a) ? b : a);
 }
 
 class _Cluster {
@@ -864,11 +869,16 @@ int _absDays(DateTime a, DateTime b) => DateTime.utc(
 /// Aufforderung an DIESELBE Adresse mit DEMSELBEN Betrag, die spätestens am
 /// Tag der Bestätigung kam.
 ///
-/// Vorher werden Mails derselben Zahlung zusammengefasst: Doppel (gleiche
-/// Frist, gleicher erster Posten) und Erinnerungen ([isPaymentReminder] im
-/// Betreff; gleicher erster Posten, Fristen höchstens [reminderDays] Tage
-/// auseinander, ohne Fristen Eingang höchstens so weit) – sonst ergäbe
-/// „Aufforderung + Erinnerung + eine Überweisung“ fälschlich „eine fehlt“.
+/// Vorher werden Erinnerungen mit ihrer Aufforderung zusammengefasst
+/// ([isPaymentReminder] im Betreff; gleicher erster Posten, Fristen
+/// höchstens [reminderDays] Tage auseinander, ohne Fristen Eingang höchstens
+/// so weit) – sonst ergäbe „Aufforderung + Erinnerung + eine Überweisung“
+/// „eine fehlt“. Ganz gleiche Mails OHNE dieses Wort bleiben getrennt
+/// (Nachprüfung 05.12.26): Geschwister mit gemeinsamer Elternadresse
+/// bekommen gleiche Aufforderungen (die Vorlage rechnet mit mehreren
+/// Kindern), und eine Überweisung machte sonst beide „bestätigt“. Lieber
+/// einmal „1 von 2“ zu viel als eine falsche Bestätigung; Grenze: Schickt
+/// die Schule dieselbe Mail ohne „Erinnerung“ erneut, steht die Gruppe da.
 ///
 /// Ablauf je Adresse und Betrag in zeitlicher Folge: Jede Bestätigung fällt
 /// auf alle bis dahin eingegangenen, noch nicht vollständig bestätigten
@@ -911,16 +921,9 @@ PaymentMatch matchPaymentReceipts(
         );
         return c != 0 ? c : a.id.compareTo(b.id);
       });
-    // Zahlungen: Doppel und Erinnerungen zusammenfassen.
+    // Zahlungen: Erinnerungen zur Aufforderung legen.
     final payments = <_Payment>[];
-    final exact = <String, _Payment>{};
     for (final r in reqs) {
-      final dupKey =
-          '${r.firstLabel}\u0000${r.due == null ? 'r${r.received}' : 'd${r.due}'}';
-      if (exact[dupKey] case final p?) {
-        p.members.add(r);
-        continue;
-      }
       _Payment? base;
       if (r.reminder) {
         for (final p in payments.reversed) {
@@ -942,10 +945,8 @@ PaymentMatch matchPaymentReceipts(
       if (base != null) {
         base.members.add(r);
       } else {
-        base = _Payment(r);
-        payments.add(base);
+        payments.add(_Payment(r));
       }
-      exact[dupKey] = base;
     }
     for (final p in payments) {
       for (final m in p.members) {
@@ -958,7 +959,10 @@ PaymentMatch matchPaymentReceipts(
         final c = a.received.compareTo(b.received);
         return c != 0 ? c : a.id.compareTo(b.id);
       });
-    final waiting = [...payments]..sort((a, b) => a.since.compareTo(b.since));
+    final waiting = [
+      for (final p in payments)
+        if (p.since != null) p,
+    ]..sort((a, b) => a.since!.compareTo(b.since!));
     var next = 0;
     final open = <_Cluster>[];
     final closed = <_Cluster>[];
@@ -968,7 +972,7 @@ PaymentMatch matchPaymentReceipts(
         rc.received.month,
         rc.received.day,
       );
-      while (next < waiting.length && !waiting[next].since.isAfter(day)) {
+      while (next < waiting.length && !waiting[next].since!.isAfter(day)) {
         open.add(_Cluster([waiting[next++]]));
       }
       if (open.isEmpty) continue;
@@ -1059,26 +1063,70 @@ bool remindsOf(
 
 /// Zahlungen, für die weder eine Bestätigung der Schule noch eine eigene
 /// Marke vorliegt – je Zahlung die neueste Mail ([PaymentMatch.paymentOf]
-/// fasst Erinnerung und Doppel zusammen). Aus einer nicht eindeutigen
-/// Gruppe höchstens so viele, wie Bestätigungen fehlen, die früheste Frist
-/// zuerst – lieber an die dringendere erinnern. Für „Heute“ und die Zeile
+/// fasst Erinnerung und Aufforderung zusammen). Für „Heute“ und die Zeile
 /// „Frist für Zahlung“ (Wunsch 05.12.26: nur ohne Bestätigung und Marke).
+///
+/// Aus einer nicht eindeutigen Gruppe höchstens so viele, wie Bestätigungen
+/// fehlen: zuerst kommende Fristen (früheste zuerst), dann abgelaufene,
+/// ohne Frist zuletzt. Ursache für „kommend zuerst“ (Nachprüfung 05.12.26):
+/// Sonst verdrängte eine schon abgelaufene Frist die kommende, und für die
+/// kommende erschien weder „Heute“ noch die Fristzeile.
+///
+/// [owner] (Konten der Adresse, wie distinctPayments): Dieselbe
+/// Aufforderung an ZWEI Adressen desselben Kindes – ist eine Kopie markiert
+/// oder bestätigt, gilt das für die andere mit, und von zwei offenen Kopien
+/// bleibt eine (sonst doppelte Fristzeile; Nachprüfung 05.12.26).
+///
+/// Eigene Marke und Bestätigung wirken verschieden weit: Die Marke gilt für
+/// jede ganz gleiche Mail, auch an derselben Adresse (wie bisher
+/// distinctPayments: „Aufforderung markiert, gleiche Mail kommt erneut“
+/// soll nicht wieder auf „Heute“ stehen). Die Bestätigung der Schule gilt
+/// innerhalb einer Adresse nur über matchPaymentReceipts – dort bleiben
+/// gleiche Mails getrennt (Geschwister). Grenze wie distinctPayments:
+/// Geschwister mit EINER Adresse und gleicher Forderung – markiert man
+/// eine, verschwindet auch die andere von „Heute“.
 List<RegisteredPayment> possiblyOpenPayments(
   Iterable<RegisteredPayment> entries,
   PaymentMatch match,
-  Map<String, DateTime> marks,
-) {
+  Map<String, DateTime> marks, {
+  DateTime? now,
+  String Function(String address)? owner,
+}) {
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day);
+  String identity(RegisteredPayment r) =>
+      '${owner?.call(r.address) ?? r.address}|${r.cents}|'
+      '${r.due == null ? 'r${r.received}' : 'd${r.due}'}|${r.firstLabel}';
   final byPayment = <String, List<RegisteredPayment>>{};
   for (final r in entries) {
     final k = PaymentMarks.key(r.address, r.id);
     byPayment.putIfAbsent(match.paymentOf[k] ?? k, () => []).add(r);
   }
+  bool marked(RegisteredPayment m) =>
+      marks.containsKey(PaymentMarks.key(m.address, m.id));
+  bool done(RegisteredPayment m) =>
+      marked(m) ||
+      match.confirmed.containsKey(PaymentMarks.key(m.address, m.id));
+
+  // Markierte Identitäten (überall) und bestätigte je Adresse.
+  final markedIds = <String>{};
+  final confirmedAt = <String, Set<String>>{};
+  for (final members in byPayment.values) {
+    final isMarked = members.any(marked);
+    if (!members.any(done)) continue;
+    for (final m in members) {
+      if (isMarked) markedIds.add(identity(m));
+      confirmedAt.putIfAbsent(identity(m), () => {}).add(m.address);
+    }
+  }
   final out = <RegisteredPayment>[];
   final grouped = <String, (PaymentGroupState, List<RegisteredPayment>)>{};
   for (final members in byPayment.values) {
-    final keys = [for (final m in members) PaymentMarks.key(m.address, m.id)];
-    if (keys.any(
-      (k) => marks.containsKey(k) || match.confirmed.containsKey(k),
+    if (members.any(done)) continue;
+    if (members.any(
+      (m) =>
+          markedIds.contains(identity(m)) ||
+          (confirmedAt[identity(m)]?.any((a) => a != m.address) ?? false),
     )) {
       continue;
     }
@@ -1086,19 +1134,40 @@ List<RegisteredPayment> possiblyOpenPayments(
       (a, b) =>
           (b.received?.isAfter(a.received ?? DateTime(0)) ?? false) ? b : a,
     );
-    final g = keys.map((k) => match.groups[k]).whereType<PaymentGroupState>();
+    final g = members
+        .map((m) => match.groups[PaymentMarks.key(m.address, m.id)])
+        .whereType<PaymentGroupState>();
     if (g.isEmpty) {
       out.add(rep);
     } else {
       grouped.putIfAbsent(g.first.key, () => (g.first, [])).$2.add(rep);
     }
   }
+  int rank(RegisteredPayment r) => switch (r.due) {
+    null => 2,
+    final d when d.isBefore(today) => 1,
+    _ => 0,
+  };
   for (final (g, reps) in grouped.values) {
-    reps.sort(
-      (a, b) => (a.due ?? DateTime(9999)).compareTo(b.due ?? DateTime(9999)),
-    );
+    reps.sort((a, b) {
+      final c = rank(a).compareTo(rank(b));
+      if (c != 0 || a.due == null || b.due == null) return c;
+      // Kommende: früheste zuerst; abgelaufene: jüngste zuerst.
+      return rank(a) == 0 ? a.due!.compareTo(b.due!) : b.due!.compareTo(a.due!);
+    });
     final allowed = (g.size - g.confirmed).clamp(0, reps.length);
     out.addAll(reps.take(allowed));
   }
-  return out;
+  // Offene Kopien an mehreren Adressen desselben Kindes: nur die der
+  // ersten Adresse (stabil).
+  final firstAddress = <String, String>{};
+  for (final r in out) {
+    final id = identity(r);
+    final f = firstAddress[id];
+    if (f == null || r.address.compareTo(f) < 0) firstAddress[id] = r.address;
+  }
+  return [
+    for (final r in out)
+      if (firstAddress[identity(r)] == r.address) r,
+  ];
 }
