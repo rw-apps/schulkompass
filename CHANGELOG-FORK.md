@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9532** – Elternadresse: Eingangsbestätigungen der Schule, Reiter „Zahlungen“ (weiter nur für die Entwicklung)
+
+- **Eingang bestätigt:** Mails „Überweisung eingegangen“ werden der passenden Zahlungsaufforderung zugeordnet (gleiche Adresse, gleicher Betrag, Aufforderung vorher eingegangen). Passen mehrere gleich hohe Zahlungen, rät die App nicht: Sie stehen zusammen in einer Karte („1 von 2 Eingängen bestätigt“) mit dem Hinweis, dass eine Bestätigung noch fehlt. Eine Bestätigung ohne passende Zahlung steht in Post mit „keiner Zahlung zugeordnet“.
+- **Post:** Reiter „Nachrichten | Zahlungen“ statt des Knopfs; die Zahl am Reiter nennt Zahlungen ohne Bestätigung und ohne eigene Markierung.
+- **Benachrichtigungen (ohne Betrag):** „Zahlung eingegangen: …“, „Zahlungserinnerung: …“ und ab drei Tagen vor der Frist einmal „Frist für Zahlung …“ – nur, wenn weder die Schule bestätigt noch du markiert hast.
+
 **4.1.0+9531** – Anonymer Export: Wahltool, Videokonferenz, Oberstufenkurswahl
 
 - Der anonyme Export (Einstellungen → Über die App) enthält jetzt auch die Seiten von Wahltool, Videokonferenz und Oberstufenkurswahl, sofern die Schule sie anbietet. Grundlage für eigene App-Ansichten dieser Angebote.
