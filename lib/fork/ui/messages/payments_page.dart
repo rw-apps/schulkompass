@@ -18,6 +18,9 @@ class PaymentEntry {
     required this.address,
     required this.id,
     this.confirmedOn,
+    this.groupKey,
+    this.groupConfirmed = 0,
+    this.groupConfirmedOn,
   });
   final String title;
   final int cents;
@@ -31,6 +34,14 @@ class PaymentEntry {
 
   /// Eingang von der Schule bestätigt (payment_request.dart).
   final DateTime? confirmedOn;
+
+  /// Gruppe gleich hoher Zahlungen, zu denen Bestätigungen nicht eindeutig
+  /// passen (Wunsch 05.12.26): „2 × 12 € angefordert, 1 × 12 € bestätigt“ –
+  /// die App rät nicht, welche, sondern zeigt beide zusammen mit der Zahl
+  /// der Bestätigungen [groupConfirmed] (zuletzt [groupConfirmedOn]).
+  final String? groupKey;
+  final int groupConfirmed;
+  final DateTime? groupConfirmedOn;
 
   /// Bezugstag für „aktuell“ und Sortierung: Frist, ohne Frist der Eingang.
   DateTime? get day => due ?? received;
@@ -84,6 +95,30 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
   return (upcoming: upcoming, recent: recent, archive: archive);
 }
 
+/// Wie viele Zahlungen Aufmerksamkeit brauchen – die Zahl am Reiter
+/// „Zahlungen“ (Wunsch 05.12.26): kommende und letzte drei Monate, weder
+/// bestätigt noch als bezahlt markiert; je Gruppe abzüglich der
+/// Bestätigungen, die zu ihr passen.
+int paymentsNeedingAttention(List<PaymentEntry> all, DateTime now) {
+  final s = splitPayments(all, now);
+  var n = 0;
+  final groups = <String, (int, int)>{};
+  for (final e in [...s.upcoming, ...s.recent]) {
+    if (e.paidOn != null || e.confirmedOn != null) continue;
+    final g = e.groupKey;
+    if (g == null) {
+      n++;
+    } else {
+      final (c, conf) = groups[g] ?? (0, e.groupConfirmed);
+      groups[g] = (c + 1, conf);
+    }
+  }
+  for (final (c, conf) in groups.values) {
+    n += (c - conf).clamp(0, c);
+  }
+  return n;
+}
+
 /// „Zahlungen“: alle erkannten Zahlungsaufforderungen der Elternadressen
 /// (Entwurf 04.12.26). Antippen öffnet die Mail mit der Zahlungskarte.
 class PaymentsPage extends StatefulWidget {
@@ -93,6 +128,7 @@ class PaymentsPage extends StatefulWidget {
     required this.now,
     this.onOpen,
     this.archiveOpen = false,
+    this.embedded = false,
   });
 
   final List<PaymentEntry> entries;
@@ -101,6 +137,9 @@ class PaymentsPage extends StatefulWidget {
 
   /// Für Entwürfe/Tests: Archiv aufgeklappt starten.
   final bool archiveOpen;
+
+  /// Als Reiter in Post (ohne eigene Kopfzeile).
+  final bool embedded;
 
   @override
   State<PaymentsPage> createState() => _PaymentsPageState();
@@ -135,17 +174,91 @@ class _PaymentsPageState extends State<PaymentsPage> {
       padding: const EdgeInsets.only(top: Sp.l, bottom: Sp.s),
       child: Text(upperFor(t, text), style: k.tileCaption),
     );
-    List<Widget> rows(List<PaymentEntry> list) => [
-      for (final e in list)
-        Padding(
-          padding: const EdgeInsets.only(bottom: Sp.s),
-          child: _PaymentRow(
-            entry: e,
-            meta: _meta(t, e),
-            onTap: widget.onOpen == null ? null : () => widget.onOpen!(e),
+    _PaymentRow row(PaymentEntry e, {bool inGroup = false}) => _PaymentRow(
+      entry: e,
+      meta: _meta(t, e),
+      inGroup: inGroup,
+      onTap: widget.onOpen == null ? null : () => widget.onOpen!(e),
+    );
+    // Gruppen zusammenhalten: an der Stelle ihres ersten Mitglieds.
+    List<Widget> rows(List<PaymentEntry> list) {
+      final out = <Widget>[];
+      final done = <String>{};
+      for (final e in list) {
+        final g = e.groupKey;
+        if (g != null && done.contains(g)) continue;
+        final members = g == null
+            ? const <PaymentEntry>[]
+            : [
+                for (final x in list)
+                  if (x.groupKey == g) x,
+              ];
+        if (g != null) done.add(g);
+        out.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: Sp.s),
+            child: members.length > 1
+                ? _PaymentGroupCard(
+                    status: e.groupConfirmedOn == null
+                        ? t.payGroupStatus(e.groupConfirmed, members.length)
+                        : t.payGroupStatusOn(
+                            e.groupConfirmed,
+                            members.length,
+                            formatDate(t, t.dateShort, e.groupConfirmedOn!),
+                          ),
+                    missing: members.length - e.groupConfirmed,
+                    children: [for (final m in members) row(m, inGroup: true)],
+                  )
+                : row(e),
           ),
-        ),
-    ];
+        );
+      }
+      return out;
+    }
+
+    final list = ListView(
+      padding: EdgeInsets.fromLTRB(
+        Sp.page,
+        widget.embedded ? Sp.m : 0,
+        Sp.page,
+        Sp.xl,
+      ),
+      children: [
+        Text(t.payOverviewNote, style: k.meta),
+        if (s.upcoming.isEmpty && s.recent.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: Sp.l),
+            child: Text(t.payOverviewEmpty, style: k.body),
+          ),
+        if (s.upcoming.isNotEmpty) ...[
+          caption(t.payUpcoming),
+          ...rows(s.upcoming),
+        ],
+        if (s.recent.isNotEmpty) ...[caption(t.payRecent), ...rows(s.recent)],
+        if (s.archive.isNotEmpty) ...[
+          const SizedBox(height: Sp.l),
+          Material(
+            color: k.p.card,
+            borderRadius: BorderRadius.circular(Rad.signal),
+            child: ListTile(
+              leading: Icon(Icons.inventory_2_outlined, color: k.p.muted),
+              title: Text(
+                t.payArchive(s.archive.length),
+                style: k.planSubject(k.p.ink),
+              ),
+              subtitle: Text(t.payArchiveDetail, style: k.planMeta(k.p.muted)),
+              trailing: Icon(
+                _archive ? Icons.expand_less : Icons.expand_more,
+                color: k.p.muted,
+              ),
+              onTap: () => setState(() => _archive = !_archive),
+            ),
+          ),
+          if (_archive) ...[const SizedBox(height: Sp.s), ...rows(s.archive)],
+        ],
+      ],
+    );
+    if (widget.embedded) return list;
     return Scaffold(
       backgroundColor: k.p.bg,
       appBar: AppBar(
@@ -153,55 +266,89 @@ class _PaymentsPageState extends State<PaymentsPage> {
         foregroundColor: k.p.ink,
         title: Text(t.payOverviewTitle, style: k.sheetTitle),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, Sp.xl),
-        children: [
-          Text(t.payOverviewNote, style: k.meta),
-          if (s.upcoming.isEmpty && s.recent.isEmpty)
+      body: list,
+    );
+  }
+}
+
+/// Mehrere gleich hohe Zahlungen mit gemeinsamen Bestätigungen in einer
+/// Karte: oben der Stand („1 von 2 bestätigt am 26.10.“), darunter eine
+/// klare Zeile, wie viele Bestätigungen noch fehlen, dann die Zahlungen.
+/// Ursache (Wunsch 05.12.26): Die Bestätigungsmail nennt nur den Betrag;
+/// die App rät nicht, welche Zahlung gemeint ist.
+class _PaymentGroupCard extends StatelessWidget {
+  const _PaymentGroupCard({
+    required this.status,
+    required this.missing,
+    required this.children,
+  });
+
+  final String status;
+  final int missing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    final tone = k.p.todo;
+    return Material(
+      color: k.p.card,
+      borderRadius: BorderRadius.circular(Rad.signal),
+      child: Padding(
+        padding: const EdgeInsets.only(top: Sp.m, bottom: Sp.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: const EdgeInsets.only(top: Sp.l),
-              child: Text(t.payOverviewEmpty, style: k.body),
-            ),
-          if (s.upcoming.isNotEmpty) ...[
-            caption(t.payUpcoming),
-            ...rows(s.upcoming),
-          ],
-          if (s.recent.isNotEmpty) ...[caption(t.payRecent), ...rows(s.recent)],
-          if (s.archive.isNotEmpty) ...[
-            const SizedBox(height: Sp.l),
-            Material(
-              color: k.p.card,
-              borderRadius: BorderRadius.circular(Rad.signal),
-              child: ListTile(
-                leading: Icon(Icons.inventory_2_outlined, color: k.p.muted),
-                title: Text(
-                  t.payArchive(s.archive.length),
-                  style: k.planSubject(k.p.ink),
-                ),
-                subtitle: Text(
-                  t.payArchiveDetail,
-                  style: k.planMeta(k.p.muted),
-                ),
-                trailing: Icon(
-                  _archive ? Icons.expand_less : Icons.expand_more,
-                  color: k.p.muted,
-                ),
-                onTap: () => setState(() => _archive = !_archive),
+              padding: const EdgeInsets.symmetric(horizontal: Sp.l),
+              child: Row(
+                children: [
+                  Icon(Icons.done_all, size: Sz.iconSmall, color: k.p.muted),
+                  const SizedBox(width: Sp.s),
+                  Expanded(child: Text(status, style: k.planMeta(k.p.muted))),
+                ],
               ),
             ),
-            if (_archive) ...[const SizedBox(height: Sp.s), ...rows(s.archive)],
+            if (missing > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sp.l, Sp.s, Sp.l, 0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Sp.s,
+                    vertical: Sp.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tone.bg,
+                    borderRadius: BorderRadius.circular(Rad.signal),
+                  ),
+                  child: Text(
+                    t.payGroupMissing(missing),
+                    style: k.boxStrong(tone),
+                  ),
+                ),
+              ),
+            ...children,
           ],
-        ],
+        ),
       ),
     );
   }
 }
 
 class _PaymentRow extends StatelessWidget {
-  const _PaymentRow({required this.entry, required this.meta, this.onTap});
+  const _PaymentRow({
+    required this.entry,
+    required this.meta,
+    this.onTap,
+    this.inGroup = false,
+  });
   final PaymentEntry entry;
   final String meta;
   final VoidCallback? onTap;
+
+  /// In einer Gruppenkarte: ohne eigene Fläche.
+  final bool inGroup;
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +356,7 @@ class _PaymentRow extends StatelessWidget {
     final tone = k.kid(entry.kidColor);
     final e = entry;
     return Material(
-      color: k.p.card,
+      color: inGroup ? Colors.transparent : k.p.card,
       borderRadius: BorderRadius.circular(Rad.signal),
       child: InkWell(
         borderRadius: BorderRadius.circular(Rad.signal),
