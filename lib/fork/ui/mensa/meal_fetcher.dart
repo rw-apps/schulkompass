@@ -26,6 +26,12 @@ String jsText(Object? r) {
   }
 }
 
+/// Leeres oder fast leeres Dokument (`<html><head></head><body></body></html>`
+/// hat 39 Zeichen): Seite noch nicht aufgebaut. Grenze 200 wie in
+/// MealFetcher._unstick.
+bool mealPageBlank(String? src) =>
+    src == null || src.replaceAll(RegExp(r'\s'), '').length < 200;
+
 /// Quelltext der geladenen Seite aus einer eingebetteten Ansicht; null bei
 /// Fehler.
 Future<String?> pageHtml(WebViewController c) async {
@@ -139,6 +145,9 @@ class _MealFetcherState extends State<MealFetcher> {
   var _read = 0;
   var _loads = 0;
   var _hops = 0;
+
+  /// Wie oft eine leere Seite erneut gelesen wurde ([mealPageBlank]).
+  var _blankRetries = 0;
   final _seen = <DateTime>{};
   List<DateTime>? _targets;
   var _done = false;
@@ -277,6 +286,20 @@ class _MealFetcherState extends State<MealFetcher> {
       'week=${week == null ? 'no' : week.label}',
     );
     if (week == null && await _unstick(src)) return;
+    // Leeres Dokument (Abrufverlauf 06.12.26: „finished …/login/ html=39“):
+    // Die Weiterleitung zur Anmeldeseite meldet ihr Seitenende, bevor die
+    // Maske steht. Das Ausfüllen fand kein Feld („login fill: none“), und
+    // der Abruf endete als „unreadable“ – seit Ablauf der Sitzung beim
+    // Caterer las „Essen“ keine Woche mehr. Jetzt kurz warten und dieselbe
+    // Seite neu lesen. Grenze: höchstens viermal je Abruf (gut 3 s); eine
+    // dauerhaft leere Seite fängt weiter _unstick bzw. timeout.
+    if (week == null && mealPageBlank(src) && _blankRetries < 4) {
+      _blankRetries++;
+      _trace('blank page, reading again');
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      if (_done || !mounted || gen != _gen) return;
+      return _readPage();
+    }
     if (week == null && await _login()) return;
     if (week == null) {
       // Zwischenseite einer Weiterleitung? Nur die erste Seite zählt als
@@ -305,6 +328,13 @@ class _MealFetcherState extends State<MealFetcher> {
         } catch (_) {}
       }
       if (_done || !mounted || gen != _gen) return;
+      // Während des Lesens kam ein weiteres Seitenende ([_pendingGen]):
+      // erst das lesen, statt hier aufzugeben (Abrufverlauf 06.12.26 – das
+      // zweite „finished …/login/“ ging verloren).
+      if (_pendingGen == gen) {
+        _trace('page finished again, reading');
+        return;
+      }
       if (_read == 0) {
         _trace('unreadable');
         widget.onUnreadable?.call();
