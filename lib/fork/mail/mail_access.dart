@@ -102,8 +102,10 @@ Future<String?> connectMailbox(
   // `<Konto>/school`, notify_task.dart forkSchoolReady): aus dem Speicher
   // und still aus der angezeigten Meldung – sonst stünde sie bis zum
   // nächsten Hintergrundlauf da (Prüfbefund 06.12.26).
+  // Reihenfolge: erst aus der angezeigten Meldung nehmen (dropSummaryItems
+  // zeichnet nur neu, wenn es den Schlüssel noch findet), dann die Quelle
+  // leeren (Prüfbefund 06.12.26).
   final shared = graph.store.settings;
-  putSummaryItems(shared, '$accountId/school', const []);
   String? chosen;
   try {
     chosen = shared.getString(languageKey);
@@ -120,8 +122,10 @@ Future<String?> connectMailbox(
       key: 'm|school-ready:$accountId',
     );
   } catch (_) {
-    // Benachrichtigungen nicht verfügbar (Tests, keine Berechtigung).
+    // Einstellungen nicht schreibbar – die Quelle wird unten trotzdem
+    // geleert, der nächste Hintergrundlauf zeichnet neu.
   }
+  putSummaryItems(shared, '$accountId/school', const []);
   graph.prime(c.address, c.accessToken, c.until);
   return c.address;
 }
