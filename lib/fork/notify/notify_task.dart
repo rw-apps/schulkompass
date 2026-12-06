@@ -44,6 +44,8 @@ import '../widget/launch_target.dart';
 import '../mail/mail_graph.dart' show MailGraph;
 import '../mail/mail_notify.dart';
 import '../mail/mail_store.dart' show MailStore;
+import '../mail/mail_access.dart' show mailPublic;
+import '../mail/school_status.dart';
 import 'notices.dart';
 import 'notify_keys.dart';
 import 'summary.dart';
@@ -740,10 +742,19 @@ Future<void> forkMailSummary(
   ProviderContainer container,
   List<int> accounts, {
   Set<int> parents = const {},
+  Map<int, String> schools = const {},
 }) async {
   try {
     final shared = container.read(sharedOverAccountSettingsProvider);
     final store = MailStore(shared);
+    if (mailPublic) {
+      await forkSchoolReady(
+        container,
+        accounts,
+        parents: parents,
+        schools: schools,
+      );
+    }
     if (store.accounts().isEmpty) {
       for (final id in accounts) {
         putSummaryItems(shared, '$id/mail', const []);
@@ -783,6 +794,92 @@ Future<void> forkMailSummary(
     backgroundLogger.w('Elternadressen: ${e.runtimeType}');
   }
 }
+
+/// Zeile „E-Mails der Schule jetzt verfügbar“ (Konzept 06.12.26): Für
+/// Elternkonten ohne verbundene Adresse den Schulstatus beim Dienst
+/// nachsehen (school_status.dart); ist die Schule seit höchstens
+/// [schoolReadyDays] Tagen freigegeben, eine Zeile unter `<Konto>/school`.
+/// Klingelt einmal (fester Schlüssel, summary.dart); fällt nach den Tagen
+/// oder mit dem Verbinden weg. Grenze: nur Elternkonten – Schülerkonten
+/// können zwar eine Adresse tragen, bekommen den Hinweis aber nur im
+/// Kindblatt.
+Future<void> forkSchoolReady(
+  ProviderContainer container,
+  List<int> accounts, {
+  Set<int> parents = const {},
+  Map<int, String> schools = const {},
+  SchoolStatusService? service,
+  DateTime? now,
+}) async {
+  final shared = container.read(sharedOverAccountSettingsProvider);
+  final store = MailStore(shared);
+  final status = service ?? SchoolStatusService(SchoolStatusStore(shared));
+  final db = container.read(lanisDatabaseProvider);
+  final at = now ?? DateTime.now();
+  String? chosen;
+  try {
+    chosen = shared.getString(languageKey);
+  } catch (_) {}
+  final t = forkL10nFor(
+    resolveLanguage(chosen, PlatformDispatcher.instance.locale.languageCode),
+  );
+  // Je Schule einmal abfragen, gleichzeitig.
+  final wanted = {
+    for (final id in accounts)
+      if (parents.contains(id) && store.of(id).isEmpty)
+        if (schools[id] case final s? when s.isNotEmpty) s,
+  };
+  await Future.wait([for (final s in wanted) status.refresh(s)]);
+  final items = schoolReadyItems(
+    accounts: accounts,
+    parents: parents,
+    schools: schools,
+    mail: store,
+    status: status.store,
+    wantsMail: (id) =>
+        summaryTopicsFor(TypedSettings.account(db, id)).contains('mail'),
+    nameOf: (id) => summaryName(
+      storedKidName(TypedSettings.account(db, id)),
+      multiAccount: accounts.length > 1,
+      parent: true,
+    ),
+    t: t,
+    now: at,
+  );
+  for (final e in items.entries) {
+    putSummaryItems(shared, '${e.key}/school', e.value);
+  }
+}
+
+/// Kern von [forkSchoolReady] ohne Datenbank und Netz: je Konto die Zeile
+/// oder leer (leer räumt eine alte Zeile ab).
+Map<int, List<SummaryItem>> schoolReadyItems({
+  required List<int> accounts,
+  required Set<int> parents,
+  required Map<int, String> schools,
+  required MailStore mail,
+  required SchoolStatusStore status,
+  required bool Function(int id) wantsMail,
+  required String Function(int id) nameOf,
+  required ForkL10n t,
+  required DateTime now,
+}) => {
+  for (final id in accounts)
+    id: [
+      if (schools[id] case final school?)
+        if (status.releasedSince(school) case final since?)
+          if (parents.contains(id) &&
+              mail.of(id).isEmpty &&
+              now.difference(since).inDays < schoolReadyDays &&
+              wantsMail(id))
+            SummaryItem(
+              key: 'm|school-ready:$id',
+              kind: SummaryKind.message,
+              name: nameOf(id),
+              text: t.summarySchoolReady,
+            ),
+    ],
+};
 
 /// Welche gespeicherte Essenswoche (Schlüssel `<Konto>:<Kind>`) der
 /// Hintergrund für Konto [id] meldet: die des Kindes, dessen Essen die App

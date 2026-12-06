@@ -353,9 +353,12 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // Fork: neue Mails der Elternadressen (mail_notify.dart) – auch nachts
       // wie die Nachrichten des Portals. Gleichzeitig mit der Kontenschleife
       // (eigene Verbindung zu Microsoft), abgewartet vor der Sammelmeldung.
-      final mailRun = forkMailSummary(container, [
-        for (final a in accounts) a.localId,
-      ], parents: _parentIds(accounts));
+      final mailRun = forkMailSummary(
+        container,
+        [for (final a in accounts) a.localId],
+        parents: _parentIds(accounts),
+        schools: {for (final a in accounts) a.localId: '${a.schoolID}'},
+      );
 
       // One shared activeAccount/session — must run accounts sequentially.
       //

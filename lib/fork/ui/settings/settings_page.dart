@@ -25,6 +25,8 @@ import '../../demo/demo_mode.dart';
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
+import '../../mail/school_status.dart' show SchoolMail;
+import 'mail_check_sheet.dart';
 import '../font_step.dart';
 import '../language.dart';
 import '../kit.dart';
@@ -417,15 +419,41 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                         onTap: () =>
                             Navigator.of(sheet).pop('mail:${a.address}'),
                       ),
+                    // Ohne Adresse je Schulstatus (Entwurf status-5,
+                    // 06.12.26): freigegeben „verbinden“, in Vorbereitung
+                    // nur der Hinweis, unbekannt „prüfen“, kein Microsoft
+                    // nichts.
                     if (mailPublic &&
                         mails.isEmpty &&
                         mailOffered(s.session.accountTypeOrNull))
-                      SettingsRow(
-                        icon: Icons.alternate_email,
-                        label: t.mailConnect,
-                        detail: t.mailConnectDetail,
-                        onTap: () => Navigator.of(sheet).pop('mail-connect'),
-                      ),
+                      ...switch (schoolStatusOf(ref).store.of(s.schoolId)) {
+                        SchoolMail.released => [
+                          SettingsRow(
+                            icon: Icons.alternate_email,
+                            label: t.mailConnect,
+                            detail: t.mailConnectDetail,
+                            onTap: () =>
+                                Navigator.of(sheet).pop('mail-connect'),
+                          ),
+                        ],
+                        SchoolMail.pending => [
+                          SettingsRow(
+                            icon: Icons.schedule,
+                            label: t.mailOnbPending,
+                            detail: t.mailPendingDetail,
+                            chevron: false,
+                          ),
+                        ],
+                        SchoolMail.unknown => [
+                          SettingsRow(
+                            icon: Icons.alternate_email,
+                            label: t.mailCheckRow,
+                            detail: t.mailCheckRowDetail,
+                            onTap: () => Navigator.of(sheet).pop('mail-check'),
+                          ),
+                        ],
+                        SchoolMail.none => const <Widget>[],
+                      },
                     SettingsRow(
                       icon: Icons.logout,
                       label: t.logoutRemove,
@@ -452,14 +480,42 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
         await _logout(m);
       case 'mail-connect':
         await _mailConnect(m);
+      case 'mail-check':
+        await _mailCheck(m);
       case final String a when a.startsWith('mail:'):
         await _mailActions(m, a.substring(5));
     }
   }
 
+  /// Prüfen-Blatt (mail_check_sheet.dart); danach das Kindblatt-Ergebnis
+  /// über den Gerätespeicher (Schulstatus, verbundene Adresse).
+  Future<void> _mailCheck(FamilyMember m) async {
+    final t = context.t;
+    final snap = m.snapshot;
+    await showMailCheckSheet(
+      context,
+      kidName: snap.firstName.isEmpty ? t.yourChild : snap.firstName,
+      school: shortSchoolName(snap.schoolName),
+      colorIndex: m.colorIndex,
+      onCheck: (a) => checkAndConnect(
+        ref,
+        t,
+        accountId: m.accountId,
+        school: m.snapshot.schoolId,
+        address: a,
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _mailConnect(FamilyMember m, {String? expect}) async {
     try {
-      await connectMailbox(ref, m.accountId, expect: expect);
+      await connectMailbox(
+        ref,
+        m.accountId,
+        expect: expect,
+        school: m.snapshot.schoolId,
+      );
     } catch (e) {
       if (!mounted) return;
       final t = context.t;

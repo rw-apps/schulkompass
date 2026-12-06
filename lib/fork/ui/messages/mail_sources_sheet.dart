@@ -4,6 +4,7 @@ import 'package:liblanis/liblanis.dart' show AccountType;
 
 import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
+import '../../mail/school_status.dart' show SchoolMail;
 import '../../mail/mail_graph.dart';
 import '../../mail/mail_store.dart';
 import '../kit.dart';
@@ -77,7 +78,11 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
   Future<void> _connect(FamilyMember m) async {
     setState(() => _connectError = null);
     try {
-      final a = await connectMailbox(ref, m.accountId);
+      final a = await connectMailbox(
+        ref,
+        m.accountId,
+        school: m.snapshot.schoolId,
+      );
       if (a != null && mounted) {
         setState(() => _chosen.add(FolderSource(a, inboxAlias)));
       }
@@ -132,9 +137,14 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
                     for (final a in store.of(m.accountId))
                       if (_firstOwner(a) == m.accountId)
                         ..._mailbox(k, t, a, byId),
+                    // Nur bei freigegebener Schule (Konzept 06.12.26: im
+                    // Alltag erscheint sonst nichts zur E-Mail; Prüfen und
+                    // „in Vorbereitung“ stehen im Kindblatt).
                     if (mailPublic &&
                         store.of(m.accountId).isEmpty &&
-                        mailOffered(m.snapshot.session.accountTypeOrNull))
+                        mailOffered(m.snapshot.session.accountTypeOrNull) &&
+                        schoolStatusOf(ref).store.of(m.snapshot.schoolId) ==
+                            SchoolMail.released)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.add, color: k.p.muted),
