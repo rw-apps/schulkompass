@@ -145,7 +145,13 @@ export default {
               ? null
               : (form.get('angefragt') ?? undefined),
         });
-        if (!setting) return new Response('Eingabe ungültig', { status: 400 });
+        // Nichts gewählt: keinen leeren Eintrag anlegen (Nachprüfung 06.12.26).
+        if (
+          !setting ||
+          (setting.zustand === undefined && setting.angefragt === undefined)
+        ) {
+          return new Response('Eingabe ungültig', { status: 400 });
+        }
         await saveSetting(env, setting);
         return new Response(null, {
           status: 303,
