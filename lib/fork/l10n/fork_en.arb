@@ -1085,5 +1085,15 @@
   "mailKeepEditing": "Keep writing",
   "mailQuoted": "The original message is attached below.",
   "mailNeedRecipient": "Please choose at least one recipient under “To”.",
-  "launchBlocked": "Finish what's open here first – then the app will jump there."
+  "launchBlocked": "Finish what's open here first – then the app will jump there.",
+  "videoTitle": "Video conference",
+  "videoRunning": "Running now",
+  "videoJoin": "Join room",
+  "videoJoinHint": "Opens the conference in the browser",
+  "videoNoneRunning": "No video conference is running right now.",
+  "videoNoneHint": "When a teacher opens a room, it shows up here.",
+  "videoGroups": "Learning groups",
+  "videoOpen": "open",
+  "videoClosed": "closed",
+  "videoUpdated": "As of {time}"
 }

@@ -1085,5 +1085,15 @@
   "mailKeepEditing": "Yazmaya devam et",
   "mailQuoted": "Orijinal mesaj eklenir.",
   "mailNeedRecipient": "Lütfen „Kime“ altında en az bir alıcı seçin.",
-  "launchBlocked": "Önce burada açık olanı tamamla – sonra uygulama oraya geçer."
+  "launchBlocked": "Önce burada açık olanı tamamla – sonra uygulama oraya geçer.",
+  "videoTitle": "Video konferans",
+  "videoRunning": "Şu an devam ediyor",
+  "videoJoin": "Odaya katıl",
+  "videoJoinHint": "Konferansı tarayıcıda açar",
+  "videoNoneRunning": "Şu an devam eden video konferans yok.",
+  "videoNoneHint": "Bir öğretmen oda açtığında burada görünür.",
+  "videoGroups": "Öğrenme grupları",
+  "videoOpen": "açık",
+  "videoClosed": "kapalı",
+  "videoUpdated": "Durum {time}"
 }
