@@ -31,7 +31,12 @@ Future<MailCheckOutcome?> showMailCheckSheet(
   context: context,
   useRootNavigator: true,
   isScrollControlled: true,
-  showDragHandle: true,
+  // Nicht wegwischbar: Während der Prüfung läuft die Microsoft-Anmeldung
+  // weiter, und ein vorzeitig geschlossenes Blatt verlöre ihr Ergebnis
+  // (Prüfbefund 06.12.26). Schließen per Zurück, gesperrt solange es
+  // prüft (PopScope im Blatt).
+  isDismissible: false,
+  enableDrag: false,
   backgroundColor: Kit.of(context).p.card,
   builder: (_) => MailCheckSheet(
     kidName: kidName,
@@ -121,91 +126,94 @@ class _MailCheckSheetState extends State<MailCheckSheet> {
           ),
         );
     final result = _result;
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          Sp.xl,
-          0,
-          Sp.xl,
-          Sp.l + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: Sz.avatar / 2,
-                  backgroundColor: kid.accent,
-                  child: Text(
-                    widget.kidName.isEmpty ? '?' : widget.kidName[0],
-                    style: k.avatarLetter,
+    return PopScope(
+      canPop: !_busy,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            Sp.xl,
+            Sp.xl,
+            Sp.xl,
+            Sp.l + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: Sz.avatar / 2,
+                    backgroundColor: kid.accent,
+                    child: Text(
+                      widget.kidName.isEmpty ? '?' : widget.kidName[0],
+                      style: k.avatarLetter,
+                    ),
                   ),
+                  const SizedBox(width: Sp.m),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t.mailCheckTitle(widget.kidName),
+                          style: k.sheetTitle,
+                        ),
+                        if (widget.school.isNotEmpty)
+                          Text(widget.school, style: k.cardMeta),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Sp.l),
+              if (result == null) ...[
+                Text(t.mailCheckIntro, style: k.body),
+                const SizedBox(height: Sp.l),
+                TextField(
+                  controller: _address,
+                  enabled: !_busy,
+                  autofocus: true,
+                  autocorrect: false,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.done,
+                  style: k.body,
+                  decoration: onbInput(
+                    k,
+                    label: t.mailCheckLabel,
+                    icon: Icons.alternate_email,
+                  ),
+                  onChanged: (_) => setState(() => _message = null),
+                  onSubmitted: (_) => _busy ? null : _check(),
                 ),
-                const SizedBox(width: Sp.m),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t.mailCheckTitle(widget.kidName),
-                        style: k.sheetTitle,
-                      ),
-                      if (widget.school.isNotEmpty)
-                        Text(widget.school, style: k.cardMeta),
-                    ],
-                  ),
+                if (_message case final m?) ...[
+                  const SizedBox(height: Sp.s),
+                  Text(m, style: k.planMeta(k.p.change.ink)),
+                ],
+                const SizedBox(height: Sp.l),
+                panel(Icons.shield_outlined, t.mailCheckPrivacy),
+                const SizedBox(height: Sp.xl),
+                OnbButton(
+                  label: _busy ? t.loading : t.mailOnbCheckAction,
+                  onPressed: _busy || _address.text.trim().isEmpty
+                      ? null
+                      : _check,
+                ),
+              ] else ...[
+                Text(_address.text.trim(), style: k.cardMeta),
+                const SizedBox(height: Sp.m),
+                if (result is MailCheckPending)
+                  panel(Icons.schedule, t.mailNeedsAdmin, tinted: true)
+                else
+                  panel(Icons.info_outline, t.mailCheckNone),
+                const SizedBox(height: Sp.xl),
+                OnbButton(
+                  label: result is MailCheckPending ? t.understood : t.close,
+                  onPressed: () => Navigator.of(context).pop(result),
                 ),
               ],
-            ),
-            const SizedBox(height: Sp.l),
-            if (result == null) ...[
-              Text(t.mailCheckIntro, style: k.body),
-              const SizedBox(height: Sp.l),
-              TextField(
-                controller: _address,
-                enabled: !_busy,
-                autofocus: true,
-                autocorrect: false,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.done,
-                style: k.body,
-                decoration: onbInput(
-                  k,
-                  label: t.mailCheckLabel,
-                  icon: Icons.alternate_email,
-                ),
-                onChanged: (_) => setState(() => _message = null),
-                onSubmitted: (_) => _busy ? null : _check(),
-              ),
-              if (_message case final m?) ...[
-                const SizedBox(height: Sp.s),
-                Text(m, style: k.planMeta(k.p.change.ink)),
-              ],
-              const SizedBox(height: Sp.l),
-              panel(Icons.shield_outlined, t.mailCheckPrivacy),
-              const SizedBox(height: Sp.xl),
-              OnbButton(
-                label: _busy ? t.loading : t.mailOnbCheckAction,
-                onPressed: _busy || _address.text.trim().isEmpty
-                    ? null
-                    : _check,
-              ),
-            ] else ...[
-              Text(_address.text.trim(), style: k.cardMeta),
-              const SizedBox(height: Sp.m),
-              if (result is MailCheckPending)
-                panel(Icons.schedule, t.mailNeedsAdmin, tinted: true)
-              else
-                panel(Icons.info_outline, t.mailCheckNone),
-              const SizedBox(height: Sp.xl),
-              OnbButton(
-                label: result is MailCheckPending ? t.understood : t.close,
-                onPressed: () => Navigator.of(context).pop(result),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );

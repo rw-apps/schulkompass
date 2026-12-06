@@ -53,9 +53,19 @@ export function applyReport(rec, { ergebnis, tenant }, now) {
   if (ergebnis === 'angemeldet') {
     if (r.zustand !== 'released') r.freigegeben = day;
     r.zustand = 'released';
+    delete r.zweifel;
   } else if (ergebnis === 'freigabe-fehlt') {
+    // Ohne Kennung (Verbinden bei freigegebener Schule, das Konto ist
+    // unbekannt) kippt eine einzelne Meldung die Freigabe nicht – es kann
+    // ein falsches Konto gewesen sein. Erst die zweite (Prüfbefund
+    // 06.12.26). Mit passender Kennung sofort.
+    if (r.zustand === 'released' && !valid) {
+      r.zweifel = (r.zweifel ?? 0) + 1;
+      if (r.zweifel < 2) return r;
+    }
     r.zustand = 'pending';
     delete r.freigegeben;
+    delete r.zweifel;
   }
   if (r.zustand !== before) r.geaendert = now.toISOString();
   return r;
@@ -79,6 +89,10 @@ export function overview(entries, clientId) {
       erste: rec.erste ?? null,
       letzte: rec.letzte ?? null,
       angefragt: rec.angefragt ?? null,
+      // Meldungen mit anderer Microsoft-Kennung: Viele davon heißen, die
+      // gespeicherte Kennung ist falsch (z. B. Firmenadresse als erste
+      // Meldung) – dann von Hand klären.
+      abweichend: rec.abweichend ?? 0,
       freigabeLink:
         stateOf(rec) === 'pending' ? consentLink(rec.tenant, clientId) : null,
     }))
@@ -102,6 +116,18 @@ export function digest(rows) {
     '',
     `Angefragt, Freigabe steht aus: ${asked.length}`,
     ...asked.map((r) => `- Schule ${r.schule}: angefragt am ${r.angefragt}`),
+    ...(() => {
+      const odd = rows.filter((r) => r.abweichend > 0);
+      return odd.length
+        ? [
+            '',
+            `Zu klären (Meldungen mit anderer Microsoft-Kennung): ${odd.length}`,
+            ...odd.map(
+              (r) => `- Schule ${r.schule}: ${r.abweichend} abweichend, ${r.meldungen} passend`,
+            ),
+          ]
+        : [];
+    })(),
   ];
   return lines.join('\n');
 }

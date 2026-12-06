@@ -89,7 +89,8 @@ Future<String?> connectMailbox(
   // (Prüfbefund 06.12.26). Ohne erwartete Kennung (Verbinden bei
   // freigegebener Schule) geht die aus dem Token mit.
   final tid = tokenTenant(c.accessToken);
-  if (status != null && (tenant == null || tid == null || tid == tenant)) {
+  // Token nicht lesbar, aber eine Schule erwartet: lieber nicht melden.
+  if (status != null && (tenant == null || tid == tenant)) {
     await status.report(school!, SchoolReport.signedIn, tenant: tid ?? tenant);
   }
   if (expect != null && c.address != expect) throw MailOtherAccount(c.address);

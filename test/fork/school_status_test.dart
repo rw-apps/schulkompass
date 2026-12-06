@@ -90,7 +90,7 @@ void main() {
       expect(mailDomain('@example.org'), isNull);
       expect(mailDomain('a@localhost'), isNull);
       expect(mailDomain('a@exa mple.org'), isNull);
-      expect(mailDomain('a@schule-müller.example'), 'schule-müller.example');
+      expect(mailDomain('a@schule-müller.example'), isNull);
     });
 
     test('tokenTenant liest tid, sonst null', () {

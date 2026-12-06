@@ -23,7 +23,7 @@ test('Meldungen: Freigabe nur nach Anmeldung, Rücksetzen, Hand vor', () => {
   assert.equal(stateOf(r), 'released');
   assert.equal(r.freigegeben, '2026-12-05');
   assert.equal(r.erste, '2026-12-01');
-  r = applyReport(r, { ergebnis: 'freigabe-fehlt' }, d('2026-12-06'));
+  r = applyReport(r, { ergebnis: 'freigabe-fehlt', tenant: T }, d('2026-12-06'));
   assert.equal(stateOf(r), 'pending');
   assert.equal(r.freigegeben, undefined);
   r = { ...r, hand: 'none' };
@@ -45,6 +45,16 @@ test('andere Kennung ändert nichts, Änderungszeit nur bei Wechsel', () => {
   r = applyReport(r, { ergebnis: 'angemeldet', tenant: T }, d('2026-12-04'));
   assert.equal(sinceOf(r), '2026-12-04T10:00:00.000Z');
   assert.equal(sinceOf({ ...r, hand: 'none', handSeit: 'h' }), 'h');
+});
+
+test('Freigabe kippt ohne Kennung erst bei der zweiten Meldung', () => {
+  let r = applyReport(undefined, { ergebnis: 'angemeldet', tenant: T }, d('2026-12-01'));
+  r = applyReport(r, { ergebnis: 'freigabe-fehlt' }, d('2026-12-02'));
+  assert.equal(stateOf(r), 'released');
+  r = applyReport(r, { ergebnis: 'freigabe-fehlt' }, d('2026-12-03'));
+  assert.equal(stateOf(r), 'pending');
+  const odd = overview([['1009', { zustand: 'pending', meldungen: 1, abweichend: 3 }]], 'app');
+  assert.match(digest(odd), /Zu klären.*: 1\n- Schule 1009: 3 abweichend, 1 passend/);
 });
 
 test('Privat-Verzeichnis und Unsinn werden nicht als Kennung übernommen', () => {

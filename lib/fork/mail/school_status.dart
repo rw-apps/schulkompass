@@ -236,14 +236,11 @@ String? mailDomain(String address) {
   final at = a.lastIndexOf('@');
   if (at <= 0 || at == a.length - 1) return null;
   final d = a.substring(at + 1);
-  // Auch Umlaut-Domains (schule-müller.de); Microsoft bekommt sie kodiert
-  // (Uri.encodeComponent in microsoftTenantOf).
-  if (!RegExp(
-    r'^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$',
-    unicode: true,
-  ).hasMatch(d)) {
-    return null;
-  }
+  // Nur ASCII: Umlaut-Domains bräuchten Punycode (xn--…); prozentkodiert
+  // antwortete Microsoft womöglich mit 400, und das Blatt sagte fälschlich
+  // „kann nicht abrufen“ (Prüfbefund 06.12.26). Grenze: Wer eine
+  // Umlaut-Domain hat, sieht „sieht nicht nach einer Adresse aus“.
+  if (!RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$').hasMatch(d)) return null;
   return d;
 }
 
