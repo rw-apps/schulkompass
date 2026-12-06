@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9535** – Elternadresse: Statusdienst in Betrieb (weiter nur für die Entwicklung)
+
+- Der Statusdienst je Schule läuft und ist in der App eingetragen: Ein Gerät erfährt jetzt, wenn eine andere Familie die Freigabe der Schule festgestellt hat.
+- Elternadressen mit Umlauten in der Domain (z. B. „schule-müller.de“) lassen sich prüfen.
+- „In Vorbereitung“ im Kindblatt: antippen prüft eine andere Adresse. Die Meldung „E-Mails der Schule jetzt verfügbar“ verschwindet sofort beim Verbinden.
+
 **4.1.0+9534** – Elternadresse je Schule (weiter nur für die Entwicklung)
 
 - Einstieg und Kindblatt zeigen je Schule das Passende: „Verbinden“, wenn die Schule freigegeben ist; „in Vorbereitung“, wenn die Freigabe noch fehlt (du musst nichts tun); „Prüfen“, wenn noch nichts bekannt ist; nichts bei Schulen ohne Microsoft-Postfach.
