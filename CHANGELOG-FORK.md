@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9534** – Elternadresse je Schule (weiter nur für die Entwicklung)
+
+- Einstieg und Kindblatt zeigen je Schule das Passende: „Verbinden“, wenn die Schule freigegeben ist; „in Vorbereitung“, wenn die Freigabe noch fehlt (du musst nichts tun); „Prüfen“, wenn noch nichts bekannt ist; nichts bei Schulen ohne Microsoft-Postfach.
+- „Prüfen“: Adresse eintippen, die App fragt bei Microsoft nur den Teil hinter dem @ ab und meldet dich bei einer Microsoft-Schule gleich mit vorausgefüllter Adresse an.
+- Statt der Bitte, die Schul-IT anzuschreiben, sammelt künftig ein kleiner Statusdienst je Schule, ob die Elternadresse dort funktioniert, und die Freigabe wird einmal gesammelt angefragt. Der Dienst ist vorbereitet, aber noch nicht in Betrieb.
+
 **4.1.0+9533** – Elternadresse: kopierte Eingangsbestätigung zählt einmal (weiter nur für die Entwicklung)
 
 - Wird eine Bestätigungsmail in einen anderen Ordner kopiert, zählt sie nicht mehr als zweite Überweisung und steht in Post wie das Original. Erkannt an der unveränderten Kennung der Mail (Message-ID); gespeichert wird davon nur ein Kürzel. Schon doppelt gespeicherte Bestätigungen werden beim nächsten Abruf bereinigt.
