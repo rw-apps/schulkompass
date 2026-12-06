@@ -92,9 +92,13 @@ final _keptOnLaunch = <Route<dynamic>, bool Function()>{};
 class LaunchRouteObserver extends NavigatorObserver {
   final routes = <Route<dynamic>>[];
 
+  /// Die unterste Route macht frühere Einträge ungültig (Neustart der Demo
+  /// mit neuem Navigator meldet das Entsorgen des alten nicht).
   @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      routes.add(route);
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route.isFirst) routes.clear();
+    routes.add(route);
+  }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>

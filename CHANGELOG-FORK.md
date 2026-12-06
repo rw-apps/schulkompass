@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9538** – Widget und Benachrichtigungen springen auch über offene Seiten
+
+- Ein Tipp im Startbildschirm-Widget oder auf eine Benachrichtigung wechselte nur Reiter und Kind unter der aktuellen Seite; die Seite des Caterers, „Essen“, Moodle oder ein offenes Blatt blieben darüber stehen. Jetzt schließen sie, und die App zeigt das Ziel.
+- Liegt eine Eingabe oder ein laufender Vorgang offen (angefangene Nachricht oder Mail, Krankmeldung, gewählte Abgabe-Dateien, laufende Bestellung, Herunterladen, Anmeldung), bleibt alles stehen – mit dem Hinweis „Erst abschließen, was hier offen ist“.
+
 **4.1.0+9537** – Essen: Speiseplan nach abgelaufener Anmeldung wieder lesbar
 
 - War die Anmeldung beim Caterer abgelaufen, las die App die Anmeldeseite, bevor sie aufgebaut war, fand kein Anmeldefeld und gab auf – seitdem kam keine neue Woche mehr. Jetzt wartet sie die leere Zwischenseite ab und meldet sich wie vorgesehen an.

@@ -113,7 +113,7 @@ class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
   bool get keepOnLaunch =>
       _sending ||
       _confirming ||
-      _touched.isNotEmpty ||
+      _picked ||
       _text.text.trim() != (widget.initialText ?? '').trim() ||
       _subject.text.trim() != (widget.initialSubject ?? '').trim();
 
@@ -147,6 +147,11 @@ class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
   /// dem Abwählen – sonst verschwände die Kachel unter dem Finger
   /// (Prüfbefund 14.11.26).
   final _touched = <String>{};
+
+  /// Empfänger selbst angetippt – nicht die Vorauswahl aus initialKuerzel
+  /// (initState). Für KeepOnLaunch (Nachprüfung 06.12.26: sonst galt jede
+  /// „Lehrkraft anschreiben“-Seite ab dem ersten Bild als Eingabe).
+  bool _picked = false;
 
   bool _inFocus(RecipientCandidate c) => widget.focus.contains(c.kuerzel);
 
@@ -502,7 +507,10 @@ class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
                 display: _display(c),
                 selected: _chosen.containsKey(_idOf[c.kuerzel]),
                 state: _state[c.kuerzel] ?? _State.idle,
-                onTap: () => _toggle(c),
+                onTap: () {
+                  _picked = true;
+                  _toggle(c);
+                },
                 onRename:
                     widget.onNameTeacher != null &&
                         (c.display.contains(replacementChar) ||

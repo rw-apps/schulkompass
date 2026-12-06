@@ -71,7 +71,10 @@ class _AbsenceUi extends ChangeNotifier {
   /// Formular sichtbar – auch ohne [formMode], wenn es keine laufende
   /// Krankmeldung gibt (_AbsenceScreen.build). Für KeepOnLaunch
   /// (Nachprüfung 06.12.26: die erste Krankmeldung zeigt das Formular mit
-  /// formMode false). Gesetzt beim Aufbau, ohne Benachrichtigung.
+  /// formMode false). Gesetzt beim Aufbau, ohne Benachrichtigung. Grenze:
+  /// Zeigt der Builder danach nur Laden oder einen Fehler, bleibt der Wert
+  /// stehen, bis die Seite wieder aufgebaut wird – ein Sprung bleibt dann
+  /// mit Hinweis aus.
   bool formShown = false;
 
   void openForm([({DateTime day, String pupilName, String kind})? p]) {

@@ -66,8 +66,10 @@ class MailCheckSheet extends StatefulWidget {
 }
 
 class _MailCheckSheetState extends State<MailCheckSheet> with KeepOnLaunch {
-  /// Während der Prüfung läuft die Microsoft-Anmeldung (siehe
-  /// isDismissible oben): nicht durch einen Tipp im Widget schließen.
+  /// Prüfung läuft oder Adresse eingetippt: nicht durch einen Tipp im
+  /// Widget schließen. Grenze: Mit isDismissible: false (oben) hält das
+  /// Blatt ohnehin jeden Sprung auf (nav.dart, _keeps) – dies greift nur,
+  /// falls das Blatt einmal wegwischbar wird.
   @override
   bool get keepOnLaunch => _busy || _address.text.trim().isNotEmpty;
 
