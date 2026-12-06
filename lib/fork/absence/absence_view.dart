@@ -68,6 +68,12 @@ class _AbsenceUi extends ChangeNotifier {
   /// Neu laden gesperrt (sonst verschwand der Ergebnis-Dialog).
   bool sending = false;
 
+  /// Formular sichtbar – auch ohne [formMode], wenn es keine laufende
+  /// Krankmeldung gibt (_AbsenceScreen.build). Für KeepOnLaunch
+  /// (Nachprüfung 06.12.26: die erste Krankmeldung zeigt das Formular mit
+  /// formMode false). Gesetzt beim Aufbau, ohne Benachrichtigung.
+  bool formShown = false;
+
   void openForm([({DateTime day, String pupilName, String kind})? p]) {
     formMode = true;
     prefill = p;
@@ -91,7 +97,7 @@ class _AbsencePageState extends ConsumerState<AbsencePage> with KeepOnLaunch {
   /// Formular offen oder Senden läuft: nicht durch einen Tipp im Widget
   /// schließen (nav.dart, closeForLaunch).
   @override
-  bool get keepOnLaunch => _ui.formMode || _ui.sending;
+  bool get keepOnLaunch => _ui.formShown || _ui.sending;
 
   final _ui = _AbsenceUi();
 
@@ -297,6 +303,7 @@ class _AbsenceScreen extends StatelessWidget {
     final t = context.t;
     final current = currentAbsences(form.entries, DateTime.now());
     final overview = current.isNotEmpty && !ui.formMode;
+    ui.formShown = !overview;
     final backToOverview = ui.formMode && current.isNotEmpty;
     final busy = ui.sending;
     return PopScope(

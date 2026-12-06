@@ -2528,5 +2528,6 @@
   "mailDiscard": "Verwerfen",
   "mailKeepEditing": "Weiter schreiben",
   "mailQuoted": "Die ursprüngliche Nachricht wird angehängt.",
-  "mailNeedRecipient": "Bitte mindestens einen Empfänger unter „An“ wählen."
+  "mailNeedRecipient": "Bitte mindestens einen Empfänger unter „An“ wählen.",
+  "launchBlocked": "Erst senden oder verwerfen, was hier offen ist – dann springt die App."
 }

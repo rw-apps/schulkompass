@@ -69,7 +69,7 @@ class _MailCheckSheetState extends State<MailCheckSheet> with KeepOnLaunch {
   /// Während der Prüfung läuft die Microsoft-Anmeldung (siehe
   /// isDismissible oben): nicht durch einen Tipp im Widget schließen.
   @override
-  bool get keepOnLaunch => _busy;
+  bool get keepOnLaunch => _busy || _address.text.trim().isNotEmpty;
 
   final _address = TextEditingController();
   bool _busy = false;

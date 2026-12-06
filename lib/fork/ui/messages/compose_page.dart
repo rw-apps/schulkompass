@@ -113,6 +113,7 @@ class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
   bool get keepOnLaunch =>
       _sending ||
       _confirming ||
+      _touched.isNotEmpty ||
       _text.text.trim() != (widget.initialText ?? '').trim() ||
       _subject.text.trim() != (widget.initialSubject ?? '').trim();
 

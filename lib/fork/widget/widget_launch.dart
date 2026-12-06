@@ -16,10 +16,11 @@ library;
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../demo/demo_mode.dart' show demoActive;
+import '../l10n/l10n.dart';
 import '../notify/notify_launch.dart'
     show notificationTaps, takeNotificationLaunch;
 import '../ui/live/family.dart';
@@ -129,13 +130,28 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
   void _handle(Uri? u) {
     final l = WidgetLaunch.parse(u);
     if (l == null) return;
-    _pending = l;
-    _pendingSince = DateTime.now();
-    _pendingTimer?.cancel();
-    _pendingTimer = Timer(_waitForKid, () {
-      if (mounted) setState(() {});
+    // Gleich beim Tipp alles über der App schließen (Seite des Caterers,
+    // „Essen“, Blätter; nav.dart, closeForLaunch) – nicht erst nach dem
+    // Warten aufs Kind, sonst träfe es Seiten, die man inzwischen geöffnet
+    // hat (Nachprüfung 06.12.26). Liegt darüber eine Eingabe, bleibt alles
+    // stehen, ohne Sprung und Kindwechsel, mit einem Hinweis.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (closeForLaunch(context)) {
+        _pending = l;
+        _pendingSince = DateTime.now();
+        _pendingTimer?.cancel();
+        _pendingTimer = Timer(_waitForKid, () {
+          if (mounted) setState(() {});
+        });
+        _schedule();
+      } else {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(context.t.launchBlocked)));
+      }
     });
-    _schedule();
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// Nach dem nächsten Bild ausführen, sobald das Kind in FamilyData steht.
@@ -160,10 +176,6 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
       if (!known && !waited) return;
       _pending = null;
       _pendingTimer?.cancel();
-      // Erst alles über der App schließen (Seite des Caterers, „Essen“,
-      // Blätter); bleibt eine Eingabe stehen, nicht springen und auch kein
-      // anderes Kind wählen (nav.dart, closeForLaunch; Prüfung 06.12.26).
-      if (!closeForLaunch(context)) return;
       if (id != null && known) family?.onSelect?.call(id);
       // Kind nie gefunden (Konto entfernt, Anmeldung gescheitert): nur
       // „Heute“ – ein Ziel je Kind (Dateispeicher, „Arbeiten & Noten“)

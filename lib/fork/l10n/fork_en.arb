@@ -1084,5 +1084,6 @@
   "mailDiscard": "Discard",
   "mailKeepEditing": "Keep writing",
   "mailQuoted": "The original message is attached below.",
-  "mailNeedRecipient": "Please choose at least one recipient under “To”."
+  "mailNeedRecipient": "Please choose at least one recipient under “To”.",
+  "launchBlocked": "Send or discard what's open here first – then the app will jump there."
 }

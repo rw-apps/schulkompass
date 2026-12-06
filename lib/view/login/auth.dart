@@ -29,6 +29,7 @@ import 'package:lanis/utils/glitchtip.dart';
 import 'package:lanis/utils/privacy_policy.dart';
 import 'package:lanis/utils/safe_launch.dart';
 import 'package:lanis/view/login/school_selector.dart';
+import 'package:lanis/fork/ui/nav.dart' show KeepOnLaunch;
 
 class LoginForm extends ConsumerStatefulWidget {
   final bool showBackButton;
@@ -42,7 +43,16 @@ class LoginForm extends ConsumerStatefulWidget {
   ConsumerState<LoginForm> createState() => LoginFormState();
 }
 
-class LoginFormState extends ConsumerState<LoginForm> {
+class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
+  /// Fork: eingetippte Zugangsdaten (Konto hinzufügen aus den
+  /// Einstellungen) nicht durch einen Tipp im Widget verwerfen
+  /// (fork/ui/nav.dart, closeForLaunch; Nachprüfung 06.12.26). Die laufende
+  /// Anmeldung hält ihr nicht wegtippbarer Dialog.
+  @override
+  bool get keepOnLaunch =>
+      usernameController.text.trim().isNotEmpty ||
+      passwordController.text.isNotEmpty;
+
   static const double padding = 10.0;
 
   final _formKey = GlobalKey<FormState>();

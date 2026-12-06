@@ -21,6 +21,7 @@ void main() {
   Future<NavigatorState> start(WidgetTester t) async {
     await t.pumpWidget(
       MaterialApp(
+        navigatorObservers: [launchRoutes],
         home: Builder(
           builder: (c) {
             home = c;
@@ -51,23 +52,36 @@ void main() {
     expect(find.text('Moodle'), findsNothing);
   });
 
-  testWidgets('Eingabe bleibt stehen, Rückfrage darüber schließt', (t) async {
+  testWidgets('Eingabe darunter: nichts schließen, auch keine Rückfrage', (
+    t,
+  ) async {
     final nav = await start(t);
     push(nav, const Text('Caterer'));
     push(nav, const _Input(keep: true));
     await t.pumpAndSettle();
     showDialog<void>(
       context: nav.context,
-      builder: (_) => const AlertDialog(content: Text('Verwerfen?')),
+      builder: (_) => const AlertDialog(content: Text('Gesendet')),
     );
     await t.pumpAndSettle();
     expect(closeForLaunch(home), isFalse);
     await t.pumpAndSettle();
-    expect(find.text('Verwerfen?'), findsNothing);
-    expect(find.text('Eingabe'), findsOneWidget);
-    // Darunter bleibt alles, wie es war.
-    nav.pop();
+    // Ergebnis-Dialog bleibt lesbar (Nachprüfung 06.12.26).
+    expect(find.text('Gesendet'), findsOneWidget);
+  });
+
+  testWidgets('nicht wegtippbarer Dialog (Herunterladen) bleibt', (t) async {
+    final nav = await start(t);
+    push(nav, const Text('Kurs'));
     await t.pumpAndSettle();
-    expect(find.text('Caterer'), findsOneWidget);
+    showDialog<void>(
+      context: nav.context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(content: Text('Lädt …')),
+    );
+    await t.pumpAndSettle();
+    expect(closeForLaunch(home), isFalse);
+    await t.pumpAndSettle();
+    expect(find.text('Lädt …'), findsOneWidget);
   });
 }
