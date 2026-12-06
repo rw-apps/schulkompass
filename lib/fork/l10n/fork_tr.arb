@@ -614,6 +614,7 @@
   "mealMissed": "Sipariş süresi geçti",
   "mealSides": "Yanında: {list}",
   "mealLoadFailed": "Yemek listesi okunamadı. Sipariş sayfası gösteriyor.",
+  "mealNotCurrent": "Bu hafta okunamadı – burada son okunan hafta görünüyor. Güncel olanı yemek firmasının sayfası gösteriyor.",
   "mealLunch": "Yemek: {dish}",
   "mealClosed": "Yemek verilmiyor",
   "mealUnordered": "Yemek siparişi yok",

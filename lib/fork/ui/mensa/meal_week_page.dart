@@ -162,12 +162,35 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
 
   List<MealWeek> get _weeks => _entry?.weeks ?? const [];
 
+  /// Gewünschte Woche: die geblätterte, sonst die laufende (am Wochenende
+  /// die nächste, schoolWeek).
+  DateTime get _wanted => _shown ?? _thisWeek;
+
+  /// Ist die gewünschte Woche gespeichert?
+  bool get _hasWanted =>
+      _weeks.any((w) => dayDiff(schoolWeek(w.start).first, _wanted) == 0);
+
+  /// Die gewünschte Woche, sonst die jüngste davor, sonst die erste danach.
+  ///
+  /// Bis 9535 die älteste gespeicherte (_weeks.first). Ursache des Fehlers
+  /// (Bildschirmfoto 06.12.26): Ließ sich die laufende Woche nicht lesen,
+  /// stand im Dezember der Plan vom 9.11. da, als wäre er aktuell. Grenze:
+  /// Auch die jüngste gespeicherte Woche ist alt – darum der Hinweis
+  /// mealNotCurrent über der Woche (build).
   MealWeek? get _week {
-    final want = _shown ?? _thisWeek;
+    final want = _wanted;
+    MealWeek? before, after;
     for (final w in _weeks) {
-      if (dayDiff(schoolWeek(w.start).first, want) == 0) return w;
+      // Tage von dieser Woche bis zur gewünschten: positiv = liegt davor.
+      final d = dayDiff(schoolWeek(w.start).first, want);
+      if (d == 0) return w;
+      if (d > 0) {
+        if (before == null || w.start.isAfter(before.start)) before = w;
+      } else if (after == null || w.start.isBefore(after.start)) {
+        after = w;
+      }
     }
-    return _weeks.isEmpty ? null : _weeks.first;
+    return before ?? after;
   }
 
   void _go(MealWeek w, int dir) {
@@ -300,6 +323,35 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
 
   bool _details = false;
 
+  /// Hinweis über einer Woche, die nicht die gewünschte ist (_week), mit
+  /// „Details zum Abruf“ wie bei „Laden fehlgeschlagen“.
+  Widget _notCurrent(Kit k, ForkL10n t) {
+    final trace = MealTrace.of(widget.owner);
+    return Container(
+      padding: const EdgeInsets.all(Sp.l),
+      decoration: BoxDecoration(
+        color: k.p.inset,
+        borderRadius: BorderRadius.circular(Rad.panel),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t.mealNotCurrent, style: k.body),
+          if (trace.isNotEmpty) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => setState(() => _details = !_details),
+                child: Text(t.mealFetchDetails),
+              ),
+            ),
+            if (_details) SelectableText(trace.join('\n'), style: k.trace),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
@@ -400,9 +452,16 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
                   valueListenable: _cache.notifier,
                   builder: (context, _, _) {
                     final w = _week;
+                    // Gewünschte Woche fehlt und es liest nichts mehr: alter
+                    // Stand (Bildschirmfoto 06.12.26) – Hinweis mit
+                    // Abrufverlauf und keine Knöpfe zum Bestellen oder
+                    // Abbestellen, denn Fristen und „bestellbar“ stammen
+                    // von damals.
+                    final stale = fetch == null && !_hasWanted;
                     if (w != null) {
                       return MealWeekView(
                         week: w,
+                        notice: stale ? _notCurrent(k, t) : null,
                         now: _now,
                         colorIndex: widget.colorIndex,
                         onPrev: w.prev == null || _job != null
@@ -415,10 +474,12 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
                         // Während eines Vorgangs keine weiteren Knöpfe;
                         // ohne „In der App bestellen“ (mealOrderInApp)
                         // gar keine – dann „Beim Caterer bestellen“.
-                        onOrderOption: _job != null || fetch != null || !_inApp
+                        onOrderOption:
+                            _job != null || fetch != null || !_inApp || stale
                             ? null
                             : (d, o) => _change(w, d, o),
-                        onCancel: _job != null || fetch != null || !_inApp
+                        onCancel:
+                            _job != null || fetch != null || !_inApp || stale
                             ? null
                             : (d) => _change(w, d, null),
                         // Hinweis nur, solange die Testfunktion aus ist
@@ -509,7 +570,11 @@ class MealWeekView extends StatelessWidget {
     this.onOrderOption,
     this.onCancel,
     this.onEnableInApp,
+    this.notice,
   });
+
+  /// Hinweis über den Tagen (MealWeekPage._notCurrent); null = keiner.
+  final Widget? notice;
 
   /// Hinweis „In der App bestellen einschalten“ unter „Bestellen oder
   /// ändern“; null = kein Hinweis. Ursache (Rückmeldung 14.11.26): Der
@@ -587,6 +652,7 @@ class MealWeekView extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(Sp.page, Sp.m, Sp.page, Sp.m),
             children: [
+              if (notice case final n?) ...[n, const SizedBox(height: Sp.m)],
               for (final (i, d) in week.days.indexed) ...[
                 if (i > 0) const SizedBox(height: Sp.s),
                 _MealRow(

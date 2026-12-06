@@ -1577,6 +1577,7 @@
     }
   },
   "mealLoadFailed": "Der Speiseplan ließ sich nicht lesen. Die Bestellseite zeigt ihn.",
+  "mealNotCurrent": "Die aktuelle Woche ließ sich nicht lesen – hier steht der zuletzt gelesene Stand. Die Seite des Caterers zeigt den aktuellen.",
   "mealLunch": "Essen: {dish}",
   "@mealLunch": {
     "placeholders": {
