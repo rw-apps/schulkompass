@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9537** – Essen: Speiseplan nach abgelaufener Anmeldung wieder lesbar
+
+- War die Anmeldung beim Caterer abgelaufen, las die App die Anmeldeseite, bevor sie aufgebaut war, fand kein Anmeldefeld und gab auf – seitdem kam keine neue Woche mehr. Jetzt wartet sie die leere Zwischenseite ab und meldet sich wie vorgesehen an.
+
 **4.1.0+9536** – Essen: kein alter Speiseplan mehr als aktueller
 
 - Ließ sich die laufende Woche nicht lesen, stand der älteste gespeicherte Plan da (im Dezember der vom 9.11.), als wäre er aktuell. Jetzt zeigt „Essen“ den jüngsten gelesenen Stand mit dem Hinweis, dass der Speiseplan gerade nicht lesbar war, und „Details zum Abruf“ für die Fehlersuche.

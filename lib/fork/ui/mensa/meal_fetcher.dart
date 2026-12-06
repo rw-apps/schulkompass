@@ -27,8 +27,8 @@ String jsText(Object? r) {
 }
 
 /// Leeres oder fast leeres Dokument (`<html><head></head><body></body></html>`
-/// hat 39 Zeichen): Seite noch nicht aufgebaut. Grenze 200 wie in
-/// MealFetcher._unstick.
+/// hat 39 Zeichen): Seite noch nicht aufgebaut. Gezählt werden Zeichen ohne
+/// Leerraum; Grenze 200 wie die Rohlänge in _MealFetcherState._unstick.
 bool mealPageBlank(String? src) =>
     src == null || src.replaceAll(RegExp(r'\s'), '').length < 200;
 
@@ -146,7 +146,8 @@ class _MealFetcherState extends State<MealFetcher> {
   var _loads = 0;
   var _hops = 0;
 
-  /// Wie oft eine leere Seite erneut gelesen wurde ([mealPageBlank]).
+  /// Wie oft die zuletzt geladene Seite leer neu gelesen wurde
+  /// ([mealPageBlank]); je Seite, zurückgesetzt in [_load].
   var _blankRetries = 0;
   final _seen = <DateTime>{};
   List<DateTime>? _targets;
@@ -231,6 +232,7 @@ class _MealFetcherState extends State<MealFetcher> {
 
   void _load(String url) {
     _loads++;
+    _blankRetries = 0;
     _gen++;
     _loading = url;
     _trace('load ${MealTrace.path(url)}');
@@ -291,8 +293,9 @@ class _MealFetcherState extends State<MealFetcher> {
     // Maske steht. Das Ausfüllen fand kein Feld („login fill: none“), und
     // der Abruf endete als „unreadable“ – seit Ablauf der Sitzung beim
     // Caterer las „Essen“ keine Woche mehr. Jetzt kurz warten und dieselbe
-    // Seite neu lesen. Grenze: höchstens viermal je Abruf (gut 3 s); eine
-    // dauerhaft leere Seite fängt weiter _unstick bzw. timeout.
+    // Seite neu lesen. Grenze: höchstens viermal je geladener Seite (gut
+    // 3 s, zurückgesetzt in _load); bleibt sie leer, geht es weiter wie
+    // bisher (Anmeldeversuch, dann „unreadable“).
     if (week == null && mealPageBlank(src) && _blankRetries < 4) {
       _blankRetries++;
       _trace('blank page, reading again');
