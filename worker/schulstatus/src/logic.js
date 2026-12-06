@@ -131,3 +131,162 @@ export function digest(rows) {
   ];
   return lines.join('\n');
 }
+
+// ---------------------------------------------------------------------------
+// Verwaltungsseite /admin (Prüfbefund 06.12.26): Übersicht und Handfestlegung
+// im Browser statt im GitHub-Workflow. Ursache: Das Repo ist öffentlich, und
+// Actions-Protokolle öffentlicher Repos kann jeder lesen – „uebersicht“ hätte
+// Schulnummern und Microsoft-Kennungen dort abgelegt, „setzen“ die
+// Schulnummer im Kopf des Schritts.
+
+/** Gleichlange Zeichenketten zeitkonstant vergleichen. */
+export function sameSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) {
+    diff |= (a.charCodeAt(i) || 0) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+/**
+ * Zugang: „Bearer <Schlüssel>“ (Skripte) oder Basic mit dem Schlüssel als
+ * Passwort (Browser fragt, Benutzername egal).
+ */
+export function isAdmin(authorization, key) {
+  if (!key || typeof authorization !== 'string') return false;
+  if (authorization.startsWith('Bearer ')) {
+    return sameSecret(authorization.slice(7), key);
+  }
+  if (authorization.startsWith('Basic ')) {
+    let plain;
+    try {
+      plain = new TextDecoder().decode(
+        Uint8Array.from(atob(authorization.slice(6).trim()), (c) =>
+          c.charCodeAt(0),
+        ),
+      );
+    } catch {
+      return false;
+    }
+    const colon = plain.indexOf(':');
+    return colon >= 0 && sameSecret(plain.slice(colon + 1), key);
+  }
+  return false;
+}
+
+/**
+ * Handfestlegung aus Formular oder JSON prüfen. zustand null/„aufheben“ =
+ * Hand aufheben, ''/undefined = unverändert; angefragt null = Datum
+ * löschen, ''/undefined = unverändert. Liefert null bei ungültiger Eingabe.
+ */
+export function parseSetting({ schule, zustand, angefragt }) {
+  if (!isSchool(schule)) return null;
+  let z;
+  if (zustand === null || zustand === 'aufheben') z = null;
+  else if (STATES.includes(zustand)) z = zustand;
+  else if (zustand === undefined || zustand === '') z = undefined;
+  else return null;
+  let a;
+  if (angefragt === null) a = null;
+  else if (angefragt === undefined || angefragt === '') a = undefined;
+  else if (isDay(angefragt)) a = angefragt;
+  else return null;
+  return { schule, zustand: z, angefragt: a };
+}
+
+function isDay(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
+
+/**
+ * Handfestlegung in den Eintrag übernehmen; liefert den neuen Eintrag.
+ * Dieselbe Festlegung noch einmal ändert „handSeit“ nicht – die Zeit
+ * entscheidet in der App über den Vorrang (Prüfbefund 06.12.26).
+ */
+export function applySetting(rec, { zustand, angefragt }, now) {
+  const r = { ...(rec ?? {}) };
+  if (zustand === null) {
+    delete r.hand;
+    delete r.handSeit;
+  } else if (zustand !== undefined && zustand !== r.hand) {
+    r.hand = zustand;
+    r.handSeit = now.toISOString();
+  }
+  if (angefragt === null) delete r.angefragt;
+  else if (angefragt !== undefined) r.angefragt = angefragt;
+  return r;
+}
+
+const esc = (v) =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        c
+      ],
+  );
+
+const LABEL = {
+  pending: 'in Vorbereitung',
+  unknown: 'unbekannt',
+  released: 'freigegeben',
+  none: 'kein Microsoft',
+};
+
+/** HTML der Verwaltungsseite aus [overview]-Zeilen. */
+export function adminPage(rows) {
+  // Erste Wahl „unverändert“: Wer nur das Anfragedatum einträgt, soll die
+  // Schule nicht nebenbei von Hand festlegen – sonst hielte die Hand sie
+  // auch nach der Freigabe auf „in Vorbereitung“ (Prüfbefund 06.12.26).
+  const options = (sel) =>
+    ['', ...STATES, 'aufheben']
+      .map(
+        (s) =>
+          `<option value="${s}"${s === sel ? ' selected' : ''}>${
+            s === '' ? 'Zustand unverändert' : (LABEL[s] ?? 'Hand aufheben')
+          }</option>`,
+      )
+      .join('');
+  const form = (schule, sel, asked) =>
+    `<form method="post" action="/admin">` +
+    (schule
+      ? `<input type="hidden" name="schule" value="${esc(schule)}">`
+      : `<input name="schule" inputmode="numeric" pattern="\\d{1,6}" required placeholder="Schulnummer">`) +
+    `<select name="zustand">${options(sel)}</select>` +
+    `<input name="angefragt" type="date" title="angefragt am">` +
+    (asked
+      ? `<label><input type="checkbox" name="ohneAnfrage" value="1"> Datum löschen</label>`
+      : '') +
+    `<button>Setzen</button></form>`;
+  const card = (r) =>
+    `<section><h2>Schule ${esc(r.schule)} · ${esc(LABEL[r.zustand])}${
+      r.hand ? ' (Hand)' : ''
+    }</h2><p>${esc(r.meldungen)} Meldungen${
+      r.erste ? `, ${esc(r.erste)} bis ${esc(r.letzte)}` : ''
+    }${r.abweichend ? ` · <b>${esc(r.abweichend)} abweichend</b>` : ''}${
+      r.angefragt ? ` · angefragt am ${esc(r.angefragt)}` : ''
+    }</p>${
+      r.freigabeLink
+        ? `<p><a href="${esc(r.freigabeLink)}" rel="noreferrer">Freigabe-Link</a></p>`
+        : ''
+    }${form(r.schule, r.hand ?? '', !!r.angefragt)}</section>`;
+  const body = rows.length
+    ? rows.map(card).join('')
+    : '<p>Noch keine Meldungen.</p>';
+  return `<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Schulstatus</title>
+<style>
+body{font:15px/1.4 system-ui,sans-serif;margin:16px;color:#1d1b16;background:#faf8f4}
+section{padding:12px 0;border-bottom:1px solid #ddd6ca}h1{font-size:20px}h2{font-size:16px;margin:0 0 4px}
+p{margin:0 0 8px}form{display:flex;flex-wrap:wrap;gap:6px}input,select,button{font:inherit;padding:4px 6px}
+@media (prefers-color-scheme:dark){body{color:#ece6da;background:#1b1a17}section{border-color:#3a3730}a{color:#9cc3ff}}
+</style></head><body>
+<h1>Schulstatus</h1>
+${body}
+<section><h2>Andere Schule festlegen</h2>${form(null, 'released', false)}</section>
+</body></html>`;
+}

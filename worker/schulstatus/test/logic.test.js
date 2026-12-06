@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  adminPage,
   applyReport,
+  applySetting,
+  isAdmin,
+  parseSetting,
+  sameSecret,
   consentLink,
   CONSUMER_TENANT,
   digest,
@@ -84,4 +89,58 @@ test('Schulnummer und Übersicht', () => {
   assert.match(text, /noch nicht angefragt: 1/);
   assert.match(text, /Schule 1002: 2 Meldungen seit 2026-12-01/);
   assert.match(text, /Schule 1003: angefragt am 2026-12-02/);
+});
+
+test('Zugang: Bearer und Basic mit Schlüssel, sonst nicht', () => {
+  const k = 'geheim-0123456789';
+  assert.ok(isAdmin(`Bearer ${k}`, k));
+  assert.ok(isAdmin(`Basic ${btoa(`egal:${k}`)}`, k));
+  assert.ok(!isAdmin(`Basic ${btoa(`${k}:falsch`)}`, k));
+  assert.ok(!isAdmin('Bearer geheim', k));
+  assert.ok(!isAdmin('Basic %%%', k));
+  assert.ok(!isAdmin(`Bearer ${k}`, undefined));
+  assert.ok(!isAdmin(null, k));
+  assert.ok(!sameSecret('', ''));
+  assert.ok(sameSecret('abc', 'abc'));
+  assert.ok(!sameSecret('abcd', 'abc'));
+});
+
+test('Handfestlegung: prüfen und übernehmen', () => {
+  assert.equal(parseSetting({ schule: 'x', zustand: 'released' }), null);
+  assert.equal(parseSetting({ schule: '1', zustand: 'offen' }), null);
+  assert.equal(parseSetting({ schule: '1', angefragt: '8.12.' }), null);
+  const s = parseSetting({ schule: '1', zustand: 'aufheben', angefragt: '2026-12-08' });
+  assert.deepEqual(s, { schule: '1', zustand: null, angefragt: '2026-12-08' });
+  let r = applySetting({ zustand: 'pending' }, { zustand: 'released' }, d('2026-12-08'));
+  assert.equal(stateOf(r), 'released');
+  r = applySetting(r, s, d('2026-12-09'));
+  assert.equal(stateOf(r), 'pending');
+  assert.equal(r.angefragt, '2026-12-08');
+  r = applySetting(r, parseSetting({ schule: '1', zustand: '', angefragt: '' }), d('2026-12-10'));
+  assert.equal(r.angefragt, '2026-12-08');
+  assert.equal(r.hand, undefined);
+  // Datum löschen, unmögliche Daten ab
+  r = applySetting(r, parseSetting({ schule: '1', angefragt: null }), d('2026-12-10'));
+  assert.equal(r.angefragt, undefined);
+  assert.equal(parseSetting({ schule: '1', angefragt: '2026-13-45' }), null);
+  // Gleiche Festlegung noch einmal: Zeit bleibt
+  r = applySetting(r, { zustand: 'none' }, d('2026-12-11'));
+  const seit = r.handSeit;
+  r = applySetting(r, { zustand: 'none' }, d('2026-12-12'));
+  assert.equal(r.handSeit, seit);
+});
+
+test('Verwaltungsseite maskiert Werte', () => {
+  const html = adminPage([
+    { schule: '1<x>', zustand: 'pending', hand: null, meldungen: 2, erste: '2026-12-01',
+      letzte: '2026-12-02', angefragt: '"a"', abweichend: 1,
+      freigabeLink: consentLink(T, 'c') },
+  ]);
+  assert.ok(!html.includes('1<x>'));
+  assert.ok(html.includes('1&lt;x&gt;'));
+  assert.ok(html.includes('&quot;a&quot;'));
+  assert.ok(html.includes('1 abweichend'));
+  assert.ok(adminPage([]).includes('Noch keine Meldungen'));
+  // Ohne Hand ist „unverändert“ vorgewählt
+  assert.match(html, /<option value="" selected>Zustand unverändert/);
 });

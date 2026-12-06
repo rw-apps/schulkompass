@@ -2,7 +2,7 @@
 
 **4.1.0+9535** – Elternadresse: Statusdienst in Betrieb (weiter nur für die Entwicklung)
 
-- Der Statusdienst je Schule läuft und ist in der App eingetragen: Ein Gerät erfährt jetzt, wenn eine andere Familie die Freigabe der Schule festgestellt hat.
+- Der Statusdienst je Schule läuft und ist in der App eingetragen. Die App fragt ihn erst ab, sobald die Elternadresse freigeschaltet ist; dann erfährt ein Gerät, wenn eine andere Familie die Freigabe der Schule festgestellt hat.
 - Elternadressen mit Umlauten in der Domain (z. B. „schule-müller.de“) lassen sich prüfen.
 - „In Vorbereitung“ im Kindblatt: antippen prüft eine andere Adresse. Die Meldung „E-Mails der Schule jetzt verfügbar“ verschwindet sofort beim Verbinden.
 

@@ -4,8 +4,9 @@ Kleiner Cloudflare-Worker zum Konzept vom 06.12.26: Er führt je Schulnummer
 den Zustand der Elternadresse (unbekannt, in Vorbereitung, freigegeben,
 kein Microsoft). Die App fragt ihn ab (`GET /status?schule=NNNN`) und meldet
 ihre Beobachtungen (`POST /meldung`). Reinhard sieht die Übersicht mit
-Freigabe-Links (`GET /uebersicht`) und kann jeden Zustand von Hand setzen
-(`PUT /status`), beides mit `Authorization: Bearer <ADMIN_KEY>`.
+Freigabe-Links und setzt Zustände von Hand auf der Seite `/admin` (siehe
+unten); für Skripte gibt es dasselbe als `GET /uebersicht` und
+`PUT /status` mit `Authorization: Bearer <ADMIN_KEY>`.
 
 Gespeichert wird nur: Zustand, Microsoft-Kennung der Schule, Zahl und
 Zeitraum der Meldungen, Handfestlegung, Datum der Anfrage bei der Schule.
@@ -21,10 +22,18 @@ Keine Namen, keine Mailadressen, keine IP-Adressen.
    `SCHULSTATUS_ADMIN_KEY` (ein langes Zufallswort, z. B. 40 Zeichen).
 3. Inhalt von `github-workflow.yml` als `.github/workflows/schulstatus.yml`
    auf main anlegen.
-4. Actions → „Schulstatus“ → Run workflow → Aktion „ausrollen“.
+4. Actions → „Schulstatus“ → Run workflow (rollt aus).
 
-Danach zeigt „uebersicht“ alle Schulen mit Freigabe-Link, „setzen“ legt
-einen Zustand von Hand fest.
+## Übersicht und Handfestlegung
+
+Im Browser: `https://schulkompass-schulstatus.rideguide-family-2026.workers.dev/admin`.
+Der Browser fragt nach einer Anmeldung: Benutzername beliebig, Passwort =
+`SCHULSTATUS_ADMIN_KEY`. Die Seite zeigt je Schule Zustand, Meldungen,
+abweichende Kennungen und bei „in Vorbereitung“ den Freigabe-Link; darunter
+lässt sich ein Zustand festlegen oder die Handfestlegung aufheben.
+
+Bewusst nicht im GitHub-Workflow: Das Repo ist öffentlich, Actions-Protokolle
+kann dort jeder lesen.
 
 ## Einrichten von Hand
 

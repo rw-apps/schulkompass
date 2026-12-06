@@ -4,12 +4,15 @@
 // - Variable CLIENT_ID (App-Kennung bei Microsoft, für den Freigabe-Link)
 // - optional EMAIL (send_email) und DIGEST_TO für die Wochenübersicht
 import {
-  STATES,
   RESULTS,
+  adminPage,
   applyReport,
+  applySetting,
   digest,
+  isAdmin,
   isSchool,
   overview,
+  parseSetting,
   sinceOf,
   stateOf,
 } from './logic.js';
@@ -21,8 +24,41 @@ const json = (body, status = 200) =>
   });
 
 const admin = (req, env) =>
-  !!env.ADMIN_KEY &&
-  req.headers.get('authorization') === `Bearer ${env.ADMIN_KEY}`;
+  isAdmin(req.headers.get('authorization'), env.ADMIN_KEY);
+
+// Seite nie zwischenspeichern, nie einbetten, keine Skripte.
+const PAGE_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'x-robots-tag': 'noindex',
+  'x-frame-options': 'DENY',
+  // same-origin, nicht no-referrer: Bei no-referrer schicken Browser beim
+  // Absenden des Formulars „Origin: null“, und die Herkunftsprüfung unten
+  // wiese jede Festlegung ab (Prüfbefund 06.12.26).
+  'referrer-policy': 'same-origin',
+  'content-security-policy':
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+};
+
+const askLogin = () =>
+  new Response('Anmeldung nötig', {
+    status: 401,
+    headers: {
+      'www-authenticate': 'Basic realm="Schulstatus", charset="UTF-8"',
+      'cache-control': 'no-store',
+    },
+  });
+
+async function saveSetting(env, setting) {
+  const key = `s:${setting.schule}`;
+  const rec = applySetting(
+    await env.SCHULSTATUS.get(key, 'json'),
+    setting,
+    new Date(),
+  );
+  await env.SCHULSTATUS.put(key, JSON.stringify(rec));
+  return rec;
+}
 
 async function all(env) {
   const out = [];
@@ -75,20 +111,50 @@ export default {
 
     if (req.method === 'PUT' && path === '/status') {
       if (!admin(req, env)) return json({ fehler: 'zugriff' }, 401);
-      const { schule, zustand, angefragt } = (await req.json()) ?? {};
-      if (!isSchool(schule)) return json({ fehler: 'schule' }, 400);
-      const key = `s:${schule}`;
-      const rec = (await env.SCHULSTATUS.get(key, 'json')) ?? {};
-      if (zustand === null) {
-        delete rec.hand;
-        delete rec.handSeit;
-      } else if (STATES.includes(zustand)) {
-        rec.hand = zustand;
-        rec.handSeit = new Date().toISOString();
+      let body;
+      try {
+        body = await req.json();
+      } catch {
+        return json({ fehler: 'json' }, 400);
       }
-      if (typeof angefragt === 'string') rec.angefragt = angefragt;
-      await env.SCHULSTATUS.put(key, JSON.stringify(rec));
+      const setting = parseSetting(body ?? {});
+      if (!setting) return json({ fehler: 'eingabe' }, 400);
+      const rec = await saveSetting(env, setting);
       return json({ ok: true, zustand: stateOf(rec) });
+    }
+
+    if (path === '/admin' && (req.method === 'GET' || req.method === 'POST')) {
+      if (!admin(req, env)) return askLogin();
+      if (req.method === 'POST') {
+        // Schutz gegen fremde Seiten, die ein Formular hierher schicken: Der
+        // Browser hängt die gespeicherte Anmeldung sonst mit an.
+        if (req.headers.get('origin') !== url.origin) {
+          return new Response('Herkunft', { status: 403 });
+        }
+        let form;
+        try {
+          form = await req.formData();
+        } catch {
+          return new Response('Formular', { status: 400 });
+        }
+        const setting = parseSetting({
+          schule: form.get('schule') ?? undefined,
+          zustand: form.get('zustand') ?? undefined,
+          angefragt:
+            form.get('ohneAnfrage') === '1'
+              ? null
+              : (form.get('angefragt') ?? undefined),
+        });
+        if (!setting) return new Response('Eingabe ungültig', { status: 400 });
+        await saveSetting(env, setting);
+        return new Response(null, {
+          status: 303,
+          headers: { location: '/admin', 'cache-control': 'no-store' },
+        });
+      }
+      return new Response(adminPage(overview(await all(env), env.CLIENT_ID)), {
+        headers: PAGE_HEADERS,
+      });
     }
 
     return json({ fehler: 'unbekannt' }, 404);
