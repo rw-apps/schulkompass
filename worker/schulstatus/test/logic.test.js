@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyReport,
+  consentLink,
+  CONSUMER_TENANT,
+  digest,
+  isSchool,
+  overview,
+  stateOf,
+} from '../src/logic.js';
+
+const T = '11111111-2222-3333-4444-555555555555';
+const d = (s) => new Date(`${s}T10:00:00Z`);
+
+test('Meldungen: Freigabe nur nach Anmeldung, Rücksetzen, Hand vor', () => {
+  let r = applyReport(undefined, { ergebnis: 'freigabe-fehlt', tenant: T }, d('2026-12-01'));
+  assert.equal(stateOf(r), 'pending');
+  assert.equal(r.tenant, T);
+  assert.equal(r.meldungen, 1);
+  r = applyReport(r, { ergebnis: 'angemeldet' }, d('2026-12-05'));
+  assert.equal(stateOf(r), 'released');
+  assert.equal(r.freigegeben, '2026-12-05');
+  assert.equal(r.erste, '2026-12-01');
+  r = applyReport(r, { ergebnis: 'freigabe-fehlt' }, d('2026-12-06'));
+  assert.equal(stateOf(r), 'pending');
+  assert.equal(r.freigegeben, undefined);
+  r = { ...r, hand: 'none' };
+  r = applyReport(r, { ergebnis: 'angemeldet' }, d('2026-12-07'));
+  assert.equal(stateOf(r), 'none');
+  assert.equal(r.meldungen, 4);
+});
+
+test('Privat-Verzeichnis und Unsinn werden nicht als Kennung übernommen', () => {
+  const r = applyReport(undefined, { ergebnis: 'freigabe-fehlt', tenant: CONSUMER_TENANT }, d('2026-12-01'));
+  assert.equal(r.tenant, undefined);
+  const q = applyReport(undefined, { ergebnis: 'freigabe-fehlt', tenant: 'x' }, d('2026-12-01'));
+  assert.equal(q.tenant, undefined);
+});
+
+test('Schulnummer und Übersicht', () => {
+  assert.ok(isSchool('1001'));
+  assert.ok(!isSchool('10a1'));
+  assert.ok(!isSchool('1234567'));
+  assert.ok(!isSchool(1001));
+  const rows = overview(
+    [
+      ['1001', { zustand: 'released', meldungen: 9 }],
+      ['1002', { zustand: 'pending', meldungen: 2, tenant: T, erste: '2026-12-01' }],
+      ['1003', { zustand: 'pending', meldungen: 5, tenant: T, erste: '2026-11-20', angefragt: '2026-12-02' }],
+    ],
+    'app',
+  );
+  assert.deepEqual(rows.map((r) => r.schule), ['1003', '1002', '1001']);
+  assert.equal(rows[1].freigabeLink, consentLink(T, 'app'));
+  assert.equal(rows[2].freigabeLink, null);
+  const text = digest(rows);
+  assert.match(text, /noch nicht angefragt: 1/);
+  assert.match(text, /Schule 1002: 2 Meldungen seit 2026-12-01/);
+  assert.match(text, /Schule 1003: angefragt am 2026-12-02/);
+});
