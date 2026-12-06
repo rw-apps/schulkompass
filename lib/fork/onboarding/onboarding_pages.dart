@@ -234,8 +234,14 @@ class AccountAddedPage extends StatefulWidget {
     this.mails = const [],
     this.mailOffered = const [],
     this.mailStatus = const [],
+    this.mailSchools = const [],
     this.onCheckMail,
   });
+
+  /// Schulnummer je Konto: Ergibt Prüfen „in Vorbereitung“, gilt das gleich
+  /// für Geschwister derselben Schule auf dieser Seite (Prüfbefund
+  /// 06.12.26). Leer = nur das geprüfte Konto.
+  final List<String> mailSchools;
 
   /// Schulstatus je Konto (school_status.dart, Entwurf status-1, abgenommen
   /// 06.12.26): freigegeben „Verbinden“, in Vorbereitung ohne Link,
@@ -300,6 +306,20 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
     for (var i = 0; i < widget.accounts.length; i++)
       i < widget.mailStatus.length ? widget.mailStatus[i] : SchoolMail.released,
   ];
+
+  /// Zustand für Konto [i] und alle anderen derselben Schule setzen.
+  void _sameSchool(int i, SchoolMail s) {
+    final schools = widget.mailSchools;
+    for (var j = 0; j < _status.length; j++) {
+      final same =
+          j == i ||
+          (i < schools.length &&
+              j < schools.length &&
+              schools[i].isNotEmpty &&
+              schools[j] == schools[i]);
+      if (same) _status[j] = s;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -380,9 +400,9 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
                 switch (r) {
                   case MailCheckConnected(:final address):
                     _mails[i] = address;
-                    _status[i] = SchoolMail.released;
+                    _sameSchool(i, SchoolMail.released);
                   case MailCheckPending():
-                    _status[i] = SchoolMail.pending;
+                    _sameSchool(i, SchoolMail.pending);
                   // Kein Microsoft gilt nur für diese Adresse, nicht für
                   // die Schule: „Prüfen“ bleibt (andere Adresse möglich).
                   case MailCheckNone() || MailCheckRetry() || null:
@@ -402,7 +422,7 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
           if (mounted) {
             setState(() {
               if (mail == null && isMailConsentMissing(e)) {
-                _status[i] = SchoolMail.pending;
+                _sameSchool(i, SchoolMail.pending);
               } else {
                 _mailErrors[i] = mail != null ? '$e' : mailConnectError(t, e);
               }

@@ -1021,7 +1021,7 @@
   "mailOnbLine": "School parent address",
   "mailOnbConnect": "Connect",
   "mailOnbHint": "If the school set up a parent address, the app shows its emails under Messages too. “In preparation”: Schulkompass sorts out the approval with the school – you don't need to do anything. You can also do this later in Settings.",
-  "mailNeedsAdmin": "Your school has to approve Schulkompass at Microsoft once. Schulkompass asks the school on behalf of all families – you don't need to do anything. The app lets you know as soon as it works.",
+  "mailNeedsAdmin": "Your school has to approve Schulkompass at Microsoft once. Schulkompass asks the school on behalf of all families – you don't need to do anything. As soon as it works, the child shows “Connect”.",
   "mailOnbPending": "Parent address: in preparation",
   "mailOnbCheck": "Parent address from the school?",
   "mailOnbCheckAction": "Check",

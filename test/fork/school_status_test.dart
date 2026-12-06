@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
@@ -7,7 +9,8 @@ import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/mail_access.dart';
 import 'package:lanis/fork/mail/mail_store.dart';
 import 'package:lanis/fork/mail/school_status.dart';
-import 'package:lanis/fork/notify/notify_task.dart' show schoolReadyItems;
+import 'package:lanis/fork/notify/notify_task.dart'
+    show schoolReadyItems, summaryTopicsFor;
 import 'package:lanis/fork/onboarding/onboarding_pages.dart';
 import 'package:lanis/fork/ui/settings/mail_check_sheet.dart';
 import 'package:liblanis/liblanis.dart';
@@ -36,17 +39,40 @@ void main() {
       expect(s.of('1001'), SchoolMail.unknown);
       s.observe('1001', SchoolMail.pending, now: DateTime(2026, 12, 1));
       expect(s.of('1001'), SchoolMail.pending);
-      // Dienst kennt die Freigabe schon (jünger): freigegeben.
-      s.fromServer('1001', SchoolMail.released, now: DateTime(2026, 12, 2));
+      // Dienst kennt die Freigabe seit dem 2.12. (jünger): freigegeben.
+      s.fromServer(
+        '1001',
+        SchoolMail.released,
+        since: DateTime(2026, 12, 2),
+        now: DateTime(2026, 12, 2, 12),
+      );
       expect(s.of('1001'), SchoolMail.released);
-      expect(s.releasedSince('1001'), DateTime(2026, 12, 2));
-      // Gerät sieht danach eine entzogene Freigabe: in Vorbereitung.
+      expect(s.releasedSince('1001'), DateTime(2026, 12, 2, 12));
+      // Gerät sieht danach eine entzogene Freigabe: in Vorbereitung, auch
+      // wenn ein späterer Abruf noch die alte Freigabe liefert.
       s.observe('1001', SchoolMail.pending, now: DateTime(2026, 12, 3));
+      s.fromServer(
+        '1001',
+        SchoolMail.released,
+        since: DateTime(2026, 12, 2),
+        now: DateTime(2026, 12, 4),
+      );
       expect(s.of('1001'), SchoolMail.pending);
       expect(s.releasedSince('1001'), isNull);
       // Leere Schulnummer: nichts.
       s.observe('', SchoolMail.released);
       expect(s.of(''), SchoolMail.unknown);
+    });
+
+    test('„unbekannt“ vom Dienst überschreibt keine eigene Beobachtung', () {
+      final s = SchoolStatusStore(memSettings())
+        ..observe('1001', SchoolMail.released, now: DateTime(2026, 12, 1));
+      s.fromServer('1001', SchoolMail.unknown, now: DateTime(2026, 12, 2));
+      expect(s.of('1001'), SchoolMail.released);
+      expect(s.releasedSince('1001'), DateTime(2026, 12, 1));
+      // Ohne Änderungszeit gewinnt der Dienst (er führt alle Geräte).
+      s.fromServer('1001', SchoolMail.pending, now: DateTime(2026, 12, 3));
+      expect(s.of('1001'), SchoolMail.pending);
     });
 
     test('Freigabe-Zeitpunkt bleibt bei erneuter Bestätigung', () {
@@ -64,6 +90,22 @@ void main() {
       expect(mailDomain('@example.org'), isNull);
       expect(mailDomain('a@localhost'), isNull);
       expect(mailDomain('a@exa mple.org'), isNull);
+      expect(mailDomain('a@schule-müller.example'), 'schule-müller.example');
+    });
+
+    test('tokenTenant liest tid, sonst null', () {
+      String jwt(Map<String, Object> body) =>
+          'x.${base64Url.encode(utf8.encode(jsonEncode(body))).replaceAll('=', '')}.y';
+      expect(tokenTenant(jwt({'tid': tenant})), tenant);
+      expect(tokenTenant(jwt({'oid': 'x'})), isNull);
+      expect(tokenTenant('kein-token'), isNull);
+    });
+
+    test('Freischalten nur mit Statusdienst', () {
+      // Die Texte versprechen „Schulkompass fragt gesammelt an“ und „steht
+      // beim Kind Verbinden“ – ohne Dienst stimmt beides nicht (Prüfbefund
+      // 06.12.26).
+      expect(!mailPublic || schoolStatusBase.isNotEmpty, isTrue);
     });
 
     test('Microsoft-Schule: Kennung aus dem Aussteller', () async {
@@ -290,6 +332,22 @@ void main() {
       expect(find.text(de.mailOnbCheck), findsNothing);
     });
 
+    testWidgets('Einstieg: Geschwister derselben Schule folgen', (t) async {
+      await pump(
+        t,
+        AccountAddedPage(
+          accounts: const ['Schule 3 · Mia', 'Schule 3 · Ida'],
+          onConnectMail: (i) async => null,
+          onCheckMail: (i) async => const MailCheckPending(),
+          mailStatus: const [SchoolMail.unknown, SchoolMail.unknown],
+          mailSchools: const ['1003', '1003'],
+        ),
+      );
+      await t.tap(find.text(de.mailOnbCheckAction).first);
+      await t.pumpAndSettle();
+      expect(find.text(de.mailOnbPending), findsNWidgets(2));
+    });
+
     testWidgets('Einstieg: kein Microsoft lässt „Prüfen“ stehen, '
         'verbunden zeigt die Adresse', (t) async {
       final results = <MailCheckOutcome?>[
@@ -382,7 +440,7 @@ void main() {
     Map<int, List<String>> lines(DateTime now) => {
       for (final e in schoolReadyItems(
         accounts: const [1, 2, 3, 4],
-        parents: const {1, 2, 3},
+        offered: const {1, 2, 3},
         schools: const {1: '1001', 2: '1002', 3: '1001', 4: '1001'},
         mail: mail,
         status: status,
@@ -397,8 +455,15 @@ void main() {
       1: ['Kind 1: ${de.summarySchoolReady}'],
       2: <String>[], // in Vorbereitung
       3: <String>[], // schon verbunden
-      4: <String>[], // kein Elternkonto
+      4: <String>[], // Lehrkraft (nicht angeboten)
     });
     expect(lines(DateTime(2026, 12, 9))[1], isEmpty);
+  });
+
+  test('Quelle „school“ übersteht das Aufräumen (Schalter Nachrichten)', () {
+    final acc = memSettings();
+    expect(summaryTopicsFor(acc), contains('school'));
+    acc.setBool('notification-nachrichten.php', false);
+    expect(summaryTopicsFor(acc), isNot(contains('school')));
   });
 }

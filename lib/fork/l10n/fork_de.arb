@@ -2459,7 +2459,7 @@
   "mailOnbLine": "Elternadresse der Schule",
   "mailOnbConnect": "Verbinden",
   "mailOnbHint": "Hat die Schule eine Elternadresse eingerichtet, zeigt die App deren Mails mit unter Nachrichten. „In Vorbereitung“: Schulkompass klärt die Freigabe mit der Schule – du musst nichts tun. Geht auch später in den Einstellungen.",
-  "mailNeedsAdmin": "Deine Schule muss Schulkompass einmal bei Microsoft freigeben. Schulkompass fragt das gesammelt bei der Schule an – du musst nichts tun. Sobald es geht, sagt dir die App Bescheid.",
+  "mailNeedsAdmin": "Deine Schule muss Schulkompass einmal bei Microsoft freigeben. Schulkompass fragt das gesammelt bei der Schule an – du musst nichts tun. Sobald es geht, steht beim Kind „Verbinden“.",
   "mailOnbPending": "Elternadresse: in Vorbereitung",
   "mailOnbCheck": "Elternadresse von der Schule?",
   "mailOnbCheckAction": "Prüfen",

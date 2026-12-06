@@ -20,6 +20,9 @@ export const CONSUMER_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
 /** Gültiger Zustand: Handfestlegung vor Beobachtung. */
 export const stateOf = (rec) => rec?.hand ?? rec?.zustand ?? 'unknown';
 
+/** Seit wann der gültige Zustand gilt (ISO-Zeit), für den Vorrang in der App. */
+export const sinceOf = (rec) => (rec?.hand ? rec.handSeit : rec?.geaendert) ?? null;
+
 /**
  * Meldung eines Geräts einarbeiten; liefert den neuen Eintrag.
  * Regeln (Konzept, Abschnitt Automatik):
@@ -27,13 +30,26 @@ export const stateOf = (rec) => rec?.hand ?? rec?.zustand ?? 'unknown';
  * - an der Freigabe gescheitert setzt auf „in Vorbereitung“ zurück;
  * - eine Handfestlegung bleibt, die Meldung zählt nur.
  */
+//
+// Kennung der Schule: Die erste gültige bleibt. Eine Meldung mit anderer
+// Kennung (jemand prüfte z. B. seine Firmenadresse) zählt nur als
+// „abweichend“ und ändert nichts – sonst kippte eine falsche Eingabe die
+// Schule für alle Familien, und der Freigabe-Link zeigte auf die Firma
+// (Prüfbefund 06.12.26). Grenze: Ist die allererste Meldung die falsche,
+// hilft nur die Handfestlegung.
 export function applyReport(rec, { ergebnis, tenant }, now) {
   const r = { ...(rec ?? {}) };
   const day = now.toISOString().slice(0, 10);
+  const valid = isTenant(tenant) && tenant !== CONSUMER_TENANT;
+  if (valid && r.tenant && r.tenant !== tenant) {
+    r.abweichend = (r.abweichend ?? 0) + 1;
+    return r;
+  }
   r.meldungen = (r.meldungen ?? 0) + 1;
   r.erste ??= day;
   r.letzte = day;
-  if (isTenant(tenant) && tenant !== CONSUMER_TENANT) r.tenant = tenant;
+  if (valid) r.tenant = tenant;
+  const before = r.zustand;
   if (ergebnis === 'angemeldet') {
     if (r.zustand !== 'released') r.freigegeben = day;
     r.zustand = 'released';
@@ -41,6 +57,7 @@ export function applyReport(rec, { ergebnis, tenant }, now) {
     r.zustand = 'pending';
     delete r.freigegeben;
   }
+  if (r.zustand !== before) r.geaendert = now.toISOString();
   return r;
 }
 

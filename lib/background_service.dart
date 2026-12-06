@@ -14,6 +14,7 @@ import 'package:lanis/fork/login_guard.dart';
 import 'package:lanis/fork/notify/notify_keys.dart';
 import 'package:lanis/fork/notify/notify_launch.dart';
 import 'package:lanis/fork/widget/launch_target.dart';
+import 'package:lanis/fork/mail/mail_access.dart' show mailOffered;
 import 'package:lanis/fork/notify/notify_task.dart'
     show forkMailSummary, showForkSummary;
 import 'package:lanis/fork/notify/notify_window.dart';
@@ -357,6 +358,10 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
         container,
         [for (final a in accounts) a.localId],
         parents: _parentIds(accounts),
+        offered: {
+          for (final a in accounts)
+            if (mailOffered(a.accountType)) a.localId,
+        },
         schools: {for (final a in accounts) a.localId: '${a.schoolID}'},
       );
 

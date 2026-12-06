@@ -7,6 +7,7 @@ import {
   digest,
   isSchool,
   overview,
+  sinceOf,
   stateOf,
 } from '../src/logic.js';
 
@@ -29,6 +30,21 @@ test('Meldungen: Freigabe nur nach Anmeldung, Rücksetzen, Hand vor', () => {
   r = applyReport(r, { ergebnis: 'angemeldet' }, d('2026-12-07'));
   assert.equal(stateOf(r), 'none');
   assert.equal(r.meldungen, 4);
+});
+
+test('andere Kennung ändert nichts, Änderungszeit nur bei Wechsel', () => {
+  let r = applyReport(undefined, { ergebnis: 'freigabe-fehlt', tenant: T }, d('2026-12-01'));
+  assert.equal(r.geaendert, '2026-12-01T10:00:00.000Z');
+  const other = '99999999-2222-3333-4444-555555555555';
+  r = applyReport(r, { ergebnis: 'angemeldet', tenant: other }, d('2026-12-02'));
+  assert.equal(stateOf(r), 'pending');
+  assert.equal(r.abweichend, 1);
+  assert.equal(r.meldungen, 1);
+  r = applyReport(r, { ergebnis: 'freigabe-fehlt', tenant: T }, d('2026-12-03'));
+  assert.equal(r.geaendert, '2026-12-01T10:00:00.000Z');
+  r = applyReport(r, { ergebnis: 'angemeldet', tenant: T }, d('2026-12-04'));
+  assert.equal(sinceOf(r), '2026-12-04T10:00:00.000Z');
+  assert.equal(sinceOf({ ...r, hand: 'none', handSeit: 'h' }), 'h');
 });
 
 test('Privat-Verzeichnis und Unsinn werden nicht als Kennung übernommen', () => {

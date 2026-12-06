@@ -10,6 +10,7 @@ import {
   digest,
   isSchool,
   overview,
+  sinceOf,
   stateOf,
 } from './logic.js';
 
@@ -46,7 +47,7 @@ export default {
       const schule = url.searchParams.get('schule');
       if (!isSchool(schule)) return json({ fehler: 'schule' }, 400);
       const rec = await env.SCHULSTATUS.get(`s:${schule}`, 'json');
-      return json({ zustand: stateOf(rec) });
+      return json({ zustand: stateOf(rec), seit: sinceOf(rec) });
     }
 
     if (req.method === 'POST' && path === '/meldung') {
@@ -78,8 +79,13 @@ export default {
       if (!isSchool(schule)) return json({ fehler: 'schule' }, 400);
       const key = `s:${schule}`;
       const rec = (await env.SCHULSTATUS.get(key, 'json')) ?? {};
-      if (zustand === null) delete rec.hand;
-      else if (STATES.includes(zustand)) rec.hand = zustand;
+      if (zustand === null) {
+        delete rec.hand;
+        delete rec.handSeit;
+      } else if (STATES.includes(zustand)) {
+        rec.hand = zustand;
+        rec.handSeit = new Date().toISOString();
+      }
       if (typeof angefragt === 'string') rec.angefragt = angefragt;
       await env.SCHULSTATUS.put(key, JSON.stringify(rec));
       return json({ ok: true, zustand: stateOf(rec) });

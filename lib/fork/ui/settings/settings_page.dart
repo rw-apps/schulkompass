@@ -437,11 +437,16 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                           ),
                         ],
                         SchoolMail.pending => [
+                          // Antippen prüft erneut – der Ausweg, falls eine
+                          // falsche Eingabe (z. B. die Firmenadresse) die
+                          // Schule auf „in Vorbereitung“ gesetzt hat
+                          // (Prüfbefund 06.12.26).
                           SettingsRow(
                             icon: Icons.schedule,
                             label: t.mailOnbPending,
                             detail: t.mailPendingDetail,
                             chevron: false,
+                            onTap: () => Navigator.of(sheet).pop('mail-check'),
                           ),
                         ],
                         SchoolMail.unknown => [

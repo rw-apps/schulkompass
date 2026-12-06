@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,8 @@ import 'package:liblanis/liblanis.dart'
     show AccountType, sharedOverAccountSettingsProvider;
 
 import '../l10n/l10n.dart';
-import '../notify/summary.dart' show dropSummaryItems, mailSummaryPrefix;
+import '../notify/summary.dart'
+    show dropSummaryItems, mailSummaryPrefix, putSummaryItems;
 import 'mail_graph.dart';
 import 'mail_store.dart';
 import 'ms_mail.dart';
@@ -80,12 +82,22 @@ Future<String?> connectMailbox(
     rethrow;
   }
   if (c == null) return null;
-  if (status != null) {
-    await status.report(school!, SchoolReport.signedIn, tenant: tenant);
+  // Gemeldet wird nur, wenn das angemeldete Konto zur geprüften Schule
+  // gehört (Kennung im Token, tid): Wählt jemand auf der Microsoft-Seite
+  // trotz vorausgefüllter Adresse ein anderes Konto (etwa das der Firma),
+  // stünde die Schule sonst für alle Familien als freigegeben da
+  // (Prüfbefund 06.12.26). Ohne erwartete Kennung (Verbinden bei
+  // freigegebener Schule) geht die aus dem Token mit.
+  final tid = tokenTenant(c.accessToken);
+  if (status != null && (tenant == null || tid == null || tid == tenant)) {
+    await status.report(school!, SchoolReport.signedIn, tenant: tid ?? tenant);
   }
   if (expect != null && c.address != expect) throw MailOtherAccount(c.address);
   final graph = mailGraphOf(ref);
   await graph.store.link(accountId, c.address, c.refreshToken);
+  // „E-Mails der Schule jetzt verfügbar“ hat sich erledigt (Quelle
+  // `<Konto>/school`, notify_task.dart forkSchoolReady).
+  putSummaryItems(graph.store.settings, '$accountId/school', const []);
   graph.prime(c.address, c.accessToken, c.until);
   return c.address;
 }
@@ -148,6 +160,22 @@ bool isMailConsentMissing(Object e) {
   return d.contains('AADSTS90094') ||
       d.contains('AADSTS90095') ||
       d.contains('AADSTS65001');
+}
+
+/// Kennung des Microsoft-Verzeichnisses (tid) aus einem Zugriffstoken;
+/// null, wenn es sich nicht lesen lässt. Nur zum Vergleich mit der
+/// geprüften Schule, nie zur Prüfung der Echtheit (das tut Microsoft).
+String? tokenTenant(String token) {
+  try {
+    final parts = token.split('.');
+    if (parts.length < 2) return null;
+    final body = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+    final j = jsonDecode(body);
+    final tid = j is Map ? j['tid'] : null;
+    return tid is String ? tid : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Schulstatus-Dienst mit dem Gerätespeicher (school_status.dart).

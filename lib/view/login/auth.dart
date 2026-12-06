@@ -6,6 +6,7 @@ import 'package:liblanis/liblanis.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/mail_access.dart';
+import 'package:lanis/fork/mail/school_status.dart' show SchoolMail;
 import 'package:lanis/fork/ui/settings/mail_check_sheet.dart';
 import 'package:lanis/fork/onboarding/onboarding_kit.dart';
 import 'package:lanis/fork/class_choice.dart' show storeClass;
@@ -274,8 +275,8 @@ class LoginFormState extends ConsumerState<LoginForm> {
           ? await detectSetupClass(ref)
           : null;
       // Schulstatus beim Dienst nachsehen, solange der Ladedialog steht
-      // (höchstens 5 s, SchoolStatusService); ohne Dienst nur, was dieses
-      // Gerät schon gesehen hat.
+      // (je 5 s für Verbindung und Antwort, SchoolStatusService); ohne
+      // Dienst sofort, nur was dieses Gerät schon gesehen hat.
       if (ok && firstSetup && mailPublic) {
         await schoolStatusOf(ref).refresh('$schoolId');
       }
@@ -425,13 +426,13 @@ class LoginFormState extends ConsumerState<LoginForm> {
       connectMailbox(ref, _setup[i].id, school: _schools[i]);
 
   /// Prüfen-Blatt (mail_check_sheet.dart, Entwürfe status-2 bis status-4).
-  Future<MailCheckOutcome?> _checkMail(int i) {
+  Future<MailCheckOutcome?> _checkMail(int i) async {
     final e = _setup[i];
     final t = context.t;
     final name = e.cls.kidName.isNotEmpty
         ? e.cls.kidName
         : _added[i].split(' · ').last;
-    return showMailCheckSheet(
+    final r = await showMailCheckSheet(
       context,
       kidName: name,
       school: e.school,
@@ -444,6 +445,15 @@ class LoginFormState extends ConsumerState<LoginForm> {
         address: a,
       ),
     );
+    if (r != null || !mounted) return r;
+    // Weggewischt, während die Prüfung lief: Das Ergebnis steht dann im
+    // Gerätespeicher (verbundene Adresse, Schulstatus), nicht im Blatt
+    // (Prüfbefund 06.12.26).
+    final linked = mailStoreOf(ref).of(e.id).firstOrNull?.address;
+    if (linked != null) return MailCheckConnected(linked);
+    return schoolStatusOf(ref).store.of(_schools[i]) == SchoolMail.pending
+        ? const MailCheckPending()
+        : null;
   }
 
   /// Trennen über die zentrale Stelle (forgetMailbox: Zuordnung, Token,
@@ -474,6 +484,7 @@ class LoginFormState extends ConsumerState<LoginForm> {
         mailStatus: [
           for (final school in _schools) schoolStatusOf(ref).store.of(school),
         ],
+        mailSchools: List.of(_schools),
         onCheckMail: mailPublic ? _checkMail : null,
       ),
     ),

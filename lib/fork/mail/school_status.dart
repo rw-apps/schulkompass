@@ -52,10 +52,16 @@ SchoolMail? _parse(Object? v) => switch (v) {
 };
 
 /// Zustand je Schulnummer auf dem Gerät. Zwei Quellen: die letzte Antwort
-/// des Dienstes ('s', mit Abrufzeit 't') und die eigene Beobachtung ('o',
-/// mit Zeit 'u'). Die jüngere gilt. Ursache: Der Dienst kann eine Freigabe
-/// kennen, die dieses Gerät noch nicht gesehen hat – und umgekehrt sieht
-/// ein Gerät eine entzogene Freigabe, bevor der Dienst sie kennt.
+/// des Dienstes ('s', mit dem Zeitpunkt, seit dem der Dienst diesen Zustand
+/// führt, 'z') und die eigene Beobachtung ('o', mit Zeit 'u').
+///
+/// Vorrang: „unbekannt“ vom Dienst überschreibt nie eine eigene Beobachtung
+/// – sonst verlöre ein Gerät, dessen Meldung nicht ankam (offline,
+/// Zeitlimit), sein selbst gesehenes Ergebnis (Prüfbefund 06.12.26).
+/// Sonst gilt die jüngere Aussage, verglichen am Änderungszeitpunkt des
+/// Dienstes, nicht an der Abrufzeit (jeder Abruf wäre sonst jünger als
+/// jede Beobachtung). Ohne Änderungszeitpunkt gewinnt der Dienst: Er führt
+/// die Meldungen aller Geräte zusammen.
 ///
 /// Zusätzlich: Wann die Schule auf diesem Gerät zuerst „freigegeben“ wurde
 /// ('r') – für die einmalige Zeile in der Sammelmeldung
@@ -91,13 +97,14 @@ class SchoolStatusStore {
     if (e == null) return SchoolMail.unknown;
     final server = _parse(e['s']);
     final own = _parse(e['o']);
-    if (server == null) return own ?? SchoolMail.unknown;
+    if (server == null || server == SchoolMail.unknown) {
+      return own ?? SchoolMail.unknown;
+    }
     if (own == null) return server;
-    final ts = _time(e['t']);
+    final since = _time(e['z']);
     final tu = _time(e['u']);
-    if (ts == null) return own;
-    if (tu == null) return server;
-    return tu.isAfter(ts) ? own : server;
+    if (since == null || tu == null) return server;
+    return tu.isAfter(since) ? own : server;
   }
 
   /// Seit wann die Schule auf diesem Gerät als freigegeben gilt; null =
@@ -118,15 +125,24 @@ class SchoolStatusStore {
     _fixReleased(school, before, at);
   }
 
-  /// Antwort des Dienstes.
-  void fromServer(String school, SchoolMail status, {DateTime? now}) {
+  /// Antwort des Dienstes; [since]: seit wann er diesen Zustand führt.
+  void fromServer(
+    String school,
+    SchoolMail status, {
+    DateTime? since,
+    DateTime? now,
+  }) {
     if (school.isEmpty) return;
     final at = now ?? DateTime.now();
     final m = _all();
     final before = of(school);
     final e = m.putIfAbsent(school, () => {});
     e['s'] = status.name;
-    e['t'] = at.toIso8601String();
+    if (since != null) {
+      e['z'] = since.toIso8601String();
+    } else {
+      e.remove('z');
+    }
     _save(m);
     _fixReleased(school, before, at);
   }
@@ -179,7 +195,10 @@ class SchoolStatusService {
       );
       final d = r.data;
       final s = d is Map ? _parse(d['zustand']) : null;
-      if (s != null) store.fromServer(school, s);
+      final since = d is Map && d['seit'] is String
+          ? DateTime.tryParse(d['seit'] as String)
+          : null;
+      if (s != null) store.fromServer(school, s, since: since);
     } catch (e) {
       debugPrint('Schulstatus nicht abrufbar: ${e.runtimeType}');
     }
@@ -217,7 +236,14 @@ String? mailDomain(String address) {
   final at = a.lastIndexOf('@');
   if (at <= 0 || at == a.length - 1) return null;
   final d = a.substring(at + 1);
-  if (!RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$').hasMatch(d)) return null;
+  // Auch Umlaut-Domains (schule-müller.de); Microsoft bekommt sie kodiert
+  // (Uri.encodeComponent in microsoftTenantOf).
+  if (!RegExp(
+    r'^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$',
+    unicode: true,
+  ).hasMatch(d)) {
+    return null;
+  }
   return d;
 }
 

@@ -725,6 +725,11 @@ Set<String> summaryTopicsFor(TypedSettings account) {
     // Schalter für Nachrichten: Für Eltern ist beides „Post von der Schule“,
     // ein eigener Schalter wäre eine Zeile mehr ohne Nutzen (03.12.26).
     if (account.getBool('notification-nachrichten.php') ?? true) 'mail',
+    // „E-Mails der Schule jetzt verfügbar“ (Quelle `<Konto>/school`,
+    // forkSchoolReady): derselbe Schalter. Ohne Eintrag hier räumte
+    // pruneSummarySources die Zeile vor dem Zeigen wieder ab (Prüfbefund
+    // 06.12.26).
+    if (account.getBool('notification-nachrichten.php') ?? true) 'school',
     'meals',
   };
 }
@@ -742,23 +747,32 @@ Future<void> forkMailSummary(
   ProviderContainer container,
   List<int> accounts, {
   Set<int> parents = const {},
+  Set<int> offered = const {},
   Map<int, String> schools = const {},
 }) async {
   try {
     final shared = container.read(sharedOverAccountSettingsProvider);
     final store = MailStore(shared);
-    if (mailPublic) {
-      await forkSchoolReady(
-        container,
-        accounts,
-        parents: parents,
-        schools: schools,
-      );
-    }
+    // Gleichzeitig mit dem Mailabruf, eigenes Zeitlimit und eigener
+    // Fehlerfang: Der Statusdienst ist Komfort und darf weder das
+    // Zeitbudget (iOS 30 s) noch die Mail-Zeilen kosten (Prüfbefund
+    // 06.12.26).
+    final ready = mailPublic
+        ? forkSchoolReady(
+            container,
+            accounts,
+            parents: parents,
+            offered: offered,
+            schools: schools,
+          ).timeout(const Duration(seconds: 6)).catchError((Object e) {
+            backgroundLogger.w('Schulstatus: ${e.runtimeType}');
+          })
+        : Future<void>.value();
     if (store.accounts().isEmpty) {
       for (final id in accounts) {
         putSummaryItems(shared, '$id/mail', const []);
       }
+      await ready;
       return;
     }
     final db = container.read(lanisDatabaseProvider);
@@ -771,7 +785,10 @@ Future<void> forkMailSummary(
             parent: parents.contains(id),
           ),
     };
-    if (owners.isEmpty) return;
+    if (owners.isEmpty) {
+      await ready;
+      return;
+    }
     String? chosen;
     try {
       chosen = shared.getString(languageKey);
@@ -790,23 +807,27 @@ Future<void> forkMailSummary(
     for (final e in r.entries) {
       putSummaryItems(shared, '${e.key}/mail', e.value);
     }
+    await ready;
   } catch (e) {
     backgroundLogger.w('Elternadressen: ${e.runtimeType}');
   }
 }
 
 /// Zeile „E-Mails der Schule jetzt verfügbar“ (Konzept 06.12.26): Für
-/// Elternkonten ohne verbundene Adresse den Schulstatus beim Dienst
+/// Konten, die eine Elternadresse tragen können ([offered]: alle außer
+/// Lehrkräften, mail_access.dart mailOffered), ohne verbundene Adresse den
+/// Schulstatus beim Dienst
 /// nachsehen (school_status.dart); ist die Schule seit höchstens
 /// [schoolReadyDays] Tagen freigegeben, eine Zeile unter `<Konto>/school`.
 /// Klingelt einmal (fester Schlüssel, summary.dart); fällt nach den Tagen
-/// oder mit dem Verbinden weg. Grenze: nur Elternkonten – Schülerkonten
-/// können zwar eine Adresse tragen, bekommen den Hinweis aber nur im
-/// Kindblatt.
+/// oder mit dem Verbinden weg (connectMailbox räumt sie sofort ab).
+/// Grenze: Bei ausgeschalteten Nachrichten-Benachrichtigungen keine Zeile;
+/// dann zeigt nur das Kindblatt „Verbinden“.
 Future<void> forkSchoolReady(
   ProviderContainer container,
   List<int> accounts, {
   Set<int> parents = const {},
+  Set<int> offered = const {},
   Map<int, String> schools = const {},
   SchoolStatusService? service,
   DateTime? now,
@@ -826,13 +847,13 @@ Future<void> forkSchoolReady(
   // Je Schule einmal abfragen, gleichzeitig.
   final wanted = {
     for (final id in accounts)
-      if (parents.contains(id) && store.of(id).isEmpty)
+      if (offered.contains(id) && store.of(id).isEmpty)
         if (schools[id] case final s? when s.isNotEmpty) s,
   };
   await Future.wait([for (final s in wanted) status.refresh(s)]);
   final items = schoolReadyItems(
     accounts: accounts,
-    parents: parents,
+    offered: offered,
     schools: schools,
     mail: store,
     status: status.store,
@@ -841,7 +862,7 @@ Future<void> forkSchoolReady(
     nameOf: (id) => summaryName(
       storedKidName(TypedSettings.account(db, id)),
       multiAccount: accounts.length > 1,
-      parent: true,
+      parent: parents.contains(id),
     ),
     t: t,
     now: at,
@@ -855,7 +876,7 @@ Future<void> forkSchoolReady(
 /// oder leer (leer räumt eine alte Zeile ab).
 Map<int, List<SummaryItem>> schoolReadyItems({
   required List<int> accounts,
-  required Set<int> parents,
+  required Set<int> offered,
   required Map<int, String> schools,
   required MailStore mail,
   required SchoolStatusStore status,
@@ -868,7 +889,7 @@ Map<int, List<SummaryItem>> schoolReadyItems({
     id: [
       if (schools[id] case final school?)
         if (status.releasedSince(school) case final since?)
-          if (parents.contains(id) &&
+          if (offered.contains(id) &&
               mail.of(id).isEmpty &&
               now.difference(since).inDays < schoolReadyDays &&
               wantsMail(id))
