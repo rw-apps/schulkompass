@@ -10,6 +10,7 @@ import '../pinned_page.dart';
 import '../../name_repair.dart' show replacementChar;
 import '../plan/plan_page.dart' show TeacherNameDialog;
 import 'compose_model.dart';
+import '../nav.dart' show KeepOnLaunch;
 
 /// Abfrage und Versand, austauschbar für Tests (kein Portal nötig).
 abstract class ComposeBackend {
@@ -105,7 +106,16 @@ class ComposePage extends StatefulWidget {
   State<ComposePage> createState() => _ComposePageState();
 }
 
-class _ComposePageState extends State<ComposePage> {
+class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
+  /// Eigener Text oder laufendes Senden: nicht durch einen Tipp im Widget
+  /// verwerfen (nav.dart, closeForLaunch).
+  @override
+  bool get keepOnLaunch =>
+      _sending ||
+      _confirming ||
+      _text.text.trim() != (widget.initialText ?? '').trim() ||
+      _subject.text.trim() != (widget.initialSubject ?? '').trim();
+
   /// Gewählte Empfänger: Portal-ID → Anzeigename (Knopf „Senden an …“).
   final _chosen = <String, String>{};
 

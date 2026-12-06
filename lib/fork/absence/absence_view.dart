@@ -20,7 +20,7 @@ import '../data/message_templates.dart' show MessageTemplate, sickNoteTemplate;
 import '../ui/plan/plan_model.dart' show effectiveChoice;
 import '../ui/messages/compose_page.dart'
     show ComposeBackend, ComposePage, portalBackend;
-import '../ui/nav.dart' show pushFullScreen;
+import '../ui/nav.dart' show KeepOnLaunch, pushFullScreen;
 import '../ui/today/kid_hints.dart' show nextSchoolDayFree;
 import '../ui/today/today_from_lanis.dart' show freeDaysFrom;
 import '../ui/today/live_today_page.dart' show openMensa;
@@ -87,7 +87,12 @@ class _AbsenceUi extends ChangeNotifier {
   }
 }
 
-class _AbsencePageState extends ConsumerState<AbsencePage> {
+class _AbsencePageState extends ConsumerState<AbsencePage> with KeepOnLaunch {
+  /// Formular offen oder Senden läuft: nicht durch einen Tipp im Widget
+  /// schließen (nav.dart, closeForLaunch).
+  @override
+  bool get keepOnLaunch => _ui.formMode || _ui.sending;
+
   final _ui = _AbsenceUi();
 
   @override

@@ -10,6 +10,7 @@ import '../../mail/mail_access.dart'
         MailCheckRetry;
 import '../../onboarding/onboarding_kit.dart';
 import '../kit.dart';
+import '../nav.dart' show KeepOnLaunch;
 
 /// Elternadresse prüfen (Entwürfe status-2 bis status-4, abgenommen
 /// 06.12.26): Eltern tippen die Adresse ein, die App prüft bei Microsoft
@@ -64,7 +65,12 @@ class MailCheckSheet extends StatefulWidget {
   State<MailCheckSheet> createState() => _MailCheckSheetState();
 }
 
-class _MailCheckSheetState extends State<MailCheckSheet> {
+class _MailCheckSheetState extends State<MailCheckSheet> with KeepOnLaunch {
+  /// Während der Prüfung läuft die Microsoft-Anmeldung (siehe
+  /// isDismissible oben): nicht durch einen Tipp im Widget schließen.
+  @override
+  bool get keepOnLaunch => _busy;
+
   final _address = TextEditingController();
   bool _busy = false;
   String? _message;

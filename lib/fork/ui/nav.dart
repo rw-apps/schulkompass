@@ -77,3 +77,66 @@ WidgetBuilder _once(
   Widget? built;
   return (c) => built ??= scoped?.scope(page(c)) ?? page(c);
 }
+
+/// Seiten über der App (Wurzel-Navigator), die ein Tipp im Widget oder auf
+/// eine Benachrichtigung nicht schließen darf, samt Prüfung zum Zeitpunkt
+/// des Tipps ([KeepOnLaunch]).
+final _keptOnLaunch = <Route<dynamic>, bool Function()>{};
+
+/// Für Seiten mit Eingaben oder laufendem Senden: Solange [keepOnLaunch]
+/// gilt, schließt ein Tipp im Widget die Seite nicht ([closeForLaunch]).
+///
+/// Ursache (Prüfung 06.12.26): Ein Tipp wählte nur den Reiter unter der
+/// Seite – war die Seite des Caterers oder „Essen“ offen, blieb sie darüber
+/// stehen, und die App sprang scheinbar nirgendwohin. Jetzt schließen
+/// solche Seiten; was Eingaben verlöre oder einen Vorgang abbräche
+/// (Bestellung, Senden, Hochladen), bleibt stehen.
+mixin KeepOnLaunch<T extends StatefulWidget> on State<T> {
+  /// Zum Zeitpunkt des Tipps gefragt, nicht beim Aufbau – getippter Text
+  /// löst nicht immer einen Neuaufbau aus.
+  bool get keepOnLaunch;
+
+  Route<dynamic>? _launchRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = ModalRoute.of(context);
+    if (r == _launchRoute) return;
+    if (_launchRoute case final old?) _keptOnLaunch.remove(old);
+    _launchRoute = r;
+    if (r != null) _keptOnLaunch[r] = () => mounted && keepOnLaunch;
+  }
+
+  @override
+  void dispose() {
+    if (_launchRoute case final r?) _keptOnLaunch.remove(r);
+    super.dispose();
+  }
+}
+
+/// Vor einem Sprung aus Widget oder Benachrichtigung: alles über der Seite
+/// von [context] im Wurzel-Navigator schließen (Seite des Caterers,
+/// „Essen“, Blätter, Rückfragen, Moodle). Bleibt eine Seite mit
+/// [KeepOnLaunch] stehen, liefert es false – dann nicht springen, die
+/// Eingabe bleibt sichtbar.
+///
+/// Absichtlich `pop` statt `maybePop`: Lese-Seiten mit eigenem Zurück
+/// (Webseiten im Verlauf, PopScope canPop: false) würden sonst nie
+/// schließen. Grenze: Eine offene Rückfrage über einer bleibenden Seite
+/// schließt (wie „Abbrechen“).
+bool closeForLaunch(BuildContext context) {
+  final home = ModalRoute.of(context);
+  final nav = Navigator.maybeOf(context, rootNavigator: true);
+  if (home == null || nav == null) return true;
+  var reached = true;
+  nav.popUntil((r) {
+    if (r == home || r.isFirst) return true;
+    if (_keptOnLaunch[r]?.call() ?? false) {
+      reached = false;
+      return true;
+    }
+    return false;
+  });
+  return reached;
+}

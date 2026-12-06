@@ -23,6 +23,7 @@ import '../demo/demo_mode.dart' show demoActive;
 import '../notify/notify_launch.dart'
     show notificationTaps, takeNotificationLaunch;
 import '../ui/live/family.dart';
+import '../ui/nav.dart' show closeForLaunch;
 import 'launch_target.dart';
 
 export 'launch_target.dart';
@@ -159,6 +160,10 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
       if (!known && !waited) return;
       _pending = null;
       _pendingTimer?.cancel();
+      // Erst alles über der App schließen (Seite des Caterers, „Essen“,
+      // Blätter); bleibt eine Eingabe stehen, nicht springen und auch kein
+      // anderes Kind wählen (nav.dart, closeForLaunch; Prüfung 06.12.26).
+      if (!closeForLaunch(context)) return;
       if (id != null && known) family?.onSelect?.call(id);
       // Kind nie gefunden (Konto entfernt, Anmeldung gescheitert): nur
       // „Heute“ – ein Ziel je Kind (Dateispeicher, „Arbeiten & Noten“)

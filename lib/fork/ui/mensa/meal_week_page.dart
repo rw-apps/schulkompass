@@ -85,7 +85,11 @@ class MealWeekPage extends ConsumerStatefulWidget {
   ConsumerState<MealWeekPage> createState() => _MealWeekPageState();
 }
 
-class _MealWeekPageState extends ConsumerState<MealWeekPage> {
+class _MealWeekPageState extends ConsumerState<MealWeekPage> with KeepOnLaunch {
+  /// Während des Bestellens nicht schließen (wie PopScope in build).
+  @override
+  bool get keepOnLaunch => _job != null;
+
   late final DateTime _now = widget.now ?? DateTime.now();
   final _cache = MealCache.instance;
   DateTime? _shown;
