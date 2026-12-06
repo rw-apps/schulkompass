@@ -1025,7 +1025,7 @@
   "mailOnbPending": "Parent address: in preparation",
   "mailOnbCheck": "Parent address from the school?",
   "mailOnbCheckAction": "Check",
-  "mailPendingDetail": "Schulkompass sorts out the approval with the school. You don't need to do anything.",
+  "mailPendingDetail": "Schulkompass sorts out the approval with the school. You don't need to do anything – tap to check a different address.",
   "mailCheckRow": "Check parent address from the school",
   "mailCheckRowDetail": "Only if the school gave you one",
   "mailCheckTitle": "Parent address for {name}",

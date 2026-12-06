@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,6 +9,7 @@ import 'package:liblanis/liblanis.dart'
     show AccountType, sharedOverAccountSettingsProvider;
 
 import '../l10n/l10n.dart';
+import '../ui/language.dart' show languageKey;
 import '../notify/summary.dart'
     show dropSummaryItems, mailSummaryPrefix, putSummaryItems;
 import 'mail_graph.dart';
@@ -97,8 +99,29 @@ Future<String?> connectMailbox(
   final graph = mailGraphOf(ref);
   await graph.store.link(accountId, c.address, c.refreshToken);
   // „E-Mails der Schule jetzt verfügbar“ hat sich erledigt (Quelle
-  // `<Konto>/school`, notify_task.dart forkSchoolReady).
-  putSummaryItems(graph.store.settings, '$accountId/school', const []);
+  // `<Konto>/school`, notify_task.dart forkSchoolReady): aus dem Speicher
+  // und still aus der angezeigten Meldung – sonst stünde sie bis zum
+  // nächsten Hintergrundlauf da (Prüfbefund 06.12.26).
+  final shared = graph.store.settings;
+  putSummaryItems(shared, '$accountId/school', const []);
+  String? chosen;
+  try {
+    chosen = shared.getString(languageKey);
+  } catch (_) {}
+  try {
+    await dropSummaryItems(
+      shared,
+      forkL10nFor(
+        resolveLanguage(
+          chosen,
+          PlatformDispatcher.instance.locale.languageCode,
+        ),
+      ),
+      key: 'm|school-ready:$accountId',
+    );
+  } catch (_) {
+    // Benachrichtigungen nicht verfügbar (Tests, keine Berechtigung).
+  }
   graph.prime(c.address, c.accessToken, c.until);
   return c.address;
 }

@@ -1025,7 +1025,7 @@
   "mailOnbPending": "Veli adresi: hazırlanıyor",
   "mailOnbCheck": "Okuldan veli adresin var mı?",
   "mailOnbCheckAction": "Kontrol et",
-  "mailPendingDetail": "Schulkompass onayı okulla halleder. Senin bir şey yapmana gerek yok.",
+  "mailPendingDetail": "Schulkompass onayı okulla halleder. Senin bir şey yapmana gerek yok – başka bir adresi kontrol etmek için dokun.",
   "mailCheckRow": "Okulun veli adresini kontrol et",
   "mailCheckRowDetail": "Yalnızca okul sana bir adres verdiyse",
   "mailCheckTitle": "{name} için veli adresi",

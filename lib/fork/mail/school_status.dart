@@ -235,13 +235,82 @@ String? mailDomain(String address) {
   final a = address.trim().toLowerCase();
   final at = a.lastIndexOf('@');
   if (at <= 0 || at == a.length - 1) return null;
-  final d = a.substring(at + 1);
-  // Nur ASCII: Umlaut-Domains bräuchten Punycode (xn--…); prozentkodiert
+  final raw = a.substring(at + 1);
+  // Umlaut-Domains (schule-müller.de) in die ASCII-Form „xn--…“
+  // (Punycode, RFC 3492), wie DNS und Microsoft sie kennen – prozentkodiert
   // antwortete Microsoft womöglich mit 400, und das Blatt sagte fälschlich
-  // „kann nicht abrufen“ (Prüfbefund 06.12.26). Grenze: Wer eine
-  // Umlaut-Domain hat, sieht „sieht nicht nach einer Adresse aus“.
+  // „kann nicht abrufen“ (Prüfbefund 06.12.26). Grenze: keine volle
+  // IDNA-Abbildung (nur Kleinschreibung); exotische Zeichen ergeben eine
+  // Domain, die Microsoft nicht kennt – dann „kein Microsoft“.
+  if (!RegExp(
+    r'^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$',
+    unicode: true,
+  ).hasMatch(raw)) {
+    return null;
+  }
+  final d = raw
+      .split('.')
+      .map(
+        (l) => RegExp(r'^[a-z0-9-]+$').hasMatch(l) ? l : 'xn--${punycode(l)}',
+      )
+      .join('.');
   if (!RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$').hasMatch(d)) return null;
   return d;
+}
+
+/// Punycode-Kodierung eines Domain-Teils (RFC 3492, Abschnitt 6.3), ohne
+/// das Präfix „xn--“.
+String punycode(String input) {
+  const base = 36, tMin = 1, tMax = 26, skew = 38, damp = 700;
+  final cps = input.runes.toList();
+  final out = StringBuffer();
+  for (final c in cps) {
+    if (c < 0x80) out.writeCharCode(c);
+  }
+  final basic = out.length;
+  var h = basic;
+  if (basic > 0) out.write('-');
+  String digit(int d) => String.fromCharCode(d < 26 ? 0x61 + d : 0x30 + d - 26);
+  int adapt(int delta, int numPoints, bool first) {
+    var dd = first ? delta ~/ damp : delta ~/ 2;
+    dd += dd ~/ numPoints;
+    var k = 0;
+    while (dd > ((base - tMin) * tMax) ~/ 2) {
+      dd ~/= base - tMin;
+      k += base;
+    }
+    return k + (base - tMin + 1) * dd ~/ (dd + skew);
+  }
+
+  var n = 128, delta = 0, bias = 72;
+  while (h < cps.length) {
+    final m = cps.where((c) => c >= n).reduce((a, b) => a < b ? a : b);
+    delta += (m - n) * (h + 1);
+    n = m;
+    for (final c in cps) {
+      if (c < n) delta++;
+      if (c == n) {
+        var q = delta;
+        for (var k = base; ; k += base) {
+          final t = k <= bias
+              ? tMin
+              : k >= bias + tMax
+              ? tMax
+              : k - bias;
+          if (q < t) break;
+          out.write(digit(t + (q - t) % (base - t)));
+          q = (q - t) ~/ (base - t);
+        }
+        out.write(digit(q));
+        bias = adapt(delta, h + 1, h == basic);
+        delta = 0;
+        h++;
+      }
+    }
+    delta++;
+    n++;
+  }
+  return out.toString();
 }
 
 /// Gehört die Domain [domain] zu einem Microsoft-Schulkonto (Entra)?

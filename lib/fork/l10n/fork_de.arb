@@ -2463,7 +2463,7 @@
   "mailOnbPending": "Elternadresse: in Vorbereitung",
   "mailOnbCheck": "Elternadresse von der Schule?",
   "mailOnbCheckAction": "Prüfen",
-  "mailPendingDetail": "Schulkompass klärt die Freigabe mit der Schule. Du musst nichts tun.",
+  "mailPendingDetail": "Schulkompass klärt die Freigabe mit der Schule. Du musst nichts tun – antippen, um eine andere Adresse zu prüfen.",
   "mailCheckRow": "Elternadresse von der Schule prüfen",
   "mailCheckRowDetail": "Nur wenn dir die Schule eine gegeben hat",
   "mailCheckTitle": "Elternadresse für {name}",

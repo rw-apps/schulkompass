@@ -90,7 +90,15 @@ void main() {
       expect(mailDomain('@example.org'), isNull);
       expect(mailDomain('a@localhost'), isNull);
       expect(mailDomain('a@exa mple.org'), isNull);
-      expect(mailDomain('a@schule-müller.example'), isNull);
+      // Punycode wie im Browser (RFC 3492): müller → xn--mller-kva.
+      expect(
+        mailDomain('a@Schule.Müller.example'),
+        'schule.xn--mller-kva.example',
+      );
+      expect(punycode('bücher'), 'bcher-kva');
+      expect(punycode('münchen'), 'mnchen-3ya');
+      expect(punycode('straße'), 'strae-oqa');
+      expect(punycode('üöä'), '4ca9ar');
     });
 
     test('tokenTenant liest tid, sonst null', () {

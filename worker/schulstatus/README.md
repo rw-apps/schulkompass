@@ -11,7 +11,22 @@ Gespeichert wird nur: Zustand, Microsoft-Kennung der Schule, Zahl und
 Zeitraum der Meldungen, Handfestlegung, Datum der Anfrage bei der Schule.
 Keine Namen, keine Mailadressen, keine IP-Adressen.
 
-## Einrichten
+## Einrichten über GitHub (empfohlen)
+
+1. Cloudflare: Mein Profil → API-Tokens → „Token erstellen“ → Vorlage
+   „Cloudflare Workers bearbeiten“. Dazu die Konto-ID (Workers-Übersicht,
+   rechte Spalte).
+2. GitHub, Repo → Settings → Secrets and variables → Actions, drei
+   Geheimnisse: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+   `SCHULSTATUS_ADMIN_KEY` (ein langes Zufallswort, z. B. 40 Zeichen).
+3. Inhalt von `github-workflow.yml` als `.github/workflows/schulstatus.yml`
+   auf main anlegen.
+4. Actions → „Schulstatus“ → Run workflow → Aktion „ausrollen“.
+
+Danach zeigt „uebersicht“ alle Schulen mit Freigabe-Link, „setzen“ legt
+einen Zustand von Hand fest.
+
+## Einrichten von Hand
 
 1. `npx wrangler kv namespace create SCHULSTATUS` und die ID in eine Kopie
    von `wrangler.toml.example` als `wrangler.toml` eintragen.
