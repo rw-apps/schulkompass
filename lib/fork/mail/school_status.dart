@@ -24,7 +24,8 @@ enum SchoolMail { unknown, pending, released, none }
 /// dieses Gerät selbst gesehen hat ([SchoolStatusStore]). Grenze: Ohne
 /// Dienst erfährt ein Gerät nicht, dass eine andere Familie die Freigabe
 /// schon festgestellt hat.
-const schoolStatusBase = '';
+const schoolStatusBase =
+    'https://schulkompass-schulstatus.rideguide-family-2026.workers.dev';
 
 /// Meldung eines Geräts an den Statusdienst – nur Schulnummer,
 /// Microsoft-Kennung der Schule und Ergebnis, nie Namen oder Adressen
