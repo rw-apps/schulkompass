@@ -137,6 +137,10 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
     for (final w in _weeks) {
       for (final d in w.days) {
         if (dayDiff(d.day, day) != 0) continue;
+        // Alter Stand (Lesen gescheitert): keine Rückfrage auf Daten von
+        // damals, sondern derselbe Hinweis wie über der Woche (Nachprüfung
+        // 06.12.26). Grenze: Abbestellen geht dann nur beim Caterer.
+        if (!_fresh(w)) return tell(t.mealNotCurrent);
         if (d.state != MealState.ordered) return tell(t.mealCancelNotOrdered);
         // Frist auch gegen die Uhrzeit beim Öffnen der Seite (_now, Prüfung
         // 06.11.26): Nach einem gescheiterten Lesen (onDone kommt auch dann)
@@ -182,13 +186,16 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
   bool _fresh(MealWeek w) =>
       _demo || _readNow.containsKey(schoolWeek(w.start).first);
 
-  /// Gespeicherte und in dieser Ansicht gelesene Wochen, nach Beginn.
+  /// Gespeicherte Wochen, ergänzt um in dieser Ansicht gelesene, die der
+  /// Speicher verdrängt hat. Der Speicher gewinnt: Er kann neuer sein
+  /// (Bestellung auf der Seite des Caterers, MensaPage._remember;
+  /// Nachprüfung 06.12.26 – sonst stand der Tag wieder als offen da).
   List<MealWeek> get _weeks {
     final stored = _entry?.weeks ?? const <MealWeek>[];
     if (_readNow.isEmpty) return stored;
     final by = <DateTime, MealWeek>{
-      for (final w in stored) schoolWeek(w.start).first: w,
       ..._readNow,
+      for (final w in stored) schoolWeek(w.start).first: w,
     };
     return by.values.toList()..sort((a, b) => a.start.compareTo(b.start));
   }

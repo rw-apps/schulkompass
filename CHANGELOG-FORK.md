@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9536** – Essen: kein alter Speiseplan mehr als aktueller
+
+- Ließ sich die laufende Woche nicht lesen, stand der älteste gespeicherte Plan da (im Dezember der vom 9.11.), als wäre er aktuell. Jetzt zeigt „Essen“ den jüngsten gelesenen Stand mit dem Hinweis, dass der Speiseplan gerade nicht lesbar war, und „Details zum Abruf“ für die Fehlersuche.
+- Auf altem Stand kein Bestellen oder Abbestellen in der App; „Beim Caterer bestellen“ öffnet die gewünschte Woche.
+- Zurückgeblätterte Wochen bleiben sichtbar, auch wenn sie älter sind als die drei gespeicherten.
+
 **4.1.0+9535** – Elternadresse: Statusdienst in Betrieb (weiter nur für die Entwicklung)
 
 - Der Statusdienst je Schule läuft und ist in der App eingetragen. Die App fragt ihn erst ab, sobald die Elternadresse freigeschaltet ist; dann erfährt ein Gerät, wenn eine andere Familie die Freigabe der Schule festgestellt hat.
