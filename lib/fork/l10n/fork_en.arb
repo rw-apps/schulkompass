@@ -614,7 +614,7 @@
   "mealMissed": "Order deadline passed",
   "mealSides": "With: {list}",
   "mealLoadFailed": "Couldn't read the menu. The order page shows it.",
-  "mealNotCurrent": "Couldn't read the current week – this is the last week read. The caterer's page shows the current one.",
+  "mealNotCurrent": "Couldn't read the menu just now – this is an earlier saved state. The caterer's page shows the current one.",
   "mealLunch": "Lunch: {dish}",
   "mealClosed": "No meals served",
   "mealUnordered": "No lunch ordered",
