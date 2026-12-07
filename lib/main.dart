@@ -214,7 +214,7 @@ class App extends ConsumerWidget {
           routerConfig: router,
           // Fork: Sprache aus Einstellungen → Darstellung (fork/ui/language.dart);
           // null = wie das Handy.
-          locale: localeFor(ref.watch(languageProvider)),
+          locale: _emergencyLocale(localeFor(ref.watch(languageProvider))),
           // Fork: Schriftgröße für alle Seiten (fork/ui/font_step.dart).
           builder: (context, child) => MediaQuery(
             data: scaledFor(
@@ -317,4 +317,11 @@ Widget errorWidget(FlutterErrorDetails details, {BuildContext? context}) {
       ),
     ),
   );
+}
+
+/// Gewählte Sprache auch für die Notfallansichten (EmergencyText.appLanguage)
+/// – sie laufen ohne die Übersetzungen der App.
+Locale? _emergencyLocale(Locale? l) {
+  EmergencyText.appLanguage = l?.languageCode;
+  return l;
 }

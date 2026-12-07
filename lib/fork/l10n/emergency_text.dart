@@ -1,4 +1,4 @@
-import 'dart:ui' show PlatformDispatcher;
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 
@@ -17,8 +17,8 @@ enum EmergencyText {
   problem('Problem', 'Problem', 'Sorun'),
   copyError(
     'Fehler in die Zwischenablage kopieren',
-    'Copy error to clipboard',
-    'Hatayı panoya kopyala',
+    'Copy error details to clipboard',
+    'Hata ayrıntılarını panoya kopyala',
   ),
   criticalTitle('Kritischer Fehler', 'Critical error', 'Kritik hata'),
   startFailed(
@@ -28,7 +28,7 @@ enum EmergencyText {
     'An error occurred while starting the app. Please send the following '
         'error report to the developers so they can fix the problem.',
     'Uygulama başlatılırken bir hata oluştu. Sorunu giderebilmeleri için '
-        'lütfen aşağıdaki hata raporunu geliştiricilere gönder.',
+        'lütfen aşağıdaki hata raporunu geliştiricilere gönderin.',
   ),
   copyReport(
     'Fehlerbericht kopieren',
@@ -42,8 +42,8 @@ enum EmergencyText {
         'zurücksetzen? Diese Aktion kann nicht rückgängig gemacht werden.',
     'Do you really want to delete all app data and reset the app? This '
         'cannot be undone.',
-    'Uygulamanın tüm verilerini silip uygulamayı sıfırlamak istediğine emin '
-        'misin? Bu işlem geri alınamaz.',
+    'Uygulamanın tüm verilerini silip uygulamayı sıfırlamak istediğinizden '
+        'emin misiniz? Bu işlem geri alınamaz.',
   ),
   cancel('Abbrechen', 'Cancel', 'İptal'),
   reset('Zurücksetzen', 'Reset', 'Sıfırla'),
@@ -61,13 +61,25 @@ enum EmergencyText {
     _ => en,
   };
 
-  /// Über die Bindung (in Tests deren Testwerte), vor ihrer Einrichtung
-  /// direkt vom System.
+  /// In der App gewählte Sprache ('de', 'en', 'tr'); null = wie das Gerät.
+  static String? appLanguage;
+
+  /// Gewählte Sprache, sonst erste unterstützte Gerätesprache – über die
+  /// Bindung (in Tests deren Testwerte), vor ihrer Einrichtung direkt vom
+  /// System.
   static String _deviceLanguage() {
+    if (appLanguage case final a?) return a;
+    List<Locale> all;
     try {
-      return WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+      all = WidgetsBinding.instance.platformDispatcher.locales;
     } catch (_) {
-      return PlatformDispatcher.instance.locale.languageCode;
+      all = PlatformDispatcher.instance.locales;
     }
+    for (final l in all) {
+      if (const {'de', 'en', 'tr'}.contains(l.languageCode)) {
+        return l.languageCode;
+      }
+    }
+    return 'en';
   }
 }

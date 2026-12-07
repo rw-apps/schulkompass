@@ -73,6 +73,13 @@ final absenceParserProvider = Provider<AbsenceParser>((ref) {
 });
 
 /// Antwort der Portal-Prüfung.
+/// Platzhalter in [AbsenceCheck.errors] für eine unerwartete Antwort des
+/// Portals; die Ansicht setzt den übersetzten Text ein (absence_view.dart,
+/// t.absenceUnexpected). Ursache (Prüfung 07.12.26): Bis 9539 stand hier ein
+/// fester deutscher Satz – im Gegensatz zu den Fehlertexten des Portals
+/// selbst, die auf Deutsch kommen und so bleiben.
+const absenceUnexpectedAnswer = '\u0000unexpected';
+
 class AbsenceCheck {
   const AbsenceCheck(this.ok, this.errors);
   final bool ok;
@@ -88,15 +95,11 @@ AbsenceCheck parseAbsenceCheck(Object? data) {
     try {
       json = jsonDecode(data);
     } on FormatException {
-      return const AbsenceCheck(false, [
-        'Das Portal hat die Prüfung nicht wie erwartet beantwortet.',
-      ]);
+      return const AbsenceCheck(false, [absenceUnexpectedAnswer]);
     }
   }
   if (json is! Map) {
-    return const AbsenceCheck(false, [
-      'Das Portal hat die Prüfung nicht wie erwartet beantwortet.',
-    ]);
+    return const AbsenceCheck(false, [absenceUnexpectedAnswer]);
   }
   if (json['success'] == true) return const AbsenceCheck(true, []);
   final raw = json['errors'];
@@ -198,9 +201,7 @@ Future<AbsenceCheck> checkAbsenceWith({
   }
   final s = r.status;
   if (s != null && s >= 300 && s < 400) {
-    return const AbsenceCheck(false, [
-      'Das Portal hat die Prüfung nicht wie erwartet beantwortet.',
-    ]);
+    return const AbsenceCheck(false, [absenceUnexpectedAnswer]);
   }
   return parseAbsenceCheck(r.data);
 }

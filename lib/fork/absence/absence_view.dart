@@ -850,7 +850,13 @@ class _AbsenceFormViewState extends State<AbsenceFormView> {
         '${t.absenceSentText}\n\n${e!.name} – ${e.kind}\n${e.period}',
       ),
       AbsenceSent.unconfirmed => (t.absenceUnclearTitle, t.absenceUnclearText),
-      AbsenceSent.rejected => (t.absenceRejected, r.errors.join('\n\n')),
+      AbsenceSent.rejected => (
+        t.absenceRejected,
+        [
+          for (final x in r.errors)
+            x == absenceUnexpectedAnswer ? t.absenceUnexpected : x,
+        ].join('\n\n'),
+      ),
     };
     await showDialog<void>(
       context: context,

@@ -2543,5 +2543,8 @@
   "@videoUpdated": {"placeholders": {"time": {"type": "String"}}},
   "videoUnreadable": "Die Seite der Videokonferenz ließ sich gerade nicht lesen.",
   "videoInPortal": "Im Portal öffnen",
-  "videoNoGroups": "Für dieses Kind gibt es keine Lerngruppen mit Videokonferenz."
+  "videoNoGroups": "Für dieses Kind gibt es keine Lerngruppen mit Videokonferenz.",
+  "substitutionEntries": "{count, plural, =1{1 Eintrag im Vertretungsplan} other{{count} Einträge im Vertretungsplan}}",
+  "absenceUnexpected": "Das Portal hat die Prüfung nicht wie erwartet beantwortet.",
+  "@substitutionEntries": {"placeholders": {"count": {"type": "int"}}}
 }
