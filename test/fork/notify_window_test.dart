@@ -56,4 +56,18 @@ void main() {
       NotifyWindow.offHours,
     );
   });
+
+  test('Beginn nach Ende: Fenster über Mitternacht, gleich = ganzer Tag', () {
+    final s = _mem()
+      ..setJsonList('notifications-start-time', [21, 0])
+      ..setJsonList('notifications-end-time', [6, 0]);
+    expect(notifyWindowAt(s, DateTime(2026, 10, 30, 22)), NotifyWindow.open);
+    expect(notifyWindowAt(s, DateTime(2026, 10, 30, 5)), NotifyWindow.open);
+    expect(
+      notifyWindowAt(s, DateTime(2026, 10, 30, 12)),
+      NotifyWindow.offHours,
+    );
+    s.setJsonList('notifications-end-time', [21, 0]);
+    expect(notifyWindowAt(s, DateTime(2026, 10, 30, 3)), NotifyWindow.open);
+  });
 }

@@ -12,6 +12,7 @@ import '../../mail/ms_mail.dart' show describeMsError;
 import '../../mail/reply_recipients.dart';
 import '../kit.dart';
 import 'mail_recipients_sheet.dart';
+import '../nav.dart' show KeepOnLaunch;
 
 /// Absender einer Mail: Elternadresse mit Herkunftszeile und Farbe des
 /// Kindes („Lena · Elternadresse“).
@@ -61,7 +62,13 @@ class MailComposePage extends ConsumerStatefulWidget {
   ConsumerState<MailComposePage> createState() => _MailComposePageState();
 }
 
-class _MailComposePageState extends ConsumerState<MailComposePage> {
+class _MailComposePageState extends ConsumerState<MailComposePage>
+    with KeepOnLaunch {
+  /// Angefangene Mail oder laufendes Senden: nicht durch einen Tipp im
+  /// Widget verwerfen (nav.dart, closeForLaunch).
+  @override
+  bool get keepOnLaunch => _sending || _dirty;
+
   late MailFrom _from = widget.replyFrom ?? widget.fromChoices.first;
   late List<RecipientChoice> _to;
   late List<RecipientChoice> _cc;

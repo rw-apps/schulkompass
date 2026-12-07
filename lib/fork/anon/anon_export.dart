@@ -21,8 +21,13 @@ class AnonExport {
 /// die POST-Abfragen, mit denen auch die App liest).
 ///
 /// Bewusst NICHT dabei:
-/// - Nachrichten, Profil, Wahlen, Abgaben, Krankmeldung: persönlicher als
-///   der Aufbau wert ist; ihr Aufbau ist aus Schülerkonten bekannt.
+/// - Nachrichten, Profil, Abgaben, Krankmeldung: persönlicher als der
+///   Aufbau wert ist; ihr Aufbau ist aus Schülerkonten bekannt.
+///
+/// Wahltool, Videokonferenz und Oberstufenkurswahl sind seit 05.12.26 dabei
+/// (Wunsch: App-Ansichten unter „Organisation“) – mit zusätzlicher
+/// Bereinigung ([_sensitiveSections]): ohne angehakte Auswahl, Ziffernfolgen
+/// ab vier Stellen maskiert.
 /// - Kursseiten von Lehrkräften: Ursache (liblanis LessonsTeacherParser,
 ///   'deleteBookEntry'/'newBookEntry'): Auf der Lehrerseite stehen auch
 ///   ändernde Links. Welche nur lesen, zeigt erst die Übersicht; daher
@@ -42,6 +47,11 @@ List<DebugExportPresetId> anonPresetsFor(AccountType? type) => [
   ],
   DebugExportPresetId.studyGroups,
   DebugExportPresetId.dataStorage,
+  // Angebote unter „Organisation“ (Wunsch 05.12.26); nur wenn die Schule
+  // sie anbietet (filterPresetsForSchool).
+  DebugExportPresetId.elections,
+  DebugExportPresetId.videoConference,
+  DebugExportPresetId.courseChoice,
   // Stundenplan je Kind (Geschwister im Elternkonto, 05.11.26): klärt, ob
   // das Portal den Plan eines zweiten Kindes über `p=` liefert. Gleiche
   // Wörter bleiben gleich verwürfelt, die Pläne der Kinder lassen sich also
@@ -135,10 +145,23 @@ Future<AnonExport> runAnonExport({
       // (_request); beim dritten 302 zeigt der Pfeil den zweiten.
       final to = r.requestOptions.path;
       if (to != request.url) {
-        body.writeln('→ ${a.url(to.replaceFirst('$sphBase/', ''))}');
+        final shown = a.url(to.replaceFirst('$sphBase/', ''));
+        body.writeln(
+          '→ ${_sensitiveSections.contains(name) ? _sensitiveClean(shown) : shown}',
+        );
+      }
+      final loc = r.headers.value('location') ?? '';
+      if (r.statusCode == 302 &&
+          !Uri.parse(
+            to,
+          ).resolve(loc.trim()).toString().startsWith('$sphBase/')) {
+        body.writeln('→ extern (nicht gefolgt)');
       }
       body.writeln('Status ${r.statusCode} · $ct');
-      body.writeln(a.body(_asString(r.data), contentType: ct));
+      final anon = a.body(_asString(r.data), contentType: ct);
+      body.writeln(
+        _sensitiveSections.contains(name) ? _sensitiveClean(anon) : anon,
+      );
     }
     body.writeln();
   }
@@ -170,6 +193,24 @@ Future<AnonExport> runAnonExport({
     ..write(text);
   return AnonExport(text: out.toString(), kept: a.kept.toList());
 }
+
+/// Abschnitte mit eigener Bereinigung (Nachprüfung 05.12.26).
+const _sensitiveSections = {'elections', 'videoConference', 'courseChoice'};
+
+/// Ohne `checked`/`selected` (sonst stünden die eigene Stimme bzw. die
+/// gewählten Kurse über die Position im Export) und mit maskierten
+/// Ziffernfolgen ab vier Stellen (Einwahlnummern, PINs, Raum-IDs einer
+/// laufenden Konferenz – Zahlen verwürfelt der Anonymizer nicht).
+/// Grenze: Kürzere Zahlen (Stunden, Klassenstufen) bleiben.
+String _sensitiveClean(String s) => s
+    .replaceAll(
+      RegExp(
+        r'''\s(checked|selected)(=("[^"]*"|'[^']*'|\S+))?''',
+        caseSensitive: false,
+      ),
+      '',
+    )
+    .replaceAllMapped(RegExp(r'\d{4,}'), (m) => '#' * m[0]!.length);
 
 String _shortUrl(Anonymizer a, DebugExportHttpRequest r) {
   final u = r.url.replaceFirst('$sphBase/', '');
@@ -211,9 +252,14 @@ Future<Response<dynamic>> _request(Dio dio, DebugExportHttpRequest r) async {
     );
     final loc = res.headers.value('location');
     if (res.statusCode != 302 || loc == null || hop >= 2) return res;
+    final next = Uri.parse(current.url).resolve(loc.trim()).toString();
+    // Nur innerhalb des Portals folgen (Nachprüfung 05.12.26): Eine
+    // Weiterleitung ins Videokonferenzsystem o. ä. könnte selbst etwas
+    // auslösen (Beitritt); dann bleibt die 302-Antwort stehen.
+    if (!next.startsWith('$sphBase/')) return res;
     current = DebugExportHttpRequest(
       method: 'GET',
-      url: Uri.parse(current.url).resolve(loc.trim()).toString(),
+      url: next,
       headers: current.headers,
     );
   }

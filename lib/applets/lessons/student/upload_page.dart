@@ -17,6 +17,7 @@ import 'package:lanis/widgets/error_view.dart';
 
 import '../../../utils/file_operations.dart';
 import '../../../utils/logger.dart';
+import '../../../fork/ui/nav.dart' show KeepOnLaunch;
 
 /// Fork: Abgabeseite im Aufbau nach Entwurf 3 (Abnahme 27.10.26). Die
 /// Anzeige steht in lib/fork/ui/courses/upload_view.dart (UploadView, reine
@@ -55,7 +56,12 @@ class _Picked {
   final MultipartFile multipart;
 }
 
-class _UploadScreenState extends ConsumerState<UploadScreen> {
+class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
+  /// Fork: gewählte Dateien oder laufendes Hochladen nicht durch einen
+  /// Tipp im Widget verwerfen (fork/ui/nav.dart, closeForLaunch).
+  @override
+  bool get keepOnLaunch => _uploading || _picked.isNotEmpty;
+
   late Future _future;
 
   final List<_Picked> _picked = [];

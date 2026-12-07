@@ -25,3 +25,19 @@ void rememberKidName(TypedSettings s, String name) {
   if (name.isEmpty || s.getString(kidNameSetting) == name) return;
   s.setString(kidNameSetting, name);
 }
+
+/// Schlüssel des Kindes, dessen Essen die App zeigt (LiveSnapshot.mensaKid,
+/// das erste Kind) – damit der Hintergrund dieselbe Essens-Zeile bildet.
+/// Ursache (Gesamtprüfung Bereich 3, 04.12.26): Der Hintergrund nahm alle
+/// Kinder mit gespeicherter Woche, nannte alle mit dem Namen des ersten
+/// ([kidNameSetting]), und die App schrieb die Quelle ohne das zweite Kind
+/// neu – beim nächsten Lauf galt dessen Zeile wieder als neu und klingelte.
+/// Geschrieben wie [kidNameSetting] (live_data.dart, notify_task.dart).
+const mealKidSetting = 'fork/meal-kid';
+
+String? storedMealKid(TypedSettings s) => s.getString(mealKidSetting);
+
+void rememberMealKid(TypedSettings s, String kid) {
+  if (s.getString(mealKidSetting) == kid) return;
+  s.setString(mealKidSetting, kid);
+}

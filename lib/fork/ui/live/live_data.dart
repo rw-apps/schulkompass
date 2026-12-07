@@ -1044,6 +1044,7 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       final st = ref.read(accountSpecificSettingsProvider);
       if (st != null) {
         rememberKidName(st, name);
+        rememberMealKid(st, snapshot.mensaKid);
         _namedAs = name;
       }
     }

@@ -53,6 +53,7 @@ class MealWeekPage extends ConsumerStatefulWidget {
     this.now,
     this.onSettings,
     this.cancelDay,
+    @visibleForTesting this.skipRead = false,
   });
 
   /// Nach dem ersten Lesen gleich die Rückfrage „Abbestellen?“ für diesen
@@ -61,6 +62,10 @@ class MealWeekPage extends ConsumerStatefulWidget {
   /// Ohne „In der App bestellen“ (mealOrderInApp) oder wenn der Tag nicht
   /// mehr abbestellbar ist, nur ein Hinweis – die Woche steht trotzdem da.
   final DateTime? cancelDay;
+
+  /// Tests: nichts lesen (keine eingebettete Ansicht), als wäre der Abruf
+  /// ohne Ergebnis zu Ende.
+  final bool skipRead;
 
   /// Zahnrad oben rechts: Caterer, Zugang und Erinnerung dieses Kindes
   /// (editMensa). true = Adresse geändert – dann passt diese Woche nicht
@@ -80,7 +85,11 @@ class MealWeekPage extends ConsumerStatefulWidget {
   ConsumerState<MealWeekPage> createState() => _MealWeekPageState();
 }
 
-class _MealWeekPageState extends ConsumerState<MealWeekPage> {
+class _MealWeekPageState extends ConsumerState<MealWeekPage> with KeepOnLaunch {
+  /// Während des Bestellens nicht schließen (wie PopScope in build).
+  @override
+  bool get keepOnLaunch => _job != null;
+
   late final DateTime _now = widget.now ?? DateTime.now();
   final _cache = MealCache.instance;
   DateTime? _shown;
@@ -132,6 +141,10 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
     for (final w in _weeks) {
       for (final d in w.days) {
         if (dayDiff(d.day, day) != 0) continue;
+        // Alter Stand (Lesen gescheitert): keine Rückfrage auf Daten von
+        // damals, sondern derselbe Hinweis wie über der Woche (Nachprüfung
+        // 06.12.26). Grenze: Abbestellen geht dann nur beim Caterer.
+        if (!_fresh(w)) return tell(t.mealNotCurrent);
         if (d.state != MealState.ordered) return tell(t.mealCancelNotOrdered);
         // Frist auch gegen die Uhrzeit beim Öffnen der Seite (_now, Prüfung
         // 06.11.26): Nach einem gescheiterten Lesen (onDone kommt auch dann)
@@ -153,21 +166,70 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
   bool get _demo => _cache.demo != null;
 
   void _refresh() => setState(() {
-    if (_demo) return;
+    if (_demo || widget.skipRead) return;
     _round++;
     _fetch = mensaUrlForWeek(_base, isoWeek(_thisWeek));
     _want = _thisWeek;
     _count = 2;
   });
 
-  List<MealWeek> get _weeks => _entry?.weeks ?? const [];
+  /// In dieser Ansicht gelesene Wochen (MealFetcher.onWeek, Ergebnis einer
+  /// Bestellung), nach Montag. Ursache (unabhängige Prüfung 06.12.26): Der
+  /// Speicher hält nur die drei jüngsten Wochen (MealCache.put) – eine
+  /// zurückgeblätterte, gerade gelesene Woche fiel dort sofort heraus, und
+  /// die Ansicht blieb auf der alten stehen. Grenze: nur solange die Ansicht
+  /// offen ist.
+  final _readNow = <DateTime, MealWeek>{};
 
+  void _gotWeek(MealWeek w) {
+    _cache.put(widget.owner, [w]);
+    _readNow[schoolWeek(w.start).first] = w;
+  }
+
+  /// In dieser Ansicht frisch gelesen? Demo: immer (nichts zu lesen).
+  bool _fresh(MealWeek w) =>
+      _demo || _readNow.containsKey(schoolWeek(w.start).first);
+
+  /// Gespeicherte Wochen, ergänzt um in dieser Ansicht gelesene, die der
+  /// Speicher verdrängt hat. Der Speicher gewinnt: Er kann neuer sein
+  /// (Bestellung auf der Seite des Caterers, MensaPage._remember;
+  /// Nachprüfung 06.12.26 – sonst stand der Tag wieder als offen da).
+  List<MealWeek> get _weeks {
+    final stored = _entry?.weeks ?? const <MealWeek>[];
+    if (_readNow.isEmpty) return stored;
+    final by = <DateTime, MealWeek>{
+      ..._readNow,
+      for (final w in stored) schoolWeek(w.start).first: w,
+    };
+    return by.values.toList()..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  /// Gewünschte Woche: die geblätterte, sonst die laufende (am Wochenende
+  /// die nächste, schoolWeek).
+  DateTime get _wanted => _shown ?? _thisWeek;
+
+  /// Die gewünschte Woche, sonst die jüngste davor, sonst die erste danach.
+  ///
+  /// Bis 9535 die älteste gespeicherte (_weeks.first). Ursache des Fehlers
+  /// (Bildschirmfoto 06.12.26): Ließ sich die laufende Woche nicht lesen,
+  /// stand im Dezember der Plan vom 9.11. da, als wäre er aktuell. Grenze:
+  /// Auch die jüngste gespeicherte Woche kann alt sein – darum der Hinweis
+  /// mealNotCurrent über jeder Woche, die diese Ansicht nicht selbst gelesen
+  /// hat (_fresh, build).
   MealWeek? get _week {
-    final want = _shown ?? _thisWeek;
+    final want = _wanted;
+    MealWeek? before, after;
     for (final w in _weeks) {
-      if (dayDiff(schoolWeek(w.start).first, want) == 0) return w;
+      // Tage von dieser Woche bis zur gewünschten: positiv = liegt davor.
+      final d = dayDiff(schoolWeek(w.start).first, want);
+      if (d == 0) return w;
+      if (d > 0) {
+        if (before == null || w.start.isAfter(before.start)) before = w;
+      } else if (after == null || w.start.isBefore(after.start)) {
+        after = w;
+      }
     }
-    return _weeks.isEmpty ? null : _weeks.first;
+    return before ?? after;
   }
 
   void _go(MealWeek w, int dir) {
@@ -178,7 +240,7 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
     setState(() => _shown = schoolWeek(target).first);
     // Auch gespeicherte Wochen neu lesen: Bestellstand und Fristen ändern
     // sich (Bildschirmfoto 27.10.26 – alte Woche ohne „Bestellen“).
-    if (!_demo) {
+    if (!_demo && !widget.skipRead) {
       final link = dir > 0 ? w.next : w.prev;
       if (link != null) {
         setState(() {
@@ -205,7 +267,17 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
 
   /// [afterFailure]: aus „Laden fehlgeschlagen“ – nach der Anmeldung zurück
   /// und neu lesen (MensaPage.returnAfterLogin, Rückmeldung 08.11.26).
-  Future<void> _order(MealWeek? w, {bool afterFailure = false}) async {
+  ///
+  /// [day]: Woche dieses Tages öffnen statt der von [w] – bei altem Stand
+  /// die gewünschte (unabhängige Prüfung 06.12.26: sonst öffnete der Knopf
+  /// unter „Die Seite des Caterers zeigt den aktuellen“ die alte Woche).
+  /// Grenze: Ohne Woche in der Adresse (mensaUrlForWeek) öffnet die zuletzt
+  /// gelesene Seite.
+  Future<void> _order(
+    MealWeek? w, {
+    bool afterFailure = false,
+    DateTime? day,
+  }) async {
     if (blockedInDemo(context)) return;
     await pushFullScreen<void>(
       context,
@@ -213,7 +285,7 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
         url: widget.url,
         open: w == null
             ? (_base == widget.url ? null : mensaWeekUrl(_base, DateTime.now()))
-            : mealWeekPageUrl(w, w.start, _base),
+            : mealWeekPageUrl(w, day ?? w.start, _base),
         owner: widget.owner,
         childName: widget.childName,
         returnAfterLogin: afterFailure,
@@ -260,7 +332,7 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
     // Nur das Ergebnis des laufenden Vorgangs zählt.
     if (!mounted || job == null || round != _jobRound) return;
     final shown = _week;
-    if (r.week case final w?) _cache.put(widget.owner, [w]);
+    if (r.week case final w?) _gotWeek(w);
     setState(() => _job = null);
     final t = context.t;
     final dish = job.option?.name ?? job.day.ordered?.name ?? '';
@@ -299,6 +371,38 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
   void _unreadable() => _cache.markUnreadable(widget.owner);
 
   bool _details = false;
+
+  /// Hinweis über einer Woche mit altem Stand (stale in build) samt
+  /// „Details zum Abruf“ wie bei „Laden fehlgeschlagen“. Ursache: Bis 9535
+  /// sah ein alter Stand aus wie ein aktueller, und der Abrufverlauf
+  /// (MealTrace) war nur ohne jede gespeicherte Woche erreichbar – die
+  /// Ursache eines gescheiterten Lesens blieb auf dem Gerät unsichtbar.
+  Widget _notCurrent(Kit k, ForkL10n t) {
+    final trace = MealTrace.of(widget.owner);
+    return Container(
+      padding: const EdgeInsets.all(Sp.l),
+      decoration: BoxDecoration(
+        color: k.p.inset,
+        borderRadius: BorderRadius.circular(Rad.panel),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(t.mealNotCurrent, style: k.body),
+          if (trace.isNotEmpty) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => setState(() => _details = !_details),
+                child: Text(t.mealFetchDetails),
+              ),
+            ),
+            if (_details) SelectableText(trace.join('\n'), style: k.trace),
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +484,7 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
                   owner: widget.owner,
                   want: _want,
                   weeks: _count,
-                  onWeek: (w) => _cache.put(widget.owner, [w]),
+                  onWeek: _gotWeek,
                   onUnreadable: _unreadable,
                   onDone: () {
                     if (mounted) setState(() => _fetch = null);
@@ -400,9 +504,21 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
                   valueListenable: _cache.notifier,
                   builder: (context, _, _) {
                     final w = _week;
+                    // Alter Stand: Es liest nichts mehr, und diese Woche hat
+                    // die Ansicht nicht selbst gelesen (_fresh) – Abruf
+                    // gescheitert, abgelaufen oder die Woche fehlte
+                    // (Bildschirmfoto 06.12.26: Plan vom 9.11. im
+                    // Dezember). Dann Hinweis mit Abrufverlauf und keine
+                    // Knöpfe zum Bestellen, Abbestellen oder Einschalten,
+                    // denn Fristen und „bestellbar“ stammen von damals.
+                    // Grenze: Zeigt der Caterer statt der gewünschten eine
+                    // andere Woche und die ist frisch gelesen, gibt es
+                    // keinen Hinweis – der Kopf nennt die Daten.
+                    final stale = w != null && fetch == null && !_fresh(w);
                     if (w != null) {
                       return MealWeekView(
                         week: w,
+                        notice: stale ? _notCurrent(k, t) : null,
                         now: _now,
                         colorIndex: widget.colorIndex,
                         onPrev: w.prev == null || _job != null
@@ -411,14 +527,16 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
                         onNext: w.next == null || _job != null
                             ? null
                             : () => _go(w, 1),
-                        onOrder: () => _order(w),
+                        onOrder: () => _order(w, day: stale ? _wanted : null),
                         // Während eines Vorgangs keine weiteren Knöpfe;
                         // ohne „In der App bestellen“ (mealOrderInApp)
                         // gar keine – dann „Beim Caterer bestellen“.
-                        onOrderOption: _job != null || fetch != null || !_inApp
+                        onOrderOption:
+                            _job != null || fetch != null || !_inApp || stale
                             ? null
                             : (d, o) => _change(w, d, o),
-                        onCancel: _job != null || fetch != null || !_inApp
+                        onCancel:
+                            _job != null || fetch != null || !_inApp || stale
                             ? null
                             : (d) => _change(w, d, null),
                         // Hinweis nur, solange die Testfunktion aus ist
@@ -429,7 +547,10 @@ class _MealWeekPageState extends ConsumerState<MealWeekPage> {
                         // onOrderOption an fetch hängt. _job nur als Schutz:
                         // Vorgänge entstehen nur mit eingeschalteter Funktion.
                         onEnableInApp:
-                            _inApp || _cache.settings == null || _job != null
+                            _inApp ||
+                                _cache.settings == null ||
+                                _job != null ||
+                                stale
                             ? null
                             : _enableInApp,
                       );
@@ -509,7 +630,11 @@ class MealWeekView extends StatelessWidget {
     this.onOrderOption,
     this.onCancel,
     this.onEnableInApp,
+    this.notice,
   });
+
+  /// Hinweis über den Tagen (MealWeekPage._notCurrent); null = keiner.
+  final Widget? notice;
 
   /// Hinweis „In der App bestellen einschalten“ unter „Bestellen oder
   /// ändern“; null = kein Hinweis. Ursache (Rückmeldung 14.11.26): Der
@@ -587,6 +712,7 @@ class MealWeekView extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(Sp.page, Sp.m, Sp.page, Sp.m),
             children: [
+              if (notice case final n?) ...[n, const SizedBox(height: Sp.m)],
               for (final (i, d) in week.days.indexed) ...[
                 if (i > 0) const SizedBox(height: Sp.s),
                 _MealRow(

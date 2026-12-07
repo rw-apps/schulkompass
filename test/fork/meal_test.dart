@@ -8,7 +8,7 @@ import 'package:lanis/fork/mensa.dart';
 import 'package:lanis/fork/mensa_store.dart';
 import 'package:lanis/fork/mensa_week.dart';
 import 'package:lanis/fork/ui/mensa/meal_fetcher.dart'
-    show MealTrace, loginNextUrl;
+    show MealTrace, loginNextUrl, mealPageBlank;
 import 'package:lanis/fork/ui/mensa/meal_week_page.dart';
 import 'package:lanis/fork/ui/today/kid_hints.dart';
 import 'package:liblanis/liblanis.dart' show TypedSettings;
@@ -605,5 +605,18 @@ void main() {
     await t.pumpWidget(view(inApp: true));
     await t.pumpAndSettle();
     expect(find.text('In der App bestellen einschalten'), findsNothing);
+  });
+
+  test('mealPageBlank: leeres Dokument der Weiterleitung', () {
+    // Abrufverlauf 06.12.26: „read …/login/ html=39“.
+    expect(mealPageBlank('<html><head></head><body></body></html>'), isTrue);
+    expect(mealPageBlank(null), isTrue);
+    expect(
+      mealPageBlank(
+        '<html><body><form><input type="password" name="p">'
+        '${'<p>Anmeldung beim Caterer</p>' * 10}</form></body></html>',
+      ),
+      isFalse,
+    );
   });
 }

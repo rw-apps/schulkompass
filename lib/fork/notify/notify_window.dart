@@ -40,8 +40,14 @@ NotifyWindow notifyWindowAt(TypedSettings shared, DateTime now) {
   final startMinutes = (start[0] as int) * 60 + (start[1] as int);
   final endMinutes = (end[0] as int) * 60 + (end[1] as int);
   final nowMinutes = now.hour * 60 + now.minute;
-  if (nowMinutes < startMinutes || nowMinutes > endMinutes) {
-    return NotifyWindow.offHours;
-  }
-  return NotifyWindow.open;
+  // Beginn nach Ende („21:00–6:00“) gilt als Fenster über Mitternacht,
+  // gleich als ganzer Tag. Ursache (Gesamtprüfung Bereich 3, 04.12.26):
+  // Vorher war dann jeder Lauf „nachts“, und es kamen still nie mehr
+  // Vertretungen – die Einstellungen lassen die Eingabe ohne Hinweis zu.
+  final inside = startMinutes == endMinutes
+      ? true
+      : startMinutes < endMinutes
+      ? nowMinutes >= startMinutes && nowMinutes <= endMinutes
+      : nowMinutes >= startMinutes || nowMinutes <= endMinutes;
+  return inside ? NotifyWindow.open : NotifyWindow.offHours;
 }

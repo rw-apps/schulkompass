@@ -779,7 +779,12 @@ class _TeacherRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(name, style: k.planSubject(k.p.ink)),
+              Text(
+                name,
+                style: k.planSubject(k.p.ink),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               if (last != null)
                 InkWell(
                   onTap: last!.$2,
@@ -788,6 +793,9 @@ class _TeacherRow extends StatelessWidget {
             ],
           ),
         ),
+        // Abstand zum Namen: Bei großer Schrift (Rundgang 04.12.26, 130 %)
+        // stieß der Name sonst an den Knopf.
+        if (onWrite != null) const SizedBox(width: Sp.s),
         if (onWrite != null)
           Material(
             color: k.p.strong,

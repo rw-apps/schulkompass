@@ -1,0 +1,20 @@
+# Vorlage: nach wrangler.toml kopieren und die IDs eintragen.
+# Geheimnisse nie hier, sondern: npx wrangler secret put ADMIN_KEY
+name = "schulkompass-schulstatus"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+kv_namespaces = [{ binding = "SCHULSTATUS", id = "<KV-ID>" }]
+
+[vars]
+CLIENT_ID = "182620c5-1ba6-4b80-9b61-a83984702303"
+# Für die Wochenübersicht (optional):
+# DIGEST_FROM = "statusdienst@<deine-domain>"
+# DIGEST_TO = "<deine verifizierte Adresse>"
+
+# [[send_email]]
+# name = "EMAIL"
+# destination_address = "<deine verifizierte Adresse>"
+
+[triggers]
+crons = ["0 6 * * 1"]

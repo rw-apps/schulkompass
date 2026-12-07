@@ -54,9 +54,19 @@ Future<List<Override>> bootstrapLanisClient({
   // Fork: lokales Fehlerprotokoll ohne Inhalte (fork/error_log.dart) und
   // Bereinigung des Dateispeichers (ersetzt den Knopf „Zwischenspeicher
   // leeren“, Entscheidung 17.10.26).
-  ErrorLog.instance
-    ..version = appVersionLabel(packageInfo.version, packageInfo.buildNumber)
-    ..attach(File(p.join(persistentDir.path, 'fork_errors.json')));
+  // App und headless Hintergrund schreiben getrennte Dateien; die App liest
+  // beide (ErrorLog.attachSibling). Der Lauf im Prozess der App behält die
+  // Datei der App (attached).
+  final log = ErrorLog.instance
+    ..version = appVersionLabel(packageInfo.version, packageInfo.buildNumber);
+  final bgErrors = File(p.join(persistentDir.path, 'fork_errors_bg.json'));
+  if (forApp) {
+    log
+      ..attach(File(p.join(persistentDir.path, 'fork_errors.json')))
+      ..attachSibling(bgErrors);
+  } else if (!log.attached) {
+    log.attach(bgErrors);
+  }
   // Fork: unbekannte Fachbegriffe für erweiterte Berichte (report_terms.dart).
   // Fork: gemischte Kodierung im Portal belegen (portal_decoder.dart):
   // nur die Zahl fremder Bytes, kein Inhalt.

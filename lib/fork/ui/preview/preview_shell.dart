@@ -34,6 +34,8 @@ import '../messages/live_messages_page.dart';
 import '../messages/messages_page.dart';
 import '../mensa/meal_hub_page.dart';
 import '../more/more_page.dart';
+import '../more/video_conference_page.dart';
+import '../../video_conference.dart' show videoModule;
 import '../more/portal_app_page.dart';
 import '../plan/live_plan_page.dart';
 import '../settings/settings_page.dart';
@@ -292,8 +294,13 @@ class _PreviewShellState extends State<PreviewShell> {
     NavDest(
       Icons.chat_bubble_outline,
       Icons.chat_bubble,
-      t.navMessages,
+      // Kurz „Post“ in der Leiste (Entscheidung 04.12.26): Mit
+      // „Nachrichten“ bestimmte das längste Wort die gemeinsame Größe
+      // (_labelScale) – alle Beschriftungen wurden kleiner und wuchsen bei
+      // großer Schrift nicht mehr mit. Die Seite heißt weiter „Nachrichten“.
+      t.navMessagesShort,
       count: b.unread,
+      semanticLabel: t.navMessages,
     ),
     NavDest(Icons.more_horiz, Icons.more_horiz, t.navMore),
   ];
@@ -336,6 +343,16 @@ class _PreviewShellState extends State<PreviewShell> {
                       mode: LaunchMode.externalApplication,
                     );
                   }
+                  return;
+                }
+                // Videokonferenz als eigene Ansicht (Entwurf abgenommen
+                // 07.12.26); alles andere als Portalseite in der App.
+                if (a.module == videoModule) {
+                  pushInTab<void>(
+                    ctx,
+                    (_) => VideoConferencePage(app: a, session: s.session),
+                    kidChips: true,
+                  );
                   return;
                 }
                 pushInTab<void>(
@@ -714,20 +731,31 @@ class FloatingNavBar extends StatelessWidget {
               // Jedes Ziel bekommt ein Fünftel der Breite. Ursache: Mit freier
               // Breite lief die Leiste bei großer Systemschrift um bis zu 220 px
               // über („Nachrichten“, Test today_page_test, Schrift ×1,3).
-              child: Row(
-                children: [
-                  for (final (i, d) in items.indexed)
-                    Expanded(
-                      child: _NavItem(
-                        icon: i == selected ? d.iconSelected : d.icon,
-                        label: d.label,
-                        selected: i == selected,
-                        count: d.count,
-                        alert: d.alert,
-                        onTap: () => onSelect(i),
-                      ),
-                    ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final scale = _labelScale(
+                    context,
+                    k,
+                    c.maxWidth / items.length - 2 * Sp.xs,
+                  );
+                  return Row(
+                    children: [
+                      for (final (i, d) in items.indexed)
+                        Expanded(
+                          child: _NavItem(
+                            icon: i == selected ? d.iconSelected : d.icon,
+                            label: d.label,
+                            semanticLabel: d.semanticLabel,
+                            selected: i == selected,
+                            count: d.count,
+                            alert: d.alert,
+                            labelScale: scale,
+                            onTap: () => onSelect(i),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -738,12 +766,36 @@ class FloatingNavBar extends StatelessWidget {
 }
 
 extension on FloatingNavBar {
+  /// Gemeinsamer Faktor für ALLE Beschriftungen: so weit verkleinert, dass
+  /// die breiteste (fett wie gewählt) in [avail] passt, höchstens 1.
+  /// Ursache (Rundgang 04.12.26, Wunsch Reinhard): Jede Beschriftung
+  /// schrumpfte einzeln per FittedBox – „Nachrichten“ stand kleiner da als
+  /// „Heute“, bei großer Schrift deutlich. Grenze: Die FittedBox in
+  /// [_NavItem] bleibt für die Höhe (quer, sehr große Schrift).
+  double _labelScale(BuildContext context, Kit k, double avail) {
+    final scaler = MediaQuery.textScalerOf(context);
+    var widest = 0.0;
+    for (final d in items) {
+      final tp = TextPainter(
+        text: TextSpan(text: d.label, style: k.navLabel(true)),
+        textScaler: scaler,
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      if (tp.width > widest) widest = tp.width;
+      tp.dispose();
+    }
+    if (widest <= 0 || avail <= 0) return 1;
+    return (avail / widest).clamp(0.0, 1.0);
+  }
+
   /// Senkrechte Pille links. Der linke Systemrand (Kamera) kommt zum Abstand
   /// hinzu; oben und unten die Systemleisten. Jedes Ziel bekommt ein Fünftel
   /// der Höhe – wie unten ein Fünftel der Breite, damit große Systemschrift
   /// nicht überläuft (Beschriftung schrumpft per FittedBox in _NavItem).
   Widget _rail(BuildContext context, Kit k) {
     final pad = MediaQuery.paddingOf(context);
+    final scale = _labelScale(context, k, Sz.navRailWidth - 2 * Sp.xs);
     return ColoredBox(
       color: k.p.bg,
       child: Padding(
@@ -773,9 +825,11 @@ extension on FloatingNavBar {
                       child: _NavItem(
                         icon: i == selected ? d.iconSelected : d.icon,
                         label: d.label,
+                        semanticLabel: d.semanticLabel,
                         selected: i == selected,
                         count: d.count,
                         alert: d.alert,
+                        labelScale: scale,
                         onTap: () => onSelect(i),
                       ),
                     ),
@@ -797,6 +851,8 @@ class _NavItem extends StatelessWidget {
     required this.onTap,
     this.count = 0,
     this.alert = false,
+    this.labelScale = 1,
+    this.semanticLabel,
   });
 
   final IconData icon;
@@ -806,6 +862,11 @@ class _NavItem extends StatelessWidget {
   final int count;
   final bool alert;
 
+  /// Gemeinsamer Verkleinerungsfaktor aller Ziele (FloatingNavBar).
+  final double labelScale;
+
+  final String? semanticLabel;
+
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
@@ -813,7 +874,7 @@ class _NavItem extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      label: label,
+      label: semanticLabel ?? label,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(Rad.navItem),
@@ -858,7 +919,15 @@ class _NavItem extends StatelessWidget {
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(label, maxLines: 1, style: k.navLabel(selected)),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: k
+                        .navLabel(selected)
+                        .copyWith(
+                          fontSize: k.navLabel(selected).fontSize! * labelScale,
+                        ),
+                  ),
                 ),
               ),
             ],
@@ -877,11 +946,16 @@ class NavDest {
     this.label, {
     this.count = 0,
     this.alert = false,
+    this.semanticLabel,
   });
 
   final IconData icon;
   final IconData iconSelected;
   final String label;
+
+  /// Für Bildschirmleser, wenn die sichtbare Beschriftung gekürzt ist
+  /// („Post“ → „Nachrichten“, wie die Seite heißt).
+  final String? semanticLabel;
 
   /// Zahl an der Marke (0 = keine).
   final int count;

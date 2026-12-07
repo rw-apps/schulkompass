@@ -1,0 +1,71 @@
+# Vorlage für .github/workflows/schulstatus.yml (Workflow-Dateien legt
+# Reinhard selbst an). Nur noch eine Aktion: ausrollen (Tests, Speicher
+# anlegen/finden, Worker ausrollen, Schlüssel setzen).
+# Übersicht und Handfestlegung laufen im Browser unter <URL>/admin
+# (Passwort = SCHULSTATUS_ADMIN_KEY). Ursache (Prüfbefund 06.12.26): Das
+# Repo ist öffentlich, und Actions-Protokolle öffentlicher Repos kann jeder
+# lesen – Schulnummern und Microsoft-Kennungen gehören dort nicht hin.
+# Geheimnisse (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SCHULSTATUS_ADMIN_KEY
+name: Schulstatus
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  URL: https://schulkompass-schulstatus.rideguide-family-2026.workers.dev
+
+jobs:
+  ausrollen:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker/schulstatus
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests
+        run: npm test
+      - name: Speicher anlegen oder finden
+        run: |
+          set -euo pipefail
+          find_id() {
+            npx --yes wrangler@4 kv namespace list | node -e '
+              let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+                const l = JSON.parse(s.slice(s.indexOf("[")));
+                const n = l.find(x => x.title === "SCHULSTATUS" || x.title.endsWith("-SCHULSTATUS"));
+                process.stdout.write(n ? n.id : "");
+              });'
+          }
+          id=$(find_id)
+          if [ -z "$id" ]; then
+            npx --yes wrangler@4 kv namespace create SCHULSTATUS
+            id=$(find_id)
+          fi
+          test -n "$id"
+          sed "s/<KV-ID>/$id/" wrangler.toml.example > wrangler.toml
+      - name: Ausrollen
+        run: npx --yes wrangler@4 deploy
+      - name: Schlüssel setzen
+        env:
+          ADMIN_KEY: ${{ secrets.SCHULSTATUS_ADMIN_KEY }}
+        run: |
+          test -n "$ADMIN_KEY"
+          printf '%s' "$ADMIN_KEY" | npx --yes wrangler@4 secret put ADMIN_KEY
+      - name: Probe
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$URL/status?schule=1"; then echo; exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - name: Verwaltung geschützt
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' "$URL/admin")" = 401

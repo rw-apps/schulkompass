@@ -22,6 +22,7 @@ class PillSegments extends StatelessWidget {
     required this.onChanged,
     required this.bg,
     required this.ink,
+    this.counts = const [],
   }) : strong = false;
 
   const PillSegments.strong({
@@ -29,6 +30,7 @@ class PillSegments extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.onChanged,
+    this.counts = const [],
   }) : strong = true,
        bg = null,
        ink = null;
@@ -39,6 +41,11 @@ class PillSegments extends StatelessWidget {
   final Color? bg;
   final Color? ink;
   final bool strong;
+
+  /// Zahl je Feld als Marke neben der Beschriftung (0/fehlend = keine) –
+  /// „Zahlungen 2“ in Post (Wunsch 05.12.26: offene oder möglicherweise
+  /// offene Zahlungen am Reiter sehen).
+  final List<int> counts;
 
   @override
   Widget build(BuildContext context) {
@@ -74,10 +81,40 @@ class PillSegments extends StatelessWidget {
                     child: Center(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          style: k.chipLabel(i == selected, selInk),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              label,
+                              maxLines: 1,
+                              style: k.chipLabel(i == selected, selInk),
+                            ),
+                            if (i < counts.length && counts[i] > 0) ...[
+                              const SizedBox(width: Sp.xs),
+                              Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: Sp.l,
+                                ),
+                                height: Sp.l,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: Sp.xs,
+                                ),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: i == selected
+                                      ? k.p.onStrong
+                                      : k.p.strong,
+                                  borderRadius: BorderRadius.circular(Sp.s),
+                                ),
+                                child: Text(
+                                  '${counts[i]}',
+                                  style: k.cellTeacher(
+                                    i == selected ? k.p.strong : k.p.onStrong,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),

@@ -1,5 +1,71 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9539** – Videokonferenz als eigene Ansicht
+
+- „Videokonferenz“ unter „Mehr“ zeigt jetzt eine eigene Ansicht statt der Portalseite: oben, was gerade offen ist, mit „Raum betreten“; darunter alle Lerngruppen mit den Namen der Lehrkräfte und offen oder zu. Die Seite lädt sich jede Minute neu, solange sie offen ist.
+- „Raum betreten“ öffnet die Konferenz im Browser. Lässt sich die Weiterleitung des Portals nicht erkennen, öffnet die App das Portal wie bisher; ist die Seite nicht lesbar, führt „Im Portal öffnen“ dorthin.
+
+**4.1.0+9538** – Widget und Benachrichtigungen springen auch über offene Seiten
+
+- Ein Tipp im Startbildschirm-Widget oder auf eine Benachrichtigung wechselte nur Reiter und Kind unter der aktuellen Seite; die Seite des Caterers, „Essen“, Moodle oder ein offenes Blatt blieben darüber stehen. Jetzt schließen sie, und die App zeigt das Ziel.
+- Liegt eine Eingabe oder ein laufender Vorgang offen (angefangene Nachricht oder Mail, Krankmeldung, gewählte Abgabe-Dateien, laufende Bestellung, Herunterladen, Anmeldung), bleibt alles stehen – mit dem Hinweis „Erst abschließen, was hier offen ist“.
+
+**4.1.0+9537** – Essen: Speiseplan nach abgelaufener Anmeldung wieder lesbar
+
+- War die Anmeldung beim Caterer abgelaufen, las die App die Anmeldeseite, bevor sie aufgebaut war, fand kein Anmeldefeld und gab auf – seitdem kam keine neue Woche mehr. Jetzt wartet sie die leere Zwischenseite ab und meldet sich wie vorgesehen an.
+
+**4.1.0+9536** – Essen: kein alter Speiseplan mehr als aktueller
+
+- Ließ sich die laufende Woche nicht lesen, stand der älteste gespeicherte Plan da (im Dezember der vom 9.11.), als wäre er aktuell. Jetzt zeigt „Essen“ den jüngsten gelesenen Stand mit dem Hinweis, dass der Speiseplan gerade nicht lesbar war, und „Details zum Abruf“ für die Fehlersuche.
+- Auf altem Stand kein Bestellen oder Abbestellen in der App; „Beim Caterer bestellen“ öffnet die gewünschte Woche.
+- Zurückgeblätterte Wochen bleiben sichtbar, auch wenn sie älter sind als die drei gespeicherten.
+
+**4.1.0+9535** – Elternadresse: Statusdienst in Betrieb (weiter nur für die Entwicklung)
+
+- Der Statusdienst je Schule läuft und ist in der App eingetragen. Die App fragt ihn erst ab, sobald die Elternadresse freigeschaltet ist; dann erfährt ein Gerät, wenn eine andere Familie die Freigabe der Schule festgestellt hat.
+- Elternadressen mit Umlauten in der Domain (z. B. „schule-müller.de“) lassen sich prüfen.
+- „In Vorbereitung“ im Kindblatt: antippen prüft eine andere Adresse. Die Meldung „E-Mails der Schule jetzt verfügbar“ verschwindet sofort beim Verbinden.
+
+**4.1.0+9534** – Elternadresse je Schule (weiter nur für die Entwicklung)
+
+- Einstieg und Kindblatt zeigen je Schule das Passende: „Verbinden“, wenn die Schule freigegeben ist; „in Vorbereitung“, wenn die Freigabe noch fehlt (du musst nichts tun); „Prüfen“, wenn noch nichts bekannt ist; nichts bei Schulen ohne Microsoft-Postfach.
+- „Prüfen“: Adresse eintippen, die App fragt bei Microsoft nur den Teil hinter dem @ ab und meldet dich bei einer Microsoft-Schule gleich mit vorausgefüllter Adresse an.
+- Statt der Bitte, die Schul-IT anzuschreiben, sammelt künftig ein kleiner Statusdienst je Schule, ob die Elternadresse dort funktioniert, und die Freigabe wird einmal gesammelt angefragt. Der Dienst ist vorbereitet, aber noch nicht in Betrieb.
+
+**4.1.0+9533** – Elternadresse: kopierte Eingangsbestätigung zählt einmal (weiter nur für die Entwicklung)
+
+- Wird eine Bestätigungsmail in einen anderen Ordner kopiert, zählt sie nicht mehr als zweite Überweisung und steht in Post wie das Original. Erkannt an der unveränderten Kennung der Mail (Message-ID); gespeichert wird davon nur ein Kürzel. Schon doppelt gespeicherte Bestätigungen werden beim nächsten Abruf bereinigt.
+
+**4.1.0+9532** – Elternadresse: Eingangsbestätigungen der Schule, Reiter „Zahlungen“ (weiter nur für die Entwicklung)
+
+- **Eingang bestätigt:** Mails „Überweisung eingegangen“ werden der passenden Zahlungsaufforderung zugeordnet (gleiche Adresse, gleicher Betrag, Aufforderung vorher eingegangen). Passen mehrere gleich hohe Zahlungen, rät die App nicht: Sie stehen zusammen in einer Karte („1 von 2 Eingängen bestätigt“) mit dem Hinweis, dass eine Bestätigung noch fehlt. Eine Bestätigung ohne passende Zahlung steht in Post mit „keiner Zahlung zugeordnet“.
+- **Post:** Reiter „Nachrichten | Zahlungen“ statt des Knopfs; die Zahl am Reiter nennt Zahlungen ohne Bestätigung und ohne eigene Markierung.
+- **Benachrichtigungen (ohne Betrag):** „Zahlung eingegangen: …“, „Zahlungserinnerung: …“ und ab drei Tagen vor der Frist einmal „Frist für Zahlung …“ – nur, wenn weder die Schule bestätigt noch du markiert hast.
+
+**4.1.0+9531** – Anonymer Export: Wahltool, Videokonferenz, Oberstufenkurswahl
+
+- Der anonyme Export (Einstellungen → Über die App) enthält jetzt auch die Seiten von Wahltool, Videokonferenz und Oberstufenkurswahl, sofern die Schule sie anbietet. Grundlage für eigene App-Ansichten dieser Angebote.
+
+**4.1.0+9530** – Datenschutz auf dem Sperrbildschirm, ruhigerer Abruf
+
+- **Sperrbildschirm:** Neuer Schalter „Nicht auf dem Sperrbildschirm“ (Benachrichtigungen → Was und wann, Standard an): Hinweise erscheinen erst nach dem Entsperren, Ton bleibt. Zahlungen stehen in Benachrichtigungen ohne Betrag.
+- **Leiste:** Der Reiter heißt „Post“; alle Beschriftungen sind gleich groß.
+- **Abruf:** Morgens 6–8 Uhr stündlich, sonst alle 2 Stunden (vorher stündlich); der Abruf nach dem Öffnen startet zufällig 10 s bis 3 min später. Erst Vertretungen und Nachrichten für alle Kinder samt Sammelmeldung, danach Dateien, Wahlen und Kursmappen.
+- **Fehlerprotokoll:** Der Hintergrund schreibt eine eigene Datei; nichts geht mehr verloren, wenn App und Hintergrund gleichzeitig laufen.
+
+**4.1.0+9529** – Benachrichtigungen: Korrekturen nach einer Gesamtprüfung
+
+- **Essen bestellen bei Geschwistern:** Die Erinnerung nennt das richtige Kind und klingelt nach dem Öffnen der App nicht erneut.
+- **Kind abmelden:** Seine Benachrichtigungen verschwinden sofort, auch die Zeilen der Sammelmeldung; ein laufender Abruf bringt sie nicht zurück.
+- **Kein doppelter Abruf:** Zwei Hintergrundabrufe laufen nicht mehr gleichzeitig (doppelter Ton).
+- **Zeitfenster über Mitternacht:** Beginn nach Ende (z. B. 21–6 Uhr) schaltete still alles ab; jetzt gilt es als Fenster über Mitternacht, und die Einstellung sagt „Über Mitternacht – tagsüber ist Ruhe“.
+- **Tipp auf eine Meldung eines entfernten Kindes:** öffnet „Heute“ statt einer Seite beim falschen Kind.
+- **Kursseite:** Bei großer Schrift stößt der Name der Lehrkraft nicht mehr an „Schreiben“.
+
+**4.1.0+9528** – Elternadresse: Hinweis bei Erinnerungsmails (weiter nur für die Entwicklung)
+
+- **Erinnerung erkannt:** Ist eine gleiche Zahlung (gleiches Kind, gleicher Betrag, gleicher Posten, höchstens drei Monate auseinander) schon als bezahlt markiert, steht in der Liste „Gleiche Zahlung markiert“ statt der Frist und oben in der Karte „Gleiche Zahlung am … als bezahlt markiert – vor erneutem Überweisen Kontoauszug prüfen.“ Kopierfelder und „Als bezahlt markieren“ bleiben, weil es auch eine neue Forderung gleicher Höhe sein kann.
+
 **4.1.0+9527** – Elternadresse: Korrekturen nach einer Gesamtprüfung (weiter nur für die Entwicklung)
 
 - **Senden:** Bricht die Verbindung erst nach dem Abschicken ab, meldet die App „unklar“ und bittet, zuerst in Outlook unter „Gesendete Elemente“ nachzusehen – statt „fehlgeschlagen“, was zum doppelten Senden verleitete. Längeres Zeitlimit für Mails mit Anhängen.

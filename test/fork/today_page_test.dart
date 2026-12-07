@@ -185,13 +185,7 @@ void main() {
     await _pixel(t);
     await t.pumpWidget(_app(b: Brightness.light));
     // Leiste nach Konzept 17.10.26 (Variante A).
-    for (final l in [
-      'Heute',
-      'Kalender',
-      'Unterricht',
-      'Nachrichten',
-      'Mehr',
-    ]) {
+    for (final l in ['Heute', 'Kalender', 'Unterricht', 'Post', 'Mehr']) {
       expect(find.text(l), findsWidgets);
     }
     await t.tap(find.text('Mehr'));

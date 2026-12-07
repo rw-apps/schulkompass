@@ -36,7 +36,7 @@ void main() {
     );
     expect(find.text('Elternadresse der Schule'), findsNWidgets(2));
     expect(
-      find.textContaining('Die Anmeldung läuft über die Seite von Microsoft'),
+      find.textContaining('„In Vorbereitung“: Schulkompass klärt'),
       findsOneWidget,
     );
     await t.tap(find.text('Verbinden').first);
@@ -53,7 +53,7 @@ void main() {
     expect(find.text('Elternadresse der Schule'), findsNWidgets(2));
   });
 
-  testWidgets('Anfangsstand, Lehrkraft ohne Zeile, Fehler unter der Zeile', (
+  testWidgets('Anfangsstand, Lehrkraft ohne Zeile, fehlende Freigabe', (
     t,
   ) async {
     await pump(
@@ -75,9 +75,11 @@ void main() {
     expect(find.text('Elternadresse der Schule'), findsOneWidget);
     await t.tap(find.text('Verbinden'));
     await t.pumpAndSettle();
-    expect(find.text(forkL10nFor('de').mailNeedsAdmin), findsOneWidget);
-    // Zeile wieder bedienbar
-    expect(find.text('Verbinden'), findsOneWidget);
+    // Freigabe fehlt (Konzept 06.12.26): kein Fehlertext mit „IT
+    // anschreiben“, sondern „in Vorbereitung“ ohne Link.
+    expect(find.text(forkL10nFor('de').mailNeedsAdmin), findsNothing);
+    expect(find.text(forkL10nFor('de').mailOnbPending), findsOneWidget);
+    expect(find.text('Verbinden'), findsNothing);
   });
 
   testWidgets('ohne Freischaltung keine Zeile', (t) async {

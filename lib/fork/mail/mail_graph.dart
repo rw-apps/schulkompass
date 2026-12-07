@@ -280,7 +280,7 @@ class MailGraph {
               // schon in der Liste (payment_request.dart PaymentPreview).
               r'$select':
                   'id,subject,from,receivedDateTime,isRead,hasAttachments,'
-                  'bodyPreview',
+                  'bodyPreview,internetMessageId',
               if (term == null) r'$orderby': 'receivedDateTime desc',
               if (term != null) r'$search': '"$term"',
             },
@@ -307,7 +307,7 @@ class MailGraph {
         // Betrag und Frist (summary.dart messageSummaryItems).
         r'$select':
             'id,subject,from,receivedDateTime,isRead,hasAttachments,'
-            'bodyPreview',
+            'bodyPreview,internetMessageId',
         r'$filter':
             'receivedDateTime ge ${since.toUtc().toIso8601String()} '
             'and isRead eq false',
@@ -327,7 +327,7 @@ class MailGraph {
         r'$select':
             'id,subject,from,replyTo,toRecipients,ccRecipients,'
             'receivedDateTime,body,isRead,hasAttachments,webLink,'
-            'parentFolderId',
+            'parentFolderId,internetMessageId',
       },
       headers: const {'Prefer': 'outlook.body-content-type="text"'},
     );
@@ -500,20 +500,30 @@ class MailGraph {
   /// Grenze: $search findet nur, was Graph schon indiziert hat; ganz frische
   /// Mails kommen beim nächsten Lauf (die ungelesenen trägt der Hintergrund
   /// direkt ein, mail_notify.dart).
-  Future<({List<MailSummary> found, Set<String> gone})> paymentCandidates(
+  ///
+  /// [term]: „Überweisung eingegangen“ für die Eingangsbestätigungen
+  /// (payment_request.dart parsePaymentReceipt) – eine eigene Abfrage statt
+  /// OR in $search, dessen Verknüpfung Graph je Postfach verschieden
+  /// auslegt (unbelegt; so bleibt die bewährte Zahlungs-Suche unverändert).
+  ///
+  /// [complete]: alle drei Ordner bekannt. Ohne „Gesendet“ zählte eine
+  /// weitergeleitete Bestätigung doppelt (Nachprüfung 05.12.26).
+  Future<({List<MailSummary> found, Set<String> gone, bool complete})>
+  paymentCandidates(
     String address, {
     int top = 25,
+    String term = 'Zahlungsaufforderung',
   }) async {
     final skip = await skipFolderIds(address);
     final j = await _json(
       address,
       '/me/messages',
       query: {
-        r'$search': '"Zahlungsaufforderung"',
+        r'$search': '"$term"',
         r'$top': '$top',
         r'$select':
             'id,subject,from,receivedDateTime,isRead,bodyPreview,'
-            'parentFolderId',
+            'parentFolderId,internetMessageId',
       },
     );
     final gone = <String>{
@@ -527,6 +537,7 @@ class MailGraph {
           if (!gone.contains(m.id)) m,
       ],
       gone: gone,
+      complete: skip.length == 3,
     );
   }
 
@@ -661,7 +672,15 @@ class MailSummary {
     required this.read,
     required this.attachments,
     this.preview = '',
+    this.messageId = '',
   });
+
+  /// Kennung der Mail selbst (Graph internetMessageId, Kopfzeile
+  /// Message-ID): bleibt bei einer Kopie in einen anderen Ordner gleich,
+  /// während [id] neu vergeben wird – darüber zählt eine kopierte
+  /// Eingangsbestätigung nur einmal (PaymentReceipts). Leer, wenn Graph sie
+  /// nicht liefert.
+  final String messageId;
 
   final String id;
   final String subject;
@@ -682,6 +701,7 @@ class MailSummary {
     read: true,
     attachments: attachments,
     preview: preview,
+    messageId: messageId,
   );
 }
 
@@ -715,6 +735,7 @@ MailPage parseMailPage(Map<String, dynamic> j) => MailPage([
         read: m['isRead'] == true,
         attachments: m['hasAttachments'] == true,
         preview: (m['bodyPreview'] as String?) ?? '',
+        messageId: (m['internetMessageId'] as String?) ?? '',
       ),
 ], j['@odata.nextLink'] as String?);
 
@@ -794,7 +815,11 @@ class MailDetail {
     this.replyTo = const [],
     this.inlineImages = const [],
     this.folderId,
+    this.messageId = '',
   });
+
+  /// Wie [MailSummary.messageId].
+  final String messageId;
 
   /// Ordner der Mail (Graph parentFolderId) – Papierkorb/Gesendet zählen
   /// nicht als Zahlung (mail_detail_page.dart, MailGraph.skipFolderIds).
@@ -852,6 +877,7 @@ MailDetail parseMailDetail(
     inlineImages: inlineImages,
     webLink: m['webLink'] as String?,
     folderId: m['parentFolderId'] as String?,
+    messageId: (m['internetMessageId'] as String?) ?? '',
     fromRecipient: MailRecipient.fromJson(m['from']),
     replyTo: MailRecipient.listFromJson(m['replyTo']),
     toRecipients: MailRecipient.listFromJson(m['toRecipients']),

@@ -20,7 +20,16 @@ String paymentStatus(
   DateTime? paidOn,
   DateTime now, {
   required bool short,
+  DateTime? confirmedOn,
 }) {
+  // Bestätigung der Schule (Mail „Überweisung eingegangen“) geht vor der
+  // eigenen Markierung – sie ist die einzige Aussage über das Konto der
+  // Schule (Entwurf zahlung-eingang, 05.12.26).
+  if (confirmedOn != null) {
+    return short
+        ? t.payConfirmed
+        : t.payConfirmedOn(formatDate(t, 'dd.MM.yyyy', confirmedOn));
+  }
   if (paidOn != null) {
     return short ? t.payPaid : t.payPaidOn(formatDate(t, 'dd.MM.yyyy', paidOn));
   }
@@ -55,8 +64,22 @@ class PaymentCard extends StatelessWidget {
     required this.paidOn,
     required this.onPaid,
     this.onGiroCode,
+    this.similarPaidOn,
+    this.confirmedOn,
     this.now,
   });
+
+  /// Die Schule hat den Eingang bestätigt (Mail „Überweisung eingegangen“,
+  /// payment_request.dart). Dann schrumpft die Karte auf eine Zeile, ohne
+  /// „Doch nicht bezahlt“ – das Konto der Schule sagt es, nicht wir.
+  final DateTime? confirmedOn;
+
+  /// Gleiche Zahlung aus einer anderen Mail schon als bezahlt markiert
+  /// (payments_route.dart similarPaidOn): Hinweis oben in der Karte, damit
+  /// eine Erinnerung nicht zum zweiten Überweisen verleitet (Gesamtprüfung
+  /// 04.12.26). Alles andere bleibt – es kann auch eine neue Forderung
+  /// gleicher Höhe sein.
+  final DateTime? similarPaidOn;
 
   final List<PaymentItem> items;
   final int totalCents;
@@ -110,7 +133,8 @@ class PaymentCard extends StatelessWidget {
     final k = Kit.of(context);
     final t = context.t;
     final r = details;
-    final paid = paidOn != null;
+    final confirmed = confirmedOn != null;
+    final paid = paidOn != null || confirmed;
     // Offen: Ton für offene Aufgaben (grau, kit.dart todo). Bezahlt ohne
     // Farbfläche: Rot hieße in der App „Ausfall“ (Sichtprüfung 04.12.26).
     final tone = k.p.todo;
@@ -132,7 +156,13 @@ class PaymentCard extends StatelessWidget {
             if (paid)
               Row(
                 children: [
-                  Icon(Icons.check, size: Sz.iconSmall, color: k.p.muted),
+                  // Doppelhaken: Bestätigung der Schule, einfacher: eigene
+                  // Markierung.
+                  Icon(
+                    confirmed ? Icons.done_all : Icons.check,
+                    size: Sz.iconSmall,
+                    color: k.p.muted,
+                  ),
                   const SizedBox(width: Sp.xs),
                   Expanded(
                     child: Text(
@@ -142,6 +172,7 @@ class PaymentCard extends StatelessWidget {
                         paidOn,
                         now ?? DateTime.now(),
                         short: false,
+                        confirmedOn: confirmedOn,
                       ),
                       style: k.planMeta(k.p.muted),
                     ),
@@ -170,6 +201,37 @@ class PaymentCard extends StatelessWidget {
                 ),
               ),
             if (!paid) ...[
+              if (similarPaidOn case final on?)
+                Container(
+                  margin: const EdgeInsets.only(top: Sp.s),
+                  padding: const EdgeInsets.all(Sp.s),
+                  decoration: BoxDecoration(
+                    color: tone.bg,
+                    borderRadius: BorderRadius.circular(Rad.signal),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          top: Sp.xxs,
+                          right: Sp.s,
+                        ),
+                        child: Icon(
+                          Icons.info_outline,
+                          size: Sz.iconSmall,
+                          color: tone.ink,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          t.paySimilarPaidOn(formatDate(t, 'dd.MM.yyyy', on)),
+                          style: k.boxStrong(tone),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (items.length > 1)
                 for (final i in items)
                   Padding(
@@ -215,7 +277,7 @@ class PaymentCard extends StatelessWidget {
                 const SizedBox(height: Sp.s),
                 Text(t.payHint, style: k.meta),
               ],
-            ] else ...[
+            ] else if (!confirmed) ...[
               const SizedBox(height: Sp.s),
               Align(
                 alignment: Alignment.centerLeft,

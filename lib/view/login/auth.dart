@@ -6,6 +6,8 @@ import 'package:liblanis/liblanis.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/mail_access.dart';
+import 'package:lanis/fork/mail/school_status.dart' show SchoolMail;
+import 'package:lanis/fork/ui/settings/mail_check_sheet.dart';
 import 'package:lanis/fork/onboarding/onboarding_kit.dart';
 import 'package:lanis/fork/class_choice.dart' show storeClass;
 import 'package:lanis/fork/login_guard.dart' show handOverLoginUrl;
@@ -27,6 +29,7 @@ import 'package:lanis/utils/glitchtip.dart';
 import 'package:lanis/utils/privacy_policy.dart';
 import 'package:lanis/utils/safe_launch.dart';
 import 'package:lanis/view/login/school_selector.dart';
+import 'package:lanis/fork/ui/nav.dart' show KeepOnLaunch;
 
 class LoginForm extends ConsumerStatefulWidget {
   final bool showBackButton;
@@ -40,7 +43,16 @@ class LoginForm extends ConsumerStatefulWidget {
   ConsumerState<LoginForm> createState() => LoginFormState();
 }
 
-class LoginFormState extends ConsumerState<LoginForm> {
+class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
+  /// Fork: eingetippte Zugangsdaten (Konto hinzufügen aus den
+  /// Einstellungen) nicht durch einen Tipp im Widget verwerfen
+  /// (fork/ui/nav.dart, closeForLaunch; Nachprüfung 06.12.26). Die laufende
+  /// Anmeldung hält ihr nicht wegtippbarer Dialog.
+  @override
+  bool get keepOnLaunch =>
+      usernameController.text.trim().isNotEmpty ||
+      passwordController.text.isNotEmpty;
+
   static const double padding = 10.0;
 
   final _formKey = GlobalKey<FormState>();
@@ -67,6 +79,10 @@ class LoginFormState extends ConsumerState<LoginForm> {
 
   /// Elternadresse für das Konto anbieten (mailOffered: nicht Lehrkräfte).
   final _mailOffered = <bool>[];
+
+  /// Schulnummer je Konto (school_status.dart, Entwurf status-1,
+  /// 06.12.26).
+  final _schools = <String>[];
 
   /// Neu erzeugt den Schulwähler je Runde (ValueKey), damit er leer beginnt.
   int _round = 0;
@@ -268,6 +284,12 @@ class LoginFormState extends ConsumerState<LoginForm> {
       final cls = ok && firstSetup && _restore == null
           ? await detectSetupClass(ref)
           : null;
+      // Schulstatus beim Dienst nachsehen, solange der Ladedialog steht
+      // (je 5 s für Verbindung und Antwort, SchoolStatusService); ohne
+      // Dienst sofort, nur was dieses Gerät schon gesehen hat.
+      if (ok && firstSetup && mailPublic) {
+        await schoolStatusOf(ref).refresh('$schoolId');
+      }
       if (!mounted) return;
       Navigator.pop(context); // pop dialog
       dialogOpen = false;
@@ -285,6 +307,7 @@ class LoginFormState extends ConsumerState<LoginForm> {
         _mailOffered.add(
           mailOffered(ref.read(activeAccountProvider)?.accountType),
         );
+        _schools.add('$schoolId');
         if (_restore case final b?) {
           // Eingaben dieses Kontos sofort übernehmen, dann das nächste.
           final key = transferAccountKey(schoolId, username);
@@ -409,7 +432,39 @@ class LoginFormState extends ConsumerState<LoginForm> {
   /// Elternadresse für das eben eingerichtete Konto [i] verbinden
   /// (MsMail.connect über connectMailbox). Fehler gehen weiter an
   /// AccountAddedPage, die sie unter der Zeile zeigt (mailConnectError).
-  Future<String?> _connectMail(int i) => connectMailbox(ref, _setup[i].id);
+  Future<String?> _connectMail(int i) =>
+      connectMailbox(ref, _setup[i].id, school: _schools[i]);
+
+  /// Prüfen-Blatt (mail_check_sheet.dart, Entwürfe status-2 bis status-4).
+  Future<MailCheckOutcome?> _checkMail(int i) async {
+    final e = _setup[i];
+    final t = context.t;
+    final name = e.cls.kidName.isNotEmpty
+        ? e.cls.kidName
+        : _added[i].split(' · ').last;
+    final r = await showMailCheckSheet(
+      context,
+      kidName: name,
+      school: e.school,
+      colorIndex: i,
+      onCheck: (a) => checkAndConnect(
+        ref,
+        t,
+        accountId: e.id,
+        school: _schools[i],
+        address: a,
+      ),
+    );
+    if (r != null || !mounted) return r;
+    // Weggewischt, während die Prüfung lief: Das Ergebnis steht dann im
+    // Gerätespeicher (verbundene Adresse, Schulstatus), nicht im Blatt
+    // (Prüfbefund 06.12.26).
+    final linked = mailStoreOf(ref).of(e.id).firstOrNull?.address;
+    if (linked != null) return MailCheckConnected(linked);
+    return schoolStatusOf(ref).store.of(_schools[i]) == SchoolMail.pending
+        ? const MailCheckPending()
+        : null;
+  }
 
   /// Trennen über die zentrale Stelle (forgetMailbox: Zuordnung, Token,
   /// Anhänge, Zeilen der Sammelmeldung).
@@ -433,6 +488,14 @@ class LoginFormState extends ConsumerState<LoginForm> {
             mailStoreOf(ref).of(e.id).firstOrNull?.address,
         ],
         mailOffered: List.of(_mailOffered),
+        // Aus dem Gerätespeicher, nicht aus einer Liste hier: Die Seite
+        // entsteht nach „Weiteres Konto“ neu, und ein Prüfen-Ergebnis
+        // („in Vorbereitung“) soll stehen bleiben.
+        mailStatus: [
+          for (final school in _schools) schoolStatusOf(ref).store.of(school),
+        ],
+        mailSchools: List.of(_schools),
+        onCheckMail: mailPublic ? _checkMail : null,
       ),
     ),
   );

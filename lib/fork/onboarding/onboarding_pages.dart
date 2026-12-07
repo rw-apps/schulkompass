@@ -8,7 +8,16 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:lanis/background_service.dart' show refreshBackgroundService;
 
 import '../l10n/l10n.dart';
-import '../mail/mail_access.dart' show mailConnectError;
+import '../mail/mail_access.dart'
+    show
+        MailCheckConnected,
+        MailCheckNone,
+        MailCheckOutcome,
+        MailCheckPending,
+        MailCheckRetry,
+        isMailConsentMissing,
+        mailConnectError;
+import '../mail/school_status.dart' show SchoolMail;
 import '../ui/kit.dart';
 import 'onboarding_kit.dart';
 
@@ -224,7 +233,25 @@ class AccountAddedPage extends StatefulWidget {
     this.onDisconnectMail,
     this.mails = const [],
     this.mailOffered = const [],
+    this.mailStatus = const [],
+    this.mailSchools = const [],
+    this.onCheckMail,
   });
+
+  /// Schulnummer je Konto: Ergibt Prüfen „in Vorbereitung“, gilt das gleich
+  /// für Geschwister derselben Schule auf dieser Seite (Prüfbefund
+  /// 06.12.26). Leer = nur das geprüfte Konto.
+  final List<String> mailSchools;
+
+  /// Schulstatus je Konto (school_status.dart, Entwurf status-1, abgenommen
+  /// 06.12.26): freigegeben „Verbinden“, in Vorbereitung ohne Link,
+  /// unbekannt „Prüfen“ ([onCheckMail]), kein Microsoft keine Zeile. Fehlt
+  /// der Eintrag: wie freigegeben (bisheriges Verhalten).
+  final List<SchoolMail> mailStatus;
+
+  /// Prüfen-Blatt für Konto i öffnen (mail_check_sheet.dart); Ergebnis
+  /// verbunden / in Vorbereitung / kein Microsoft, null = geschlossen.
+  final Future<MailCheckOutcome?> Function(int index)? onCheckMail;
 
   /// Schon verbundene Elternadresse je Konto (null = keine). Ursache
   /// (Prüfbefund 03.12.26): Die Seite entsteht nach „Weiteres Konto“ neu;
@@ -273,6 +300,27 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
   late final _mailErrors = List<String?>.filled(widget.accounts.length, null);
   int? _connecting;
 
+  /// Schulstatus je Konto; ändert sich nach Prüfen oder einem an der
+  /// Freigabe gescheiterten Verbinden.
+  late final _status = [
+    for (var i = 0; i < widget.accounts.length; i++)
+      i < widget.mailStatus.length ? widget.mailStatus[i] : SchoolMail.released,
+  ];
+
+  /// Zustand für Konto [i] und alle anderen derselben Schule setzen.
+  void _sameSchool(int i, SchoolMail s) {
+    final schools = widget.mailSchools;
+    for (var j = 0; j < _status.length; j++) {
+      final same =
+          j == i ||
+          (i < schools.length &&
+              j < schools.length &&
+              schools[i].isNotEmpty &&
+              schools[j] == schools[i]);
+      if (same) _status[j] = s;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final accounts = widget.accounts;
@@ -320,6 +368,22 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
       }
       final mail = _mails[i];
       final busy = _connecting == i;
+      final status = _status[i];
+      if (mail == null && status == SchoolMail.none) {
+        return const SizedBox.shrink();
+      }
+      // In Vorbereitung: kein Link, nichts zu tun (Entwurf status-1, Tim).
+      if (mail == null && status == SchoolMail.pending) {
+        return Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Sp.s,
+          children: [
+            Icon(Icons.schedule, size: Sz.iconSmall, color: k.p.muted),
+            Text(t.mailOnbPending, style: k.planMeta(k.p.muted)),
+          ],
+        );
+      }
+      final check = mail == null && status == SchoolMail.unknown;
       Future<void> tap() async {
         setState(() {
           _connecting = i;
@@ -329,18 +393,40 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
           if (mail != null) {
             await widget.onDisconnectMail?.call(i, mail);
             if (mounted) setState(() => _mails[i] = null);
+          } else if (check) {
+            final r = await widget.onCheckMail?.call(i);
+            if (mounted) {
+              setState(() {
+                switch (r) {
+                  case MailCheckConnected(:final address):
+                    _mails[i] = address;
+                    _sameSchool(i, SchoolMail.released);
+                  case MailCheckPending():
+                    _sameSchool(i, SchoolMail.pending);
+                  // Kein Microsoft gilt nur für diese Adresse, nicht für
+                  // die Schule: „Prüfen“ bleibt (andere Adresse möglich).
+                  case MailCheckNone() || MailCheckRetry() || null:
+                    break;
+                }
+              });
+            }
           } else {
             final a = await connect(i);
             if (mounted) setState(() => _mails[i] = a);
           }
         } catch (e) {
           // Trennen schlägt praktisch nie fehl (nur lokaler Speicher); dann
-          // nur der Fehler, ohne den Satz zum Verbinden.
+          // nur der Fehler, ohne den Satz zum Verbinden. Fehlt beim
+          // Verbinden die Freigabe (entzogen), steht danach „in
+          // Vorbereitung“ (gemeldet hat connectMailbox).
           if (mounted) {
-            setState(
-              () =>
-                  _mailErrors[i] = mail != null ? '$e' : mailConnectError(t, e),
-            );
+            setState(() {
+              if (mail == null && isMailConsentMissing(e)) {
+                _sameSchool(i, SchoolMail.pending);
+              } else {
+                _mailErrors[i] = mail != null ? '$e' : mailConnectError(t, e);
+              }
+            });
           }
         } finally {
           if (mounted) setState(() => _connecting = null);
@@ -354,7 +440,10 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: Sp.s,
             children: [
-              Text(mail ?? t.mailOnbLine, style: k.planMeta(k.p.muted)),
+              Text(
+                mail ?? (check ? t.mailOnbCheck : t.mailOnbLine),
+                style: k.planMeta(k.p.muted),
+              ),
               InkWell(
                 onTap: _connecting != null ? null : tap,
                 child: Padding(
@@ -362,9 +451,11 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
                   child: Text(
                     busy
                         ? t.loading
-                        : mail == null
-                        ? t.mailOnbConnect
-                        : t.mailDisconnect,
+                        : mail != null
+                        ? t.mailDisconnect
+                        : check
+                        ? t.mailOnbCheckAction
+                        : t.mailOnbConnect,
                     style: k.link,
                   ),
                 ),

@@ -7,6 +7,7 @@ import 'package:lanis/fork_identity.dart' show forkAppName;
 
 import '../l10n/l10n.dart';
 import '../widget/launch_target.dart';
+import 'notify_keys.dart' show notifyHideLockScreen;
 import 'notify_launch.dart' show notifyPayload;
 import '../ui/today/today_model.dart';
 import '../ui/today/today_page.dart' show dayDiff, relativeDay;
@@ -58,6 +59,10 @@ class SummaryItem {
   /// („Heute“, „Morgen“) entsteht erst beim Anzeigen ([line]) – sonst stünde
   /// nach Mitternacht noch „Morgen“ für heute da.
   final DateTime? day;
+
+  /// Gleicher Eintrag mit anderem Text (Zahlungszeilen, mail_notify.dart).
+  SummaryItem withText(String text) =>
+      SummaryItem(key: key, kind: kind, name: name, text: text, day: day);
 
   /// „Jonas · Morgen: 3. Musik – fällt aus“.
   String line(ForkL10n t, DateTime now) {
@@ -259,10 +264,21 @@ Future<void> showSummary(
     for (final k in (_read(shared, summaryAlertedKey)['k'] as List? ?? []))
       '$k',
   };
+  // Still ([alert] false: Aufräumen, Kürzen beim Abmelden) behält die schon
+  // gemeldeten Schlüssel, statt die Liste auf die sichtbaren zu kürzen.
+  // Ursache (Nachprüfung Bereich 3, 04.12.26): Fiel eine Zeile still heraus
+  // (Mail einer mit einem Geschwister geteilten Adresse beim Abmelden) und
+  // kam sie im nächsten Lauf unter dem Geschwister zurück, klingelte sie
+  // erneut. Grenze: Die Liste wächst so bis zum nächsten lauten Lauf.
+  Set<String> remember(Set<String> shown) =>
+      alert ? shown : {...alerted, ...shown};
   try {
     if (items.isEmpty) {
       await p.cancel(id: summaryNotificationId);
-      shared.setString(summaryAlertedKey, jsonEncode({'k': []}));
+      shared.setString(
+        summaryAlertedKey,
+        jsonEncode({'k': remember(const {}).toList()}),
+      );
       return;
     }
     final fresh = keys.difference(alerted).isNotEmpty;
@@ -275,7 +291,10 @@ Future<void> showSummary(
         );
       } catch (_) {}
       if (!active) {
-        shared.setString(summaryAlertedKey, jsonEncode({'k': keys.toList()}));
+        shared.setString(
+          summaryAlertedKey,
+          jsonEncode({'k': remember(keys).toList()}),
+        );
         return;
       }
     }
@@ -303,7 +322,9 @@ Future<void> showSummary(
           // Vertraulich wie die übrigen Hinweise: Auf dem Sperrbildschirm
           // zeigt Android den Inhalt nur, wenn „sensible Inhalte“ nicht
           // ausgeblendet sind; sonst nur den App-Namen (forkAppName).
-          visibility: NotificationVisibility.private,
+          visibility: notifyHideLockScreen(shared)
+              ? NotificationVisibility.secret
+              : NotificationVisibility.private,
         ),
       ),
       // Antippen: Heute, ohne ein Kind zu wählen – die Meldung nennt alle
@@ -311,7 +332,10 @@ Future<void> showSummary(
       // bleibt es gewählt.
       payload: notifyPayload(WidgetTarget.today),
     );
-    shared.setString(summaryAlertedKey, jsonEncode({'k': keys.toList()}));
+    shared.setString(
+      summaryAlertedKey,
+      jsonEncode({'k': remember(keys).toList()}),
+    );
   } catch (_) {
     // Ohne Benachrichtigungsrecht bleibt es still.
   }

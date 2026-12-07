@@ -15,6 +15,7 @@ import 'package:lanis/view/login/auth.dart';
 import 'package:lanis/view/login/screen.dart';
 import 'package:lanis/view/moodle.dart';
 import 'package:lanis/view/privacy_policy/privacy_policy_screen.dart';
+import 'package:lanis/fork/ui/nav.dart' show launchRoutes;
 
 final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
@@ -32,6 +33,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
+    // Routen über der App für Sprünge aus Widget und Benachrichtigung
+    // (fork/ui/nav.dart, closeForLaunch).
+    observers: [launchRoutes],
     initialLocation: '/startup',
     refreshListenable: listenable,
     redirect: (context, state) {

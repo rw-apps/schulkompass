@@ -10,6 +10,7 @@ import '../pinned_page.dart';
 import '../../name_repair.dart' show replacementChar;
 import '../plan/plan_page.dart' show TeacherNameDialog;
 import 'compose_model.dart';
+import '../nav.dart' show KeepOnLaunch;
 
 /// Abfrage und Versand, austauschbar für Tests (kein Portal nötig).
 abstract class ComposeBackend {
@@ -105,7 +106,17 @@ class ComposePage extends StatefulWidget {
   State<ComposePage> createState() => _ComposePageState();
 }
 
-class _ComposePageState extends State<ComposePage> {
+class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
+  /// Eigener Text oder laufendes Senden: nicht durch einen Tipp im Widget
+  /// verwerfen (nav.dart, closeForLaunch).
+  @override
+  bool get keepOnLaunch =>
+      _sending ||
+      _confirming ||
+      _picked ||
+      _text.text.trim() != (widget.initialText ?? '').trim() ||
+      _subject.text.trim() != (widget.initialSubject ?? '').trim();
+
   /// Gewählte Empfänger: Portal-ID → Anzeigename (Knopf „Senden an …“).
   final _chosen = <String, String>{};
 
@@ -136,6 +147,11 @@ class _ComposePageState extends State<ComposePage> {
   /// dem Abwählen – sonst verschwände die Kachel unter dem Finger
   /// (Prüfbefund 14.11.26).
   final _touched = <String>{};
+
+  /// Empfänger selbst angetippt – nicht die Vorauswahl aus initialKuerzel
+  /// (initState). Für KeepOnLaunch (Nachprüfung 06.12.26: sonst galt jede
+  /// „Lehrkraft anschreiben“-Seite ab dem ersten Bild als Eingabe).
+  bool _picked = false;
 
   bool _inFocus(RecipientCandidate c) => widget.focus.contains(c.kuerzel);
 
@@ -491,7 +507,10 @@ class _ComposePageState extends State<ComposePage> {
                 display: _display(c),
                 selected: _chosen.containsKey(_idOf[c.kuerzel]),
                 state: _state[c.kuerzel] ?? _State.idle,
-                onTap: () => _toggle(c),
+                onTap: () {
+                  _picked = true;
+                  _toggle(c);
+                },
                 onRename:
                     widget.onNameTeacher != null &&
                         (c.display.contains(replacementChar) ||

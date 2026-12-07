@@ -16,13 +16,15 @@ library;
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../demo/demo_mode.dart' show demoActive;
+import '../l10n/l10n.dart';
 import '../notify/notify_launch.dart'
     show notificationTaps, takeNotificationLaunch;
 import '../ui/live/family.dart';
+import '../ui/nav.dart' show closeForLaunch;
 import 'launch_target.dart';
 
 export 'launch_target.dart';
@@ -128,13 +130,28 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
   void _handle(Uri? u) {
     final l = WidgetLaunch.parse(u);
     if (l == null) return;
-    _pending = l;
-    _pendingSince = DateTime.now();
-    _pendingTimer?.cancel();
-    _pendingTimer = Timer(_waitForKid, () {
-      if (mounted) setState(() {});
+    // Gleich beim Tipp alles über der App schließen (Seite des Caterers,
+    // „Essen“, Blätter; nav.dart, closeForLaunch) – nicht erst nach dem
+    // Warten aufs Kind, sonst träfe es Seiten, die man inzwischen geöffnet
+    // hat (Nachprüfung 06.12.26). Liegt darüber eine Eingabe, bleibt alles
+    // stehen, ohne Sprung und Kindwechsel, mit einem Hinweis.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (closeForLaunch(context)) {
+        _pending = l;
+        _pendingSince = DateTime.now();
+        _pendingTimer?.cancel();
+        _pendingTimer = Timer(_waitForKid, () {
+          if (mounted) setState(() {});
+        });
+        _schedule();
+      } else {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(context.t.launchBlocked)));
+      }
     });
-    _schedule();
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   /// Nach dem nächsten Bild ausführen, sobald das Kind in FamilyData steht.
@@ -144,8 +161,8 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
   /// es sonst nicht, und Seiten je Kind (Dateispeicher, „Arbeiten & Noten“)
   /// öffneten beim falschen bzw. gar nicht. build läuft bei jeder Änderung
   /// der Familie erneut (FamilyData.scopeOf hängt von ihr ab). Grenze: Nach
-  /// [_waitForKid] (Anmeldung scheitert, Konto entfernt) öffnet das Ziel
-  /// ohne Kindwahl.
+  /// [_waitForKid] (Anmeldung scheitert, Konto entfernt) öffnet nur „Heute“,
+  /// ohne Kindwahl; bis dahin gibt es keine Rückmeldung.
   void _schedule() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final l = _pending;
@@ -160,7 +177,14 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
       _pending = null;
       _pendingTimer?.cancel();
       if (id != null && known) family?.onSelect?.call(id);
-      widget.onTarget(context, l);
+      // Kind nie gefunden (Konto entfernt, Anmeldung gescheitert): nur
+      // „Heute“ – ein Ziel je Kind (Dateispeicher, „Arbeiten & Noten“)
+      // öffnete sonst beim gerade gewählten, anderen Kind (Gesamtprüfung
+      // Bereich 3, 04.12.26).
+      widget.onTarget(
+        context,
+        known ? l : const WidgetLaunch(target: WidgetTarget.today),
+      );
     });
     // addPostFrameCallback plant selbst kein Bild ein.
     WidgetsBinding.instance.scheduleFrame();

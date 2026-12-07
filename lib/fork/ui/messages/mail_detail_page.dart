@@ -22,6 +22,7 @@ import '../../mail/reply_recipients.dart';
 import '../kit.dart';
 import 'mail_compose_page.dart';
 import 'payment_card.dart';
+import 'payments_route.dart' show similarPaidOn;
 
 /// Eine Mail einer Elternadresse (Entwurf mail-detail, Abnahme 03.12.26):
 /// Herkunft, Betreff, Von/An/Zeit, Anhänge, Text. Beim Öffnen einer
@@ -77,10 +78,12 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
   Future<void> _register(MailGraph g, MailDetail d) async {
     final reg = PaymentRegister(g.store.settings);
     final pay = _payment(d);
+    final receipt = pay == null ? parsePaymentReceipt(d.subject, d.body) : null;
     final known = reg.entries().any(
       (e) => e.address == widget.address && e.id == widget.id,
     );
-    if (pay == null && !known) return;
+    if (pay == null && receipt == null && !known) return;
+    var complete = false;
     if (d.folderId != null) {
       final skip = await g
           .skipFolderIds(widget.address)
@@ -90,6 +93,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         reg.remove(widget.address, widget.id);
         return;
       }
+      complete = skip.length == 3;
     }
     if (pay != null) {
       reg.put(
@@ -101,6 +105,20 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         cents: pay.totalCents,
         due: pay.due,
         received: d.received,
+        subject: d.subject,
+      );
+    }
+    // Eingangsbestätigung (payment_request.dart PaymentReceipts); nicht aus
+    // Papierkorb, Gesendet, Entwürfe (oben ausgeschieden).
+    // Nur, wenn sicher nicht in „Gesendet“ (vollständige Ordnerliste).
+    if (receipt != null && complete) {
+      PaymentReceipts(g.store.settings).put(
+        widget.address,
+        widget.id,
+        linked: g.store.isLinked(widget.address),
+        cents: receipt,
+        received: d.received,
+        messageId: d.messageId,
       );
     }
   }
@@ -434,6 +452,20 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                     due: pay.due,
                     details: pay.details,
                     paidOn: _marks.paidOn(widget.address, widget.id),
+                    confirmedOn: storedPaymentMatch(
+                      mailStoreOf(ref).settings,
+                    ).confirmed[PaymentMarks.key(widget.address, widget.id)],
+                    similarPaidOn: similarPaidOn(
+                      mailStoreOf(ref),
+                      address: widget.address,
+                      id: widget.id,
+                      cents: pay.totalCents,
+                      firstLabel: pay.items.isEmpty
+                          ? ''
+                          : pay.items.first.label,
+                      due: pay.due,
+                      received: d.received,
+                    ),
                     onPaid: (paid) => setState(
                       () => _marks.mark(
                         widget.address,

@@ -44,6 +44,8 @@ import '../widget/launch_target.dart';
 import '../mail/mail_graph.dart' show MailGraph;
 import '../mail/mail_notify.dart';
 import '../mail/mail_store.dart' show MailStore;
+import '../mail/mail_access.dart' show mailPublic;
+import '../mail/school_status.dart';
 import 'notices.dart';
 import 'notify_keys.dart';
 import 'summary.dart';
@@ -70,11 +72,10 @@ Future<void> forkSubstitutionsTask(
   AccountType accountType,
   BackgroundTaskToolkit tools,
 ) async {
-  // Nichts darf aus dieser Aufgabe herausfallen: Ein Fehler bräche in
-  // callbackDispatcher (background_service.dart) die Schleife über alle
-  // Konten samt Abmelden ab (Prüfbefund 17.10.26). Grenze: Die Anmeldung
-  // selbst liegt davor im Dispatcher (Lanis-Code) und ist hier nicht
-  // abgedeckt.
+  // Nichts darf aus dieser Aufgabe herausfallen (Prüfbefund 17.10.26): Ein
+  // Fehler verlöre sonst die Meldungen dieses Kontos. Die Schleife über die
+  // Konten schützt inzwischen zusätzlich jedes Konto einzeln
+  // (callbackDispatcher, background_service.dart).
   try {
     await _run(container, accountType, tools);
   } catch (e, st) {
@@ -105,9 +106,8 @@ Future<void> _run(
   }
   final now = DateTime.now();
 
-  // Ein Fehler hier darf die Schleife über die Konten nicht abbrechen
-  // (callbackDispatcher, background_service.dart): sonst entfiele für alle
-  // folgenden Konten die Meldung und das Abmelden (Prüfbefund 17.10.26).
+  // Ein Fehler hier soll nur diesen Teil treffen, nicht die übrigen
+  // Meldungen des Kontos (Prüfbefund 17.10.26).
   final TimeTable tt;
   final SubstitutionPlan subs;
   try {
@@ -141,6 +141,7 @@ Future<void> _run(
       ? shortFirstName(kids.first.firstName)
       : '';
   rememberKidName(tools.settings, loadedName);
+  if (kids.isNotEmpty) rememberMealKid(tools.settings, kids.first.pupilId);
   final firstName = loadedName.isNotEmpty
       ? loadedName
       : (accountType == AccountType.parent || tools.multiAccount)
@@ -399,41 +400,45 @@ Future<void> _run(
   }
   if (notices.isNotEmpty) s.setJsonList(sentNoticesSetting, remembered);
 
-  if (offersStorage(session.travelMenu)) {
-    await _storageNews(
-      session: session,
-      s: s,
-      firstName: firstName,
-      t: t,
-      tools: tools,
-      now: now,
-    );
-  }
+  // Weniger Dringendes in den zweiten Durchgang (callbackDispatcher,
+  // Entscheidung 04.12.26): erst Sammelmeldung, dann das hier.
+  await tools.later(() async {
+    if (offersStorage(session.travelMenu)) {
+      await _storageNews(
+        session: session,
+        s: s,
+        firstName: firstName,
+        t: t,
+        tools: tools,
+        now: now,
+      );
+    }
 
-  if (offersModule(session.travelMenu, electionModule)) {
-    await _electionNews(
-      session: session,
-      s: s,
-      firstName: firstName,
-      t: t,
-      tools: tools,
-      now: now,
-    );
-  }
+    if (offersModule(session.travelMenu, electionModule)) {
+      await _electionNews(
+        session: session,
+        s: s,
+        firstName: firstName,
+        t: t,
+        tools: tools,
+        now: now,
+      );
+    }
 
-  if (offers(Applets.byPhpUrl('meinunterricht.php')) && lessons.isNotEmpty) {
-    await _courseNews(
-      container: container,
-      s: s,
-      items: courseItemsFrom(lessons, ownNames: ownNames, plan: plan),
-      firstName: firstName,
-      t: t,
-      tools: tools,
-      now: now,
-      withCalendar: offers(Applets.byPhpUrl('kalender.php')),
-      className: className,
-    );
-  }
+    if (offers(Applets.byPhpUrl('meinunterricht.php')) && lessons.isNotEmpty) {
+      await _courseNews(
+        container: container,
+        s: s,
+        items: courseItemsFrom(lessons, ownNames: ownNames, plan: plan),
+        firstName: firstName,
+        t: t,
+        tools: tools,
+        now: now,
+        withCalendar: offers(Applets.byPhpUrl('kalender.php')),
+        className: className,
+      );
+    }
+  });
 }
 
 /// Ab dieser Stunde sieht der Hintergrund einmal täglich in die Kursmappen.
@@ -580,6 +585,10 @@ Future<void> _courseNews({
   final parser = container.read(lessonsStudentParserProvider);
   final pages = <String, DetailedLesson>{};
   for (final c in items) {
+    // Frist des zweiten Durchgangs (background_service.dart _extrasUntil):
+    // lieber abbrechen und beim nächsten Lauf ganz neu als eine halbe
+    // Übersicht speichern (fehlende Seiten sähen wie Änderungen aus).
+    if (tools.pastDeadline) return;
     try {
       pages[c.id] = await parser.getDetailedCourseView(
         courseUrl(c.id, firstHalf: false),
@@ -716,6 +725,11 @@ Set<String> summaryTopicsFor(TypedSettings account) {
     // Schalter für Nachrichten: Für Eltern ist beides „Post von der Schule“,
     // ein eigener Schalter wäre eine Zeile mehr ohne Nutzen (03.12.26).
     if (account.getBool('notification-nachrichten.php') ?? true) 'mail',
+    // „E-Mails der Schule jetzt verfügbar“ (Quelle `<Konto>/school`,
+    // forkSchoolReady): derselbe Schalter. Ohne Eintrag hier räumte
+    // pruneSummarySources die Zeile vor dem Zeigen wieder ab (Prüfbefund
+    // 06.12.26).
+    if (account.getBool('notification-nachrichten.php') ?? true) 'school',
     'meals',
   };
 }
@@ -733,14 +747,32 @@ Future<void> forkMailSummary(
   ProviderContainer container,
   List<int> accounts, {
   Set<int> parents = const {},
+  Set<int> offered = const {},
+  Map<int, String> schools = const {},
 }) async {
   try {
     final shared = container.read(sharedOverAccountSettingsProvider);
     final store = MailStore(shared);
+    // Gleichzeitig mit dem Mailabruf, eigenes Zeitlimit und eigener
+    // Fehlerfang: Der Statusdienst ist Komfort und darf weder das
+    // Zeitbudget (iOS 30 s) noch die Mail-Zeilen kosten (Prüfbefund
+    // 06.12.26).
+    final ready = mailPublic
+        ? forkSchoolReady(
+            container,
+            accounts,
+            parents: parents,
+            offered: offered,
+            schools: schools,
+          ).timeout(const Duration(seconds: 6)).catchError((Object e) {
+            backgroundLogger.w('Schulstatus: ${e.runtimeType}');
+          })
+        : Future<void>.value();
     if (store.accounts().isEmpty) {
       for (final id in accounts) {
         putSummaryItems(shared, '$id/mail', const []);
       }
+      await ready;
       return;
     }
     final db = container.read(lanisDatabaseProvider);
@@ -753,7 +785,10 @@ Future<void> forkMailSummary(
             parent: parents.contains(id),
           ),
     };
-    if (owners.isEmpty) return;
+    if (owners.isEmpty) {
+      await ready;
+      return;
+    }
     String? chosen;
     try {
       chosen = shared.getString(languageKey);
@@ -772,9 +807,117 @@ Future<void> forkMailSummary(
     for (final e in r.entries) {
       putSummaryItems(shared, '${e.key}/mail', e.value);
     }
+    await ready;
   } catch (e) {
     backgroundLogger.w('Elternadressen: ${e.runtimeType}');
   }
+}
+
+/// Zeile „E-Mails der Schule jetzt verfügbar“ (Konzept 06.12.26): Für
+/// Konten, die eine Elternadresse tragen können ([offered]: alle außer
+/// Lehrkräften, mail_access.dart mailOffered), ohne verbundene Adresse den
+/// Schulstatus beim Dienst
+/// nachsehen (school_status.dart); ist die Schule seit höchstens
+/// [schoolReadyDays] Tagen freigegeben, eine Zeile unter `<Konto>/school`.
+/// Klingelt einmal (fester Schlüssel, summary.dart); fällt nach den Tagen
+/// oder mit dem Verbinden weg (connectMailbox räumt sie sofort ab).
+/// Grenze: Bei ausgeschalteten Nachrichten-Benachrichtigungen keine Zeile;
+/// dann zeigt nur das Kindblatt „Verbinden“.
+Future<void> forkSchoolReady(
+  ProviderContainer container,
+  List<int> accounts, {
+  Set<int> parents = const {},
+  Set<int> offered = const {},
+  Map<int, String> schools = const {},
+  SchoolStatusService? service,
+  DateTime? now,
+}) async {
+  final shared = container.read(sharedOverAccountSettingsProvider);
+  final store = MailStore(shared);
+  final status = service ?? SchoolStatusService(SchoolStatusStore(shared));
+  final db = container.read(lanisDatabaseProvider);
+  final at = now ?? DateTime.now();
+  String? chosen;
+  try {
+    chosen = shared.getString(languageKey);
+  } catch (_) {}
+  final t = forkL10nFor(
+    resolveLanguage(chosen, PlatformDispatcher.instance.locale.languageCode),
+  );
+  // Je Schule einmal abfragen, gleichzeitig.
+  final wanted = {
+    for (final id in accounts)
+      if (offered.contains(id) && store.of(id).isEmpty)
+        if (schools[id] case final s? when s.isNotEmpty) s,
+  };
+  await Future.wait([for (final s in wanted) status.refresh(s)]);
+  final items = schoolReadyItems(
+    accounts: accounts,
+    offered: offered,
+    schools: schools,
+    mail: store,
+    status: status.store,
+    wantsMail: (id) =>
+        summaryTopicsFor(TypedSettings.account(db, id)).contains('mail'),
+    nameOf: (id) => summaryName(
+      storedKidName(TypedSettings.account(db, id)),
+      multiAccount: accounts.length > 1,
+      parent: parents.contains(id),
+    ),
+    t: t,
+    now: at,
+  );
+  for (final e in items.entries) {
+    putSummaryItems(shared, '${e.key}/school', e.value);
+  }
+}
+
+/// Kern von [forkSchoolReady] ohne Datenbank und Netz: je Konto die Zeile
+/// oder leer (leer räumt eine alte Zeile ab).
+Map<int, List<SummaryItem>> schoolReadyItems({
+  required List<int> accounts,
+  required Set<int> offered,
+  required Map<int, String> schools,
+  required MailStore mail,
+  required SchoolStatusStore status,
+  required bool Function(int id) wantsMail,
+  required String Function(int id) nameOf,
+  required ForkL10n t,
+  required DateTime now,
+}) => {
+  for (final id in accounts)
+    id: [
+      if (schools[id] case final school?)
+        if (status.releasedSince(school) case final since?)
+          if (offered.contains(id) &&
+              mail.of(id).isEmpty &&
+              now.difference(since).inDays < schoolReadyDays &&
+              wantsMail(id))
+            SummaryItem(
+              key: 'm|school-ready:$id',
+              kind: SummaryKind.message,
+              name: nameOf(id),
+              text: t.summarySchoolReady,
+            ),
+    ],
+};
+
+/// Welche gespeicherte Essenswoche (Schlüssel `<Konto>:<Kind>`) der
+/// Hintergrund für Konto [id] meldet: die des Kindes, dessen Essen die App
+/// zeigt ([mealKid], kid_name.dart mealKidSetting). Ohne gemerktes Kind
+/// (App noch nie geöffnet) nur bei genau einer Woche des Kontos, sonst
+/// keine – lieber keine Erinnerung als eine mit falschem Namen, die nach
+/// jedem Öffnen der App erneut klingelt (Gesamtprüfung Bereich 3,
+/// 04.12.26).
+String? mealOwnerFor(Iterable<String> keys, int id, String? mealKid) {
+  final own = [
+    for (final k in keys)
+      if (k.startsWith('$id:')) k,
+  ];
+  if (mealKid != null) {
+    return own.contains('$id:$mealKid') ? '$id:$mealKid' : null;
+  }
+  return own.length == 1 ? own.single : null;
 }
 
 /// Nach allen Konten (bzw. bei einem abgebrochenen Lauf mit [alert]
@@ -807,8 +950,14 @@ Future<void> showForkSummary(
     );
     final now = DateTime.now();
     final meals = readMealEntries(shared);
+    // Nur Konten, die noch bestehen: Wurde eins während des Laufs entfernt
+    // (account_removal.dart), läse summaryTopicsFor für es den Standard
+    // „alles erlaubt“, und seine Zeilen kämen zurück (Gesamtprüfung
+    // Bereich 3, 04.12.26).
+    final existing = {for (final a in await db.listAccounts()) a.localId};
     final allowed = <String, Set<String>>{};
     for (final id in accounts) {
+      if (!existing.contains(id)) continue;
       final acc = TypedSettings.account(db, id);
       final topics = summaryTopicsFor(acc);
       if (topics.isEmpty) continue;
@@ -820,8 +969,13 @@ Future<void> showForkSummary(
       final items = <SummaryItem>[];
       // Krankheitstage je Kind (absence_days.dart), Schlüssel wie e.key.
       final sickByKid = readSickDays(acc, now);
+      // Nur das Kind, dessen Essen die App zeigt (mealKidSetting): sonst
+      // trüge die Zeile des zweiten Kindes den Namen des ersten und kehrte
+      // nach jedem Öffnen der App als „neu“ zurück. Ohne gemerktes Kind
+      // (App noch nie geöffnet) nur bei genau einer Woche des Kontos.
+      final pick = mealOwnerFor(meals.keys, id, storedMealKid(acc));
       for (final e in meals.entries) {
-        if (!e.key.startsWith('$id:')) continue;
+        if (e.key != pick) continue;
         final kid = e.key.substring('$id:'.length);
         final address = mensa.of(kid);
         if (address == null) continue;

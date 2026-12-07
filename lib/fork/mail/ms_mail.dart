@@ -93,9 +93,13 @@ class MsMail {
   /// Anmelden zum Verbinden einer Elternadresse: wie [signIn], liefert aber
   /// auch das Erneuerungstoken und die Adresse des Kontos; null bei
   /// Abbruch.
+  ///
+  /// [loginHint]: im Prüfen-Blatt eingegebene Adresse – Microsoft füllt sie
+  /// vor, Eltern tippen sie nicht zweimal (Entwurf status-2, 06.12.26).
   static Future<MsConnected?> connect({
     FlutterAppAuth? appAuth,
     Dio? dio,
+    String? loginHint,
   }) async {
     final auth = appAuth ?? const FlutterAppAuth();
     final AuthorizationTokenResponse r;
@@ -109,7 +113,9 @@ class MsMail {
             tokenEndpoint: '$_base/token',
           ),
           scopes: scopes,
-          promptValues: const ['select_account'],
+          // Mit Hinweis kein Kontowahl-Blatt: Die Adresse steht schon fest.
+          loginHint: loginHint,
+          promptValues: loginHint == null ? const ['select_account'] : null,
         ),
       );
     } on FlutterAppAuthUserCancelledException {

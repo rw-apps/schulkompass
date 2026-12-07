@@ -66,6 +66,45 @@ void main() {
     log.clear();
   });
 
+  test(
+    'getrennte Datei des Hintergrunds: zusammen gelesen, nie verdoppelt',
+    () {
+      // Entscheidung 04.12.26 (Gesamtprüfung Bereich 3).
+      final dir = Directory.systemTemp.createTempSync('errlog3');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final app = File('${dir.path}/app.json');
+      final bg = File('${dir.path}/bg.json');
+      final log = ErrorLog.instance
+        ..clear()
+        ..version = '4.1.0+1'
+        ..attach(bg);
+      // Hintergrund (eigener Prozess) schreibt seine Datei …
+      log.notice('vertretungsplan.php', 'Leer', const {});
+      log.notice('nachrichten.php', 'Leer', const {});
+      // … die App ihre, und liest beide.
+      log
+        ..attach(app)
+        ..attachSibling(bg);
+      addTearDown(() => log.attachSibling(null));
+      log.clear(); // leert die App-Datei – und löscht die des Hintergrunds
+      expect(bg.existsSync(), isFalse);
+      bg.writeAsStringSync(
+        '[{"first":"2026-12-04T08:00:00.000","last":"2026-12-04T08:00:00.000",'
+        '"version":"4.1.0+1","area":"nachrichten.php","type":"Leer",'
+        '"stack":[],"count":2}]',
+      );
+      log.notice('nachrichten.php', 'Leer', const {});
+      expect(log.records.single.count, 3);
+      expect(
+        log.records.single.count,
+        3,
+        reason: 'Lesen schreibt nicht zurück',
+      );
+      expect(app.readAsStringSync(), contains('"count":1'));
+      log.clear();
+    },
+  );
+
   test('Stapel: nur Rahmen und Kopfzeilen', () {
     final st = StackTrace.fromString(
       '*** *** ***\npid: 1, tid: 2, name 1.ui\nos: android arch: arm64\n'

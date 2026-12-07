@@ -77,3 +77,123 @@ WidgetBuilder _once(
   Widget? built;
   return (c) => built ??= scoped?.scope(page(c)) ?? page(c);
 }
+
+/// Seiten über der App (Wurzel-Navigator), die ein Tipp im Widget oder auf
+/// eine Benachrichtigung nicht schließen darf, samt Prüfung zum Zeitpunkt
+/// des Tipps ([KeepOnLaunch]). Grenze: je Route ein Eintrag – zwei
+/// KeepOnLaunch in derselben Route überschrieben sich (kommt nicht vor).
+final _keptOnLaunch = <Route<dynamic>, bool Function()>{};
+
+/// Routen des Wurzel-Navigators, von unten nach oben (router.dart, als
+/// Beobachter von GoRouter). Ursache (Nachprüfung 06.12.26): Der Navigator
+/// verrät seine Routen nicht; ohne diese Liste ließ sich erst beim
+/// Schließen feststellen, dass weiter unten eine Eingabe liegt – bis dahin
+/// waren Rückfragen und Ergebnis-Dialoge darüber schon weg.
+class LaunchRouteObserver extends NavigatorObserver {
+  final routes = <Route<dynamic>>[];
+
+  /// Die unterste Route macht frühere Einträge ungültig (Neustart der Demo
+  /// mit neuem Navigator meldet das Entsorgen des alten nicht).
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route.isFirst) routes.clear();
+    routes.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      routes.remove(route);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      routes.remove(route);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : routes.indexOf(oldRoute);
+    if (newRoute == null) {
+      if (i >= 0) routes.removeAt(i);
+    } else if (i >= 0) {
+      routes[i] = newRoute;
+    } else {
+      routes.add(newRoute);
+    }
+  }
+}
+
+/// Beobachter des Wurzel-Navigators (router.dart).
+final launchRoutes = LaunchRouteObserver();
+
+/// Für Seiten mit Eingaben oder laufendem Senden: Solange [keepOnLaunch]
+/// gilt, schließt ein Tipp im Widget nichts ([closeForLaunch]).
+///
+/// Ursache (Prüfung 06.12.26): Ein Tipp wählte nur den Reiter unter der
+/// Seite – war die Seite des Caterers oder „Essen“ offen, blieb sie darüber
+/// stehen, und die App sprang scheinbar nirgendwohin. Jetzt schließen
+/// solche Seiten; was Eingaben verlöre oder einen Vorgang abbräche
+/// (Bestellung, Senden, Hochladen), bleibt stehen. Grenze: nur Seiten im
+/// Wurzel-Navigator; Seiten in einem Reiter schließt das Ziel selbst
+/// (preview_shell.dart, _onWidgetTarget) ohne diese Prüfung.
+mixin KeepOnLaunch<T extends StatefulWidget> on State<T> {
+  /// Zum Zeitpunkt des Tipps gefragt, nicht beim Aufbau – getippter Text
+  /// löst nicht immer einen Neuaufbau aus.
+  bool get keepOnLaunch;
+
+  Route<dynamic>? _launchRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final r = ModalRoute.of(context);
+    if (r == _launchRoute) return;
+    if (_launchRoute case final old?) _keptOnLaunch.remove(old);
+    _launchRoute = r;
+    if (r != null) _keptOnLaunch[r] = () => mounted && keepOnLaunch;
+  }
+
+  @override
+  void dispose() {
+    if (_launchRoute case final r?) _keptOnLaunch.remove(r);
+    super.dispose();
+  }
+}
+
+/// Bleibt [r] bei einem Tipp stehen? Seiten mit [KeepOnLaunch], und nicht
+/// wegtippbare Dialoge (Fortschritt beim Herunterladen, Anmeldung): Deren
+/// Besitzer schließen sie später mit „obersten Eintrag schließen“
+/// (file_operations.dart, popRootDialog) – vorzeitig geschlossen, träfe das
+/// die Seite darunter (Nachprüfung 06.12.26).
+bool _keeps(Route<dynamic> r) =>
+    (_keptOnLaunch[r]?.call() ?? false) ||
+    (r is PopupRoute && !r.barrierDismissible);
+
+/// Vor einem Sprung aus Widget oder Benachrichtigung: alles über der Seite
+/// von [context] im Wurzel-Navigator schließen (Seite des Caterers,
+/// „Essen“, Blätter, Rückfragen, Moodle). Liegt darüber etwas, das bleiben
+/// muss ([_keeps]), schließt es NICHTS und liefert false – dann nicht
+/// springen; auch Rückfragen und Ergebnis-Dialoge über einer Eingabe
+/// bleiben so stehen.
+///
+/// Absichtlich `pop` statt `maybePop`: Lese-Seiten mit eigenem Zurück
+/// (Webseiten im Verlauf, PopScope canPop: false) würden sonst nie
+/// schließen; ihr onPopInvokedWithResult sieht didPop: true. Grenze: Ohne
+/// Beobachter ([launchRoutes], z. B. in Tests ohne ihn) prüft es beim
+/// Schließen von oben nach unten und hält an der ersten bleibenden Route.
+bool closeForLaunch(BuildContext context) {
+  final home = ModalRoute.of(context);
+  final nav = Navigator.maybeOf(context, rootNavigator: true);
+  if (home == null || nav == null) return true;
+  final seen = launchRoutes.routes;
+  final i = seen.indexOf(home);
+  if (i >= 0 && seen.skip(i + 1).any(_keeps)) return false;
+  var reached = true;
+  nav.popUntil((r) {
+    if (r == home || r.isFirst) return true;
+    if (_keeps(r)) {
+      reached = false;
+      return true;
+    }
+    return false;
+  });
+  return reached;
+}

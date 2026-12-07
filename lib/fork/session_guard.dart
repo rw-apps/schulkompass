@@ -138,8 +138,10 @@ class ForkSessionGuard extends Interceptor {
 /// Zeitlimits und Wächter an eine frisch gebaute [session] hängen; gibt die
 /// Sitzungs-Erhaltung zurück (null, wenn [keepAlive] aus ist).
 ///
-/// [keepAlive] aus im Hintergrundlauf: Ein Lauf dauert Sekunden, die
-/// Erhaltung brächte nichts (background_service.dart, callbackDispatcher).
+/// [keepAlive] aus im Hintergrundlauf: Jede Anfrage dort folgt dicht auf
+/// die vorige (auch nachmittags mit den Kursseiten), die Sitzung verfällt
+/// zwischendurch nicht; die Erhaltung brächte nichts
+/// (background_service.dart, callbackDispatcher).
 /// Der Bibliotheks-Timer wird trotzdem angehalten.
 ForkKeepAlive? guardForkSession(
   LanisSession session, {
