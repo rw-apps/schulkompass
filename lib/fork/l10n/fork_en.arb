@@ -1097,5 +1097,6 @@
   "videoClosed": "closed",
   "videoUpdated": "As of {time}",
   "videoUnreadable": "Couldn't read the video conference page just now.",
-  "videoInPortal": "Open in the portal"
+  "videoInPortal": "Open in the portal",
+  "videoNoGroups": "There are no learning groups with video conferences for this child."
 }

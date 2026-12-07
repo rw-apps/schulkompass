@@ -11,8 +11,9 @@ import '../kit.dart';
 ///
 /// Ursache: Die Portalseite ist für große Bildschirme gebaut – im Handy
 /// stehen Kopf, Menü und eine vierspaltige Tabelle, Lehrkräfte nur als
-/// Kürzel hinter einem Knopf. Grenze: Wie das Portal eine laufende
-/// Konferenz zeigt, ist nicht belegt (video_conference.dart).
+/// Kürzel hinter einem Knopf. Grenze: offen/zu wie die Liste des Portals
+/// (video_conference.dart, sus_start.js); an einer laufenden Konferenz
+/// noch nicht am Gerät gesehen.
 class VideoConferenceView extends StatelessWidget {
   const VideoConferenceView({
     super.key,
@@ -154,20 +155,23 @@ class VideoConferenceView extends StatelessWidget {
         const SizedBox(height: Sp.xl),
         Text(t.videoGroups, style: k.cardSection),
         const SizedBox(height: Sp.s),
-        Container(
-          decoration: BoxDecoration(
-            color: k.p.card,
-            borderRadius: BorderRadius.circular(Rad.row),
-          ),
-          child: Column(
-            children: [
-              for (final (i, r) in rooms.indexed) ...[
-                if (i > 0) Container(height: Sz.frame, color: k.p.line),
-                groupRow(r),
+        if (rooms.isEmpty)
+          Text(t.videoNoGroups, style: k.meta)
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: k.p.card,
+              borderRadius: BorderRadius.circular(Rad.row),
+            ),
+            child: Column(
+              children: [
+                for (final (i, r) in rooms.indexed) ...[
+                  if (i > 0) Container(height: Sz.frame, color: k.p.line),
+                  groupRow(r),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
         const SizedBox(height: Sp.m),
         Text(t.videoUpdated(time), style: k.meta, textAlign: TextAlign.center),
       ],

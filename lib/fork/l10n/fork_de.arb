@@ -2542,5 +2542,6 @@
   "videoUpdated": "Stand {time}",
   "@videoUpdated": {"placeholders": {"time": {"type": "String"}}},
   "videoUnreadable": "Die Seite der Videokonferenz ließ sich gerade nicht lesen.",
-  "videoInPortal": "Im Portal öffnen"
+  "videoInPortal": "Im Portal öffnen",
+  "videoNoGroups": "Für dieses Kind gibt es keine Lerngruppen mit Videokonferenz."
 }

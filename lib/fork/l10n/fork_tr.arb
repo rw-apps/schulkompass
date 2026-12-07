@@ -1097,5 +1097,6 @@
   "videoClosed": "kapalı",
   "videoUpdated": "Durum {time}",
   "videoUnreadable": "Video konferans sayfası şu an okunamadı.",
-  "videoInPortal": "Portalda aç"
+  "videoInPortal": "Portalda aç",
+  "videoNoGroups": "Bu çocuk için video konferanslı öğrenme grubu yok."
 }

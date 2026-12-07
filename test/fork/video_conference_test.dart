@@ -25,6 +25,16 @@ void main() {
 
   hops();
 
+  test('offene Räume laut Portal: umschalten, fehlender Raum = neu laden', () {
+    final rooms = parseVideoRooms(html)!;
+    expect(rooms.map((r) => r.id), ['r0', 'r1', 'r2', 'r3']);
+    expect(parseVideoOpen('["r2"]'), ['r2']);
+    expect(parseVideoOpen('<html>'), isNull);
+    final next = applyVideoOpen(rooms, ['r2'])!;
+    expect([for (final r in next) r.open], [false, false, true, false]);
+    expect(applyVideoOpen(rooms, ['r9']), isNull);
+  });
+
   test('ohne Tabelle (abgemeldet, Fehlerseite): null', () {
     expect(parseVideoRooms('<html><body>Anmelden</body></html>'), isNull);
   });

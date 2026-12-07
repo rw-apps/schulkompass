@@ -42,6 +42,7 @@ void main() {
           app: vk,
           session: _NoSession(),
           load: () async => rooms,
+          loadOpen: () async => ['r1'],
           joinTarget: (j) {
             asked.add(j);
             return never.future;
@@ -73,5 +74,27 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text(de.videoUnreadable), findsOneWidget);
     expect(find.text(de.videoInPortal), findsOneWidget);
+  });
+
+  testWidgets('Takt: Liste des Portals öffnet einen Raum', (t) async {
+    final closed = [for (final r in rooms) r.withOpen(false)];
+    var open = <String>[];
+    await t.pumpWidget(
+      app(
+        VideoConferencePage(
+          app: vk,
+          session: _NoSession(),
+          load: () async => closed,
+          loadOpen: () async => open,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text(de.videoNoneRunning), findsOneWidget);
+    open = ['r2'];
+    await t.pump(const Duration(seconds: 16));
+    await t.pumpAndSettle();
+    expect(find.text(de.videoRunning), findsOneWidget);
+    expect(find.text(de.videoJoin), findsOneWidget);
   });
 }

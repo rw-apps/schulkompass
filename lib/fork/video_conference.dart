@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart' show Options;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' show parse;
@@ -13,18 +15,27 @@ import 'package:liblanis/liblanis.dart';
 /// den Kurs. Darüber „Laufende Videokonferenzen“ mit einem Hinweis, wenn
 /// keine läuft.
 ///
-/// Grenzen: Wie die Seite bei laufender Konferenz aussieht, ist nicht
-/// belegt – offen gilt, was `a.joinroom` ohne `hidden` zeigt. Die Seite
-/// selbst frischt per Skript (sus_start.js) auf; die App lädt sie neu.
+/// Offen/zu: Das Portal traut der ausgelieferten Tabelle selbst nicht. Sein
+/// Skript (module/videokonferenz/js/sus_start.js, öffentlich, gelesen
+/// 07.12.26) fragt alle 10 s `videokonferenz.php?a=sus_start&b=update` –
+/// Antwort: JSON-Liste der offenen `data-room` – schaltet danach
+/// joinroom/closedroom um und lädt die Seite neu, wenn ein offener Raum in
+/// der Tabelle fehlt. Die App macht es ebenso ([loadVideoOpen],
+/// [applyVideoOpen]). Grenze: an einer laufenden Konferenz noch nicht am
+/// Gerät gesehen.
 const videoModule = 'videokonferenz.php';
 
 class VideoRoom {
   const VideoRoom({
+    this.id = '',
     required this.course,
     required this.teachers,
     required this.open,
     this.join,
   });
+
+  /// Kennung `data-room` – so nennt sie die Liste der offenen Räume.
+  final String id;
 
   /// Lerngruppe, wie im Portal.
   final String course;
@@ -38,6 +49,14 @@ class VideoRoom {
   /// Adresse zum Betreten, relativ zum Portal
   /// („videokonferenz.php?a=goto&b=join&room=…“); null = keine.
   final String? join;
+
+  VideoRoom withOpen(bool o) => VideoRoom(
+    id: id,
+    course: course,
+    teachers: teachers,
+    open: o,
+    join: join,
+  );
 }
 
 String _text(Element? e) => (e?.text ?? '')
@@ -65,6 +84,7 @@ List<VideoRoom>? parseVideoRooms(String html) {
     final href = join?.attributes['href']?.trim();
     out.add(
       VideoRoom(
+        id: tr.attributes['data-room']?.trim() ?? '',
         course: course,
         teachers: names.isNotEmpty ? names : [if (short.isNotEmpty) short],
         open: join != null && !join.classes.contains('hidden'),
@@ -82,6 +102,38 @@ Future<List<VideoRoom>?> loadVideoRooms(LanisSession session) async {
   return parseVideoRooms(r.data.toString());
 }
 
+/// Offene Räume laut Portal (Liste der `data-room`); null = nicht lesbar.
+List<String>? parseVideoOpen(String body) {
+  try {
+    final v = jsonDecode(body);
+    if (v is! List) return null;
+    return [for (final e in v) '$e'];
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<List<String>?> loadVideoOpen(LanisSession session) async {
+  final r = await session.dio.get(
+    'https://start.schulportal.hessen.de/$videoModule',
+    queryParameters: const {'a': 'sus_start', 'b': 'update'},
+  );
+  return parseVideoOpen(r.data.toString());
+}
+
+/// Räume mit offen/zu laut [open]; null, wenn ein offener Raum in der
+/// Tabelle fehlt – dann wie das Portal die Seite neu laden.
+List<VideoRoom>? applyVideoOpen(List<VideoRoom> rooms, List<String> open) {
+  final ids = {for (final r in rooms) r.id};
+  if (open.any((o) => !ids.contains(o))) return null;
+  return [for (final r in rooms) r.withOpen(open.contains(r.id))];
+}
+
+/// Abmelden beendet alle Sitzungen des Kontos, auch die der App – nie
+/// ansteuern (wie portalNavigation, portal_app_page.dart).
+bool _logout(Uri u) =>
+    u.queryParameters.containsKey('logout') || u.path == '/login/logout.php';
+
 /// Ziel von „Raum betreten“: Das Portal leitet [join] zur Konferenz weiter;
 /// die App folgt der Weiterleitung selbst (höchstens drei Schritte, mit der
 /// Anmeldung der Sitzung) und gibt die erste Adresse außerhalb von
@@ -89,10 +141,13 @@ Future<List<VideoRoom>?> loadVideoRooms(LanisSession session) async {
 /// und Mikrofon zuverlässig laufen (Entwurf abgenommen 07.12.26: „Öffnet die
 /// Konferenz im Browser“).
 ///
-/// Grenze: Wie das Portal weiterleitet, ist ohne laufende Konferenz nicht
-/// belegt. Erkannt werden HTTP-Weiterleitung, `<meta http-equiv="refresh">`
-/// und `location.href = '…'`; sonst null – dann öffnet die Seite das Portal
-/// in der App (VideoConferencePage._join).
+/// Nur https (sonst ginge das Sitzungs-Cookie unverschlüsselt hinaus), nie
+/// Abmelden. Die Seite selbst wird nur bei kleinen Antworten (unter 4000
+/// Zeichen, reine Weiterleitungsseite) nach einer Adresse durchsucht – eine
+/// normale Portalseite enthält eigene Skript-Adressen (Nachprüfung
+/// 07.12.26). Grenze: Wie das Portal weiterleitet, ist ohne laufende
+/// Konferenz nicht belegt; sonst null – dann öffnet die Seite das Portal in
+/// der App (VideoConferencePage._join).
 Future<Uri?> videoJoinTarget(LanisSession session, String join) async {
   var at = Uri.parse('https://start.schulportal.hessen.de/').resolve(join);
   for (var hop = 0; hop < 3; hop++) {
@@ -103,12 +158,14 @@ Future<Uri?> videoJoinTarget(LanisSession session, String join) async {
         validateStatus: (c) => c != null && c < 400,
       ),
     );
+    final body = r.data?.toString() ?? '';
     final next = videoNextHop(
       r.headers.value('location'),
-      r.data?.toString() ?? '',
+      body.length < 4000 ? body : '',
     );
     if (next == null) return null;
     at = at.resolve(next);
+    if (at.scheme != 'https' || _logout(at)) return null;
     // Zur Anmeldung umgeleitet (Sitzung abgelaufen): nicht im Browser
     // anmelden lassen, sondern das Portal in der App nehmen (null).
     if (at.host == 'login.schulportal.hessen.de') return null;

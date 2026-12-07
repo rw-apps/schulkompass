@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:flutter/material.dart';
 import 'package:liblanis/liblanis.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -19,19 +20,23 @@ import 'portal_app_page.dart';
 import 'video_conference_view.dart';
 
 /// Seite „Videokonferenz“ (Entwurf abgenommen 07.12.26): lädt die
-/// Portalseite, zeigt sie als [VideoConferenceView] und lädt sie jede Minute
-/// neu, solange die Seite vorn ist – das Portal frischt selbst per Skript
-/// auf (sus_start.js), sonst erschiene ein frisch geöffneter Raum nicht.
+/// Portalseite, zeigt sie als [VideoConferenceView] und fragt alle 15 s die
+/// Liste der offenen Räume ab – wie das Portal selbst (sus_start.js, alle
+/// 10 s; video_conference.dart). Fehlt ein offener Raum in der Tabelle,
+/// lädt sie die ganze Seite neu.
 ///
-/// Grenzen: Ohne lesbare Tabelle (Aufbau geändert, abgemeldet) bietet sie
-/// das Portal in der App an ([app], PortalAppPage); im Hintergrund lädt sie
-/// nicht nach (WidgetsBindingObserver).
+/// Grenzen: Abgefragt wird nur, solange die Seite sichtbar ist (vorderste
+/// Route, Reiter nicht verdeckt, App im Vordergrund). Ohne lesbare Tabelle
+/// (Aufbau geändert, abgemeldet) bietet sie das Portal in der App an
+/// ([app], PortalAppPage); eine abgelaufene Sitzung erneuert sie nicht
+/// selbst.
 class VideoConferencePage extends StatefulWidget {
   const VideoConferencePage({
     super.key,
     required this.app,
     required this.session,
     @visibleForTesting this.load,
+    @visibleForTesting this.loadOpen,
     @visibleForTesting this.joinTarget,
   });
 
@@ -41,6 +46,7 @@ class VideoConferencePage extends StatefulWidget {
 
   /// Tests: statt der Sitzung.
   final Future<List<VideoRoom>?> Function()? load;
+  final Future<List<String>?> Function()? loadOpen;
   final Future<Uri?> Function(String join)? joinTarget;
 
   @override
@@ -49,7 +55,7 @@ class VideoConferencePage extends StatefulWidget {
 
 class _VideoConferencePageState extends State<VideoConferencePage>
     with WidgetsBindingObserver {
-  static const _every = Duration(minutes: 1);
+  static const _every = Duration(seconds: 15);
 
   List<VideoRoom>? _rooms;
   DateTime? _at;
@@ -57,12 +63,16 @@ class _VideoConferencePageState extends State<VideoConferencePage>
   bool _joining = false;
   Timer? _timer;
 
+  /// Laufende Abfragen zählen: Nur die jüngste darf den Stand setzen
+  /// (Zeitgeber, Ziehen und Rückkehr können sich überholen).
+  int _seq = 0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _load();
-    _timer = Timer.periodic(_every, (_) => _load());
+    _timer = Timer.periodic(_every, (_) => _tick());
   }
 
   @override
@@ -75,23 +85,69 @@ class _VideoConferencePageState extends State<VideoConferencePage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.resumed) {
-      _timer ??= Timer.periodic(_every, (_) => _load());
-      _load();
+      _timer ??= Timer.periodic(_every, (_) => _tick());
+      _tick();
     } else if (s == AppLifecycleState.paused) {
       _timer?.cancel();
       _timer = null;
     }
   }
 
+  /// Sichtbar? Vorderste Route und Reiter nicht verdeckt (IndexedStack
+  /// schaltet TickerMode für verdeckte Reiter ab).
+  bool get _visible =>
+      mounted &&
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  /// Abfrage im Takt: nur die Liste der offenen Räume; ohne Räume oder bei
+  /// fehlendem Raum die ganze Seite.
+  Future<void> _tick() async {
+    if (!_visible) return;
+    final rooms = _rooms;
+    if (rooms == null) return _load();
+    final seq = ++_seq;
+    List<String>? open;
+    try {
+      open = await (widget.loadOpen?.call() ?? loadVideoOpen(widget.session));
+    } catch (e) {
+      open = null;
+      if (!_offline(e)) {
+        ErrorLog.instance.notice(videoModule, 'VideoOpenUnreadable', const {});
+      }
+    }
+    if (!mounted || seq != _seq) return;
+    final next = open == null ? null : applyVideoOpen(rooms, open);
+    if (open != null && next == null) return _load();
+    setState(() {
+      if (next != null) {
+        _rooms = next;
+        _at = DateTime.now();
+      }
+      _failed = next == null;
+    });
+  }
+
+  /// Kein Netz: kein Eintrag im Fehlerprotokoll, nur der Hinweis.
+  static bool _offline(Object e) =>
+      e is DioException &&
+      (e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout);
+
   Future<void> _load() async {
+    final seq = ++_seq;
     List<VideoRoom>? rooms;
+    var offline = false;
     try {
       rooms = await (widget.load?.call() ?? loadVideoRooms(widget.session));
-    } catch (_) {
+    } catch (e) {
       rooms = null;
+      offline = _offline(e);
     }
-    if (!mounted) return;
-    if (rooms == null) {
+    if (!mounted || seq != _seq) return;
+    if (rooms == null && !offline) {
       // Nur Kennung und Art – kein Name, keine Schule (Fehlerberichte).
       ErrorLog.instance.notice(videoModule, 'VideoUnreadable', const {});
     }
@@ -127,12 +183,12 @@ class _VideoConferencePageState extends State<VideoConferencePage>
     if (!mounted) return;
     setState(() => _joining = false);
     if (target != null) {
-      await safeLaunchUrl(
+      final opened = await safeLaunchUrl(
         target,
         context: context,
         mode: LaunchMode.externalApplication,
       );
-      return;
+      if (opened || !mounted) return;
     }
     // Weiterleitung nicht erkannt (videoJoinTarget): das Portal in der App
     // betreten lassen; verlässt es das Portal, übernimmt der Browser.
