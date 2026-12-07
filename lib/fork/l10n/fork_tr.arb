@@ -1099,6 +1099,7 @@
   "videoUnreadable": "Video konferans sayfası şu an okunamadı.",
   "videoInPortal": "Portalda aç",
   "videoNoGroups": "Bu çocuk için video konferanslı öğrenme grubu yok.",
-  "substitutionEntries": "{count, plural, other{Vekil planında {count} kayıt}}",
-  "absenceUnexpected": "Portal kontrole beklendiği gibi yanıt vermedi."
+  "substitutionEntries": "{count, plural, other{Vekâlet planında {count} kayıt}}",
+  "absenceUnexpected": "Portal kontrole beklendiği gibi yanıt vermedi.",
+  "absenceRejectedNoReason": "Portal bildirimi reddetti."
 }

@@ -1100,5 +1100,6 @@
   "videoInPortal": "Open in the portal",
   "videoNoGroups": "There are no learning groups with video conferences for this child.",
   "substitutionEntries": "{count, plural, =1{1 entry in the substitution plan} other{{count} entries in the substitution plan}}",
-  "absenceUnexpected": "The portal did not answer the check as expected."
+  "absenceUnexpected": "The portal did not answer the check as expected.",
+  "absenceRejectedNoReason": "The portal rejected the sick note."
 }

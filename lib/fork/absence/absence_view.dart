@@ -854,7 +854,11 @@ class _AbsenceFormViewState extends State<AbsenceFormView> {
         t.absenceRejected,
         [
           for (final x in r.errors)
-            x == absenceUnexpectedAnswer ? t.absenceUnexpected : x,
+            x == absenceUnexpectedAnswer
+                ? t.absenceUnexpected
+                : x == absenceRejectedNoReason
+                ? t.absenceRejectedNoReason
+                : x,
         ].join('\n\n'),
       ),
     };

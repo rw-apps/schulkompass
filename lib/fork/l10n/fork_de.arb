@@ -2546,5 +2546,6 @@
   "videoNoGroups": "Für dieses Kind gibt es keine Lerngruppen mit Videokonferenz.",
   "substitutionEntries": "{count, plural, =1{1 Eintrag im Vertretungsplan} other{{count} Einträge im Vertretungsplan}}",
   "absenceUnexpected": "Das Portal hat die Prüfung nicht wie erwartet beantwortet.",
-  "@substitutionEntries": {"placeholders": {"count": {"type": "int"}}}
+  "@substitutionEntries": {"placeholders": {"count": {"type": "int"}}},
+  "absenceRejectedNoReason": "Das Portal hat die Meldung abgelehnt."
 }

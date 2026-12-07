@@ -9,7 +9,6 @@ import '../../background_service.dart';
 import 'package:lanis/l10n/account_type_ui.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/language.dart' show languageKey;
-import 'package:lanis/utils/applet_settings.dart';
 
 Future<void> substitutionsBackgroundTask(
   ProviderContainer container,

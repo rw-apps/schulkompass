@@ -80,6 +80,10 @@ final absenceParserProvider = Provider<AbsenceParser>((ref) {
 /// selbst, die auf Deutsch kommen und so bleiben.
 const absenceUnexpectedAnswer = '\u0000unexpected';
 
+/// Platzhalter: Das Portal lehnt ab, ohne Grund zu nennen (leere `errors`);
+/// übersetzt wie [absenceUnexpectedAnswer] (t.absenceRejectedNoReason).
+const absenceRejectedNoReason = '\u0000rejected';
+
 class AbsenceCheck {
   const AbsenceCheck(this.ok, this.errors);
   final bool ok;
@@ -115,7 +119,7 @@ AbsenceCheck parseAbsenceCheck(Object? data) {
       : <String>[];
   return AbsenceCheck(
     false,
-    errors.isEmpty ? ['Das Portal hat die Meldung abgelehnt.'] : errors,
+    errors.isEmpty ? [absenceRejectedNoReason] : errors,
   );
 }
 
