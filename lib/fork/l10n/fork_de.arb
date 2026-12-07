@@ -2540,5 +2540,7 @@
   "videoOpen": "offen",
   "videoClosed": "zu",
   "videoUpdated": "Stand {time}",
-  "@videoUpdated": {"placeholders": {"time": {"type": "String"}}}
+  "@videoUpdated": {"placeholders": {"time": {"type": "String"}}},
+  "videoUnreadable": "Die Seite der Videokonferenz ließ sich gerade nicht lesen.",
+  "videoInPortal": "Im Portal öffnen"
 }

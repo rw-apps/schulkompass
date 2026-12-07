@@ -1095,5 +1095,7 @@
   "videoGroups": "Learning groups",
   "videoOpen": "open",
   "videoClosed": "closed",
-  "videoUpdated": "As of {time}"
+  "videoUpdated": "As of {time}",
+  "videoUnreadable": "Couldn't read the video conference page just now.",
+  "videoInPortal": "Open in the portal"
 }

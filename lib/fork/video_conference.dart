@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show Options;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' show parse;
 import 'package:liblanis/liblanis.dart';
@@ -79,4 +80,53 @@ Future<List<VideoRoom>?> loadVideoRooms(LanisSession session) async {
     'https://start.schulportal.hessen.de/$videoModule',
   );
   return parseVideoRooms(r.data.toString());
+}
+
+/// Ziel von „Raum betreten“: Das Portal leitet [join] zur Konferenz weiter;
+/// die App folgt der Weiterleitung selbst (höchstens drei Schritte, mit der
+/// Anmeldung der Sitzung) und gibt die erste Adresse außerhalb von
+/// start.schulportal.hessen.de zurück – die öffnet der Browser, wo Kamera
+/// und Mikrofon zuverlässig laufen (Entwurf abgenommen 07.12.26: „Öffnet die
+/// Konferenz im Browser“).
+///
+/// Grenze: Wie das Portal weiterleitet, ist ohne laufende Konferenz nicht
+/// belegt. Erkannt werden HTTP-Weiterleitung, `<meta http-equiv="refresh">`
+/// und `location.href = '…'`; sonst null – dann öffnet die Seite das Portal
+/// in der App (VideoConferencePage._join).
+Future<Uri?> videoJoinTarget(LanisSession session, String join) async {
+  var at = Uri.parse('https://start.schulportal.hessen.de/').resolve(join);
+  for (var hop = 0; hop < 3; hop++) {
+    final r = await session.dio.getUri(
+      at,
+      options: Options(
+        followRedirects: false,
+        validateStatus: (c) => c != null && c < 400,
+      ),
+    );
+    final next = videoNextHop(
+      r.headers.value('location'),
+      r.data?.toString() ?? '',
+    );
+    if (next == null) return null;
+    at = at.resolve(next);
+    // Zur Anmeldung umgeleitet (Sitzung abgelaufen): nicht im Browser
+    // anmelden lassen, sondern das Portal in der App nehmen (null).
+    if (at.host == 'login.schulportal.hessen.de') return null;
+    if (at.host != 'start.schulportal.hessen.de') return at;
+  }
+  return null;
+}
+
+/// Nächste Adresse aus Weiterleitungs-Kopf oder Seite; null = keine.
+String? videoNextHop(String? location, String body) {
+  if (location != null && location.trim().isNotEmpty) return location.trim();
+  final meta = RegExp(
+    r'''<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'>]+)''',
+    caseSensitive: false,
+  ).firstMatch(body);
+  if (meta != null) return meta.group(1)!.trim().replaceAll('&amp;', '&');
+  final js = RegExp(
+    r'''location(?:\.href)?\s*=\s*["']([^"']+)["']''',
+  ).firstMatch(body);
+  return js?.group(1)?.trim().replaceAll('&amp;', '&');
 }

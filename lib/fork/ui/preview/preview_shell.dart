@@ -34,6 +34,8 @@ import '../messages/live_messages_page.dart';
 import '../messages/messages_page.dart';
 import '../mensa/meal_hub_page.dart';
 import '../more/more_page.dart';
+import '../more/video_conference_page.dart';
+import '../../video_conference.dart' show videoModule;
 import '../more/portal_app_page.dart';
 import '../plan/live_plan_page.dart';
 import '../settings/settings_page.dart';
@@ -341,6 +343,16 @@ class _PreviewShellState extends State<PreviewShell> {
                       mode: LaunchMode.externalApplication,
                     );
                   }
+                  return;
+                }
+                // Videokonferenz als eigene Ansicht (Entwurf abgenommen
+                // 07.12.26); alles andere als Portalseite in der App.
+                if (a.module == videoModule) {
+                  pushInTab<void>(
+                    ctx,
+                    (_) => VideoConferencePage(app: a, session: s.session),
+                    kidChips: true,
+                  );
                   return;
                 }
                 pushInTab<void>(

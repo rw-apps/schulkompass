@@ -23,7 +23,33 @@ void main() {
     expect(rooms[3].teachers, ['Herr Test', 'Frau Demo']);
   });
 
+  hops();
+
   test('ohne Tabelle (abgemeldet, Fehlerseite): null', () {
     expect(parseVideoRooms('<html><body>Anmelden</body></html>'), isNull);
+  });
+}
+
+void hops() {
+  test('Weiterleitung: Kopf, meta refresh, location.href', () {
+    expect(
+      videoNextHop(' https://konf.example/j?x=1 ', ''),
+      'https://konf.example/j?x=1',
+    );
+    expect(
+      videoNextHop(
+        null,
+        '<meta http-equiv="refresh" content="0; url=https://konf.example/a?b=1&amp;c=2">',
+      ),
+      'https://konf.example/a?b=1&c=2',
+    );
+    expect(
+      videoNextHop(
+        null,
+        "<script>window.location.href = 'https://konf.example/z';</script>",
+      ),
+      'https://konf.example/z',
+    );
+    expect(videoNextHop(null, '<html>nichts</html>'), isNull);
   });
 }

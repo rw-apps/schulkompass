@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9539** – Videokonferenz als eigene Ansicht
+
+- „Videokonferenz“ unter „Mehr“ zeigt jetzt eine eigene Ansicht statt der Portalseite: oben, was gerade offen ist, mit „Raum betreten“; darunter alle Lerngruppen mit den Namen der Lehrkräfte und offen oder zu. Die Seite lädt sich jede Minute neu, solange sie offen ist.
+- „Raum betreten“ öffnet die Konferenz im Browser. Lässt sich die Weiterleitung des Portals nicht erkennen, öffnet die App das Portal wie bisher; ist die Seite nicht lesbar, führt „Im Portal öffnen“ dorthin.
+
 **4.1.0+9538** – Widget und Benachrichtigungen springen auch über offene Seiten
 
 - Ein Tipp im Startbildschirm-Widget oder auf eine Benachrichtigung wechselte nur Reiter und Kind unter der aktuellen Seite; die Seite des Caterers, „Essen“, Moodle oder ein offenes Blatt blieben darüber stehen. Jetzt schließen sie, und die App zeigt das Ziel.

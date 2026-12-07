@@ -5,8 +5,8 @@ import '../../onboarding/onboarding_kit.dart' show OnbButton;
 import '../../video_conference.dart';
 import '../kit.dart';
 
-/// Videokonferenz als eigene Ansicht (Entwurf 06.12.26, noch nicht
-/// abgenommen): oben, was gerade offen ist, mit „Raum betreten“; darunter
+/// Videokonferenz als eigene Ansicht (Entwurf 06.12.26, abgenommen
+/// 07.12.26): oben, was gerade offen ist, mit „Raum betreten“; darunter
 /// alle Lerngruppen mit Lehrkräften und offen/zu.
 ///
 /// Ursache: Die Portalseite ist für große Bildschirme gebaut – im Handy
@@ -110,8 +110,10 @@ class VideoConferenceView extends StatelessWidget {
       ),
     );
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(Sp.page, Sp.m, Sp.page, Sp.xl),
+    // Spalte statt Liste: Die Seite (VideoConferencePage) setzt sie in
+    // PinnedPage, die scrollt und „zum Aktualisieren ziehen“ kennt.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (open.isNotEmpty) ...[
           Text(t.videoRunning, style: k.cardSection),
