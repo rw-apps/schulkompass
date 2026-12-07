@@ -436,5 +436,6 @@
   "debugExportPresetCourseChoice": "Oberstufenkurswahl (nur Ansicht)",
   "debugExportPresetSubmissions": "Abgaben (Mein Unterricht, nur Ansicht)",
   "debugExportPresetProfile": "Profil (Foto, automatische Anmeldungen, nur Ansicht)",
-  "debugExportPresetDataStorageFolders": "Dateispeicher: Ordner (nur Ansicht)"
+  "debugExportPresetDataStorageFolders": "Dateispeicher: Ordner (nur Ansicht)",
+  "systemPermissionForNotificationsExplained": "Du musst die Berechtigung für Benachrichtigungen in den Systemeinstellungen der App ändern!"
 }

@@ -29,6 +29,7 @@ import 'package:lanis/utils/mono_text_viewer.dart';
 import 'package:lanis/utils/theme_settings.dart';
 import 'package:lanis/view/startup_error_view.dart';
 import 'package:lanis/fork_identity.dart';
+import 'package:lanis/fork/l10n/emergency_text.dart';
 
 Future<void> main() async {
   // Fork: Lizenz der eingebauten Schrift Manrope (OFL 1.1 verlangt, dass der
@@ -241,7 +242,8 @@ class App extends ConsumerWidget {
 }
 
 Widget errorWidget(FlutterErrorDetails details, {BuildContext? context}) {
-  // Hardcoded German copy: ErrorWidget can run before AppLocalizations is loaded.
+  // Gerätesprache statt AppLocalizations: ErrorWidget kann laufen, bevor die
+  // Übersetzungen geladen sind (fork/l10n/emergency_text.dart).
   final error = details.exception.toString();
 
   return Container(
@@ -258,14 +260,14 @@ Widget errorWidget(FlutterErrorDetails details, {BuildContext? context}) {
             color: Color.fromARGB(255, 179, 38, 30),
           ),
           const SizedBox(height: 24),
-          const DefaultTextStyle(
-            style: TextStyle(
+          DefaultTextStyle(
+            style: const TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
               color: Color.fromARGB(255, 179, 38, 30),
             ),
             child: Text(
-              'Ein Fehler ist aufgetreten.',
+              EmergencyText.errorOccurred.text(),
               textAlign: TextAlign.center,
             ),
           ),
@@ -275,7 +277,10 @@ Widget errorWidget(FlutterErrorDetails details, {BuildContext? context}) {
               fontSize: 16,
               color: Color.fromARGB(255, 179, 38, 30),
             ),
-            child: Text('Problem: $error', textAlign: TextAlign.center),
+            child: Text(
+              '${EmergencyText.problem.text()}: $error',
+              textAlign: TextAlign.center,
+            ),
           ),
           const SizedBox(height: 24),
           FilledButton(
@@ -306,7 +311,7 @@ Widget errorWidget(FlutterErrorDetails details, {BuildContext? context}) {
                 return const Color.fromARGB(255, 179, 38, 30);
               }),
             ),
-            child: const Text('Fehler in die Zwischenablage kopieren'),
+            child: Text(EmergencyText.copyError.text()),
           ),
         ],
       ),
