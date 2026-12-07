@@ -118,7 +118,10 @@ Future<List<String>?> loadVideoOpen(LanisSession session) async {
     'https://start.schulportal.hessen.de/$videoModule',
     queryParameters: const {'a': 'sus_start', 'b': 'update'},
   );
-  return parseVideoOpen(r.data.toString());
+  // Als JSON ausgeliefert, hat dio die Liste schon entschlüsselt.
+  final d = r.data;
+  if (d is List) return [for (final e in d) '$e'];
+  return parseVideoOpen(d.toString());
 }
 
 /// Räume mit offen/zu laut [open]; null, wenn ein offener Raum in der

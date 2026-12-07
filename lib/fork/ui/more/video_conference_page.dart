@@ -93,12 +93,25 @@ class _VideoConferencePageState extends State<VideoConferencePage>
     }
   }
 
-  /// Sichtbar? Vorderste Route und Reiter nicht verdeckt (IndexedStack
-  /// schaltet TickerMode für verdeckte Reiter ab).
+  /// Sichtbar? Vorderste Route und Reiter nicht verdeckt. Visibility.of
+  /// statt TickerMode (Nachprüfung 07.12.26): IndexedStack (preview_shell)
+  /// meldet verdeckte Reiter nur über die Sichtbarkeit. Grenze: Eine Seite
+  /// über der ganzen App (Wurzel-Navigator) lässt isCurrent stehen.
   bool get _visible =>
       mounted &&
-      TickerMode.valuesOf(context).enabled &&
+      Visibility.of(context) &&
       (ModalRoute.of(context)?.isCurrent ?? true);
+
+  bool? _wasVisible;
+
+  /// Reiter wieder sichtbar: gleich abfragen statt bis zum nächsten Takt.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final v = Visibility.of(context);
+    if (_wasVisible == false && v) _tick();
+    _wasVisible = v;
+  }
 
   /// Abfrage im Takt: nur die Liste der offenen Räume; ohne Räume oder bei
   /// fehlendem Raum die ganze Seite.
