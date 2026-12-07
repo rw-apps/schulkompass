@@ -1,5 +1,7 @@
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:flutter/widgets.dart' show WidgetsBinding;
+
 /// Texte der Notfallansichten (Startfehler, ErrorWidget) in der Sprache des
 /// Geräts. Ursache: Diese Ansichten laufen, bevor oder ohne dass die
 /// Übersetzungen der App geladen sind (main.dart errorWidget,
@@ -53,10 +55,19 @@ enum EmergencyText {
   final String tr;
 
   /// Text in der Gerätesprache ([lang] für Tests).
-  String text([String? lang]) =>
-      switch (lang ?? PlatformDispatcher.instance.locale.languageCode) {
-        'de' => de,
-        'tr' => tr,
-        _ => en,
-      };
+  String text([String? lang]) => switch (lang ?? _deviceLanguage()) {
+    'de' => de,
+    'tr' => tr,
+    _ => en,
+  };
+
+  /// Über die Bindung (in Tests deren Testwerte), vor ihrer Einrichtung
+  /// direkt vom System.
+  static String _deviceLanguage() {
+    try {
+      return WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    } catch (_) {
+      return PlatformDispatcher.instance.locale.languageCode;
+    }
+  }
 }
