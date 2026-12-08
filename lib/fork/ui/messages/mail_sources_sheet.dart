@@ -4,10 +4,10 @@ import 'package:liblanis/liblanis.dart' show AccountType;
 
 import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
-import '../../mail/school_status.dart' show SchoolMail;
 import '../../mail/mail_graph.dart';
 import '../../mail/mail_store.dart';
 import '../kit.dart';
+import '../settings/mail_connect_flow.dart';
 import '../live/family.dart';
 import '../today/today_from_lanis.dart' show shortSchoolName;
 
@@ -46,7 +46,6 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
   late final Set<MailSource> _chosen = {...widget.selected};
   final _open = <String>{};
   final _trees = <String, Future<List<MailFolder>>>{};
-  String? _connectError;
 
   MailGraph get _graph => mailGraphOf(ref);
 
@@ -75,23 +74,31 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
   void _toggle(MailSource s, bool on) =>
       setState(() => on ? _chosen.add(s) : _chosen.remove(s));
 
+  /// Verbinden über den gemeinsamen Ablauf (mail_connect_flow.dart);
+  /// neu verbundene Adressen kommen mit ihrem Posteingang in die Auswahl.
   Future<void> _connect(FamilyMember m) async {
-    setState(() => _connectError = null);
-    try {
-      final a = await connectMailbox(
-        ref,
-        m.accountId,
-        school: m.snapshot.schoolId,
-      );
-      if (a != null && mounted) {
-        setState(() => _chosen.add(FolderSource(a, inboxAlias)));
+    final t = context.t;
+    final before = {for (final a in _graph.store.accounts()) a.address};
+    await runMailConnect(
+      context,
+      ref,
+      target: mailKidOf(m, t),
+      family: [for (final f in widget.members) mailKidOf(f, t)],
+    );
+    if (!mounted) return;
+    setState(() {
+      for (final a in _graph.store.accounts()) {
+        if (!before.contains(a.address)) {
+          _chosen.add(FolderSource(a.address, inboxAlias));
+        }
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _connectError = mailConnectError(context.t, e));
-      }
-    }
+    });
   }
+
+  /// „Schüleradresse“ für eine aus einem Schülerkonto verbundene Adresse
+  /// (MailAccount.student), sonst „Elternadresse“ (Entwurf 08.12.26).
+  String _label(ForkL10n t, MailAccount a) =>
+      a.student ? t.mailAddressStudent : t.mailAddress;
 
   @override
   Widget build(BuildContext context) {
@@ -137,29 +144,24 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
                     for (final a in store.of(m.accountId))
                       if (_firstOwner(a) == m.accountId)
                         ..._mailbox(k, t, a, byId),
-                    // Nur bei freigegebener Schule (Konzept 06.12.26: im
-                    // Alltag erscheint sonst nichts zur E-Mail; Prüfen und
-                    // „in Vorbereitung“ stehen im Kindblatt).
+                    // Ohne Statusdienst für jedes Konto ohne Adresse
+                    // (Entwurf 08.12.26); Microsoft sagt beim Anmelden,
+                    // ob die Schule die App zugelassen hat.
                     if (mailPublic &&
                         store.of(m.accountId).isEmpty &&
-                        mailShown(m.snapshot.session.accountTypeOrNull) &&
-                        schoolStatusOf(ref).store.of(m.snapshot.schoolId) ==
-                            SchoolMail.released)
+                        mailShown(m.snapshot.session.accountTypeOrNull))
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.add, color: k.p.muted),
                         title: Text(
-                          t.mailConnect,
+                          isStudentAccount(m.snapshot.session.accountTypeOrNull)
+                              ? t.mailConnectStudent
+                              : t.mailConnect,
                           style: k.rowSubject(k.p.ink),
                         ),
                         onTap: () => _connect(m),
                       ),
                   ],
-                  if (_connectError case final e?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: Sp.s),
-                      child: SelectableText(e, style: k.meta),
-                    ),
                 ],
               ),
             ),
@@ -233,7 +235,7 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           enabled: false,
-          title: Text(t.mailAddress, style: k.planSubject(k.p.muted)),
+          title: Text(_label(t, a), style: k.planSubject(k.p.muted)),
           subtitle: Text(t.mailExpired, style: k.planMeta(k.p.muted)),
         ),
       ];
@@ -294,7 +296,7 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
                           if (!_open.remove(a.address)) _open.add(a.address);
                         }),
                 ),
-                title: Text(t.mailAddress, style: k.planSubject(k.p.ink)),
+                title: Text(_label(t, a), style: k.planSubject(k.p.ink)),
                 subtitle: Text(
                   sub.isEmpty ? a.address : sub,
                   style: k.planMeta(k.p.muted),

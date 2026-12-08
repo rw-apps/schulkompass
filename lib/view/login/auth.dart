@@ -5,10 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:liblanis/liblanis.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
-import 'package:lanis/fork/demo/demo_mode.dart' show demoActive;
 import 'package:lanis/fork/mail/mail_access.dart';
-import 'package:lanis/fork/mail/school_status.dart' show SchoolMail;
-import 'package:lanis/fork/ui/settings/mail_check_sheet.dart';
+import 'package:lanis/fork/ui/settings/mail_connect_flow.dart';
 import 'package:lanis/fork/onboarding/onboarding_kit.dart';
 import 'package:lanis/fork/class_choice.dart' show storeClass;
 import 'package:lanis/fork/login_guard.dart' show handOverLoginUrl;
@@ -82,9 +80,11 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
   /// nicht im Vorführmodus).
   final _mailOffered = <bool>[];
 
-  /// Schulnummer je Konto (school_status.dart, Entwurf status-1,
-  /// 06.12.26).
+  /// Schulnummer und Kontoart je Konto: Eine Elternadresse gilt gleich
+  /// für Geschwister derselben Schule (mail_connect_flow.dart), im
+  /// Schülerkonto heißt sie „Schuladresse“.
   final _schools = <String>[];
+  final _types = <AccountType?>[];
 
   /// Neu erzeugt den Schulwähler je Runde (ValueKey), damit er leer beginnt.
   int _round = 0;
@@ -286,14 +286,6 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
       final cls = ok && firstSetup && _restore == null
           ? await detectSetupClass(ref)
           : null;
-      // Schulstatus beim Dienst nachsehen, solange der Ladedialog steht
-      // (je 5 s für Verbindung und Antwort, SchoolStatusService); ohne
-      // Dienst sofort, nur was dieses Gerät schon gesehen hat. Nicht im
-      // Vorführmodus: Beispielkonten haben keine echte Schulnummer
-      // (Nachprüfung 08.12.26).
-      if (ok && firstSetup && mailPublic && !demoActive) {
-        await schoolStatusOf(ref).refresh('$schoolId');
-      }
       if (!mounted) return;
       Navigator.pop(context); // pop dialog
       dialogOpen = false;
@@ -308,10 +300,10 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
         final c = cls ?? (detected: '', kidName: '', show: false);
         _setup.add((id: newID, school: selectedSchoolName, cls: c));
         _classes.add(c.show ? (value: c.detected, detected: true) : null);
-        _mailOffered.add(
-          mailShown(ref.read(activeAccountProvider)?.accountType),
-        );
+        final type = ref.read(activeAccountProvider)?.accountType;
+        _mailOffered.add(mailShown(type));
         _schools.add('$schoolId');
+        _types.add(type);
         if (_restore case final b?) {
           // Eingaben dieses Kontos sofort übernehmen, dann das nächste.
           final key = transferAccountKey(schoolId, username);
@@ -433,42 +425,37 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
     return next;
   }
 
-  /// Elternadresse für das eben eingerichtete Konto [i] verbinden
-  /// (MsMail.connect über connectMailbox). Fehler gehen weiter an
-  /// AccountAddedPage, die sie unter der Zeile zeigt (mailConnectError).
-  Future<String?> _connectMail(int i) =>
-      connectMailbox(ref, _setup[i].id, school: _schools[i]);
-
-  /// Prüfen-Blatt (mail_check_sheet.dart, Entwürfe status-2 bis status-4).
-  Future<MailCheckOutcome?> _checkMail(int i) async {
+  /// Konto [i] als [MailKid] für den gemeinsamen Ablauf.
+  MailKid _kid(int i) {
     final e = _setup[i];
-    final t = context.t;
-    final name = e.cls.kidName.isNotEmpty
-        ? e.cls.kidName
-        : _added[i].split(' · ').last;
-    final r = await showMailCheckSheet(
-      context,
-      kidName: name,
-      school: e.school,
+    return MailKid(
+      id: e.id,
+      name: e.cls.kidName.isNotEmpty
+          ? e.cls.kidName
+          : _added[i].split(' · ').last,
+      schoolId: _schools[i],
+      schoolName: e.school,
       colorIndex: i,
-      onCheck: (a) => checkAndConnect(
-        ref,
-        t,
-        accountId: e.id,
-        school: _schools[i],
-        address: a,
-      ),
+      type: _types[i],
     );
-    if (r != null || !mounted) return r;
-    // Weggewischt, während die Prüfung lief: Das Ergebnis steht dann im
-    // Gerätespeicher (verbundene Adresse, Schulstatus), nicht im Blatt
-    // (Prüfbefund 06.12.26).
-    final linked = mailStoreOf(ref).of(e.id).firstOrNull?.address;
-    if (linked != null) return MailCheckConnected(linked);
-    return schoolStatusOf(ref).store.of(_schools[i]) == SchoolMail.pending
-        ? const MailCheckPending()
-        : null;
   }
+
+  /// Adresse für das eben eingerichtete Konto [i] verbinden
+  /// (mail_connect_flow.dart: Anmeldung, Ergebnisblatt, Geschwister).
+  /// Liefert die Adressen aller Konten danach, null = nichts geändert.
+  Future<List<String?>?> _connectMail(int i) async {
+    final changed = await runMailConnect(
+      context,
+      ref,
+      target: _kid(i),
+      family: [for (var j = 0; j < _setup.length; j++) _kid(j)],
+    );
+    return changed ? _mailsNow() : null;
+  }
+
+  List<String?> _mailsNow() => [
+    for (final e in _setup) mailStoreOf(ref).of(e.id).firstOrNull?.address,
+  ];
 
   /// Trennen über die zentrale Stelle (forgetMailbox: Zuordnung, Token,
   /// Anhänge, Zeilen der Sammelmeldung).
@@ -487,19 +474,9 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
         // (mail_access.dart mailPublic).
         onConnectMail: mailPublic ? _connectMail : null,
         onDisconnectMail: mailPublic ? _disconnectMail : null,
-        mails: [
-          for (final e in _setup)
-            mailStoreOf(ref).of(e.id).firstOrNull?.address,
-        ],
+        mails: _mailsNow(),
         mailOffered: List.of(_mailOffered),
-        // Aus dem Gerätespeicher, nicht aus einer Liste hier: Die Seite
-        // entsteht nach „Weiteres Konto“ neu, und ein Prüfen-Ergebnis
-        // („in Vorbereitung“) soll stehen bleiben.
-        mailStatus: [
-          for (final school in _schools) schoolStatusOf(ref).store.of(school),
-        ],
-        mailSchools: List.of(_schools),
-        onCheckMail: mailPublic ? _checkMail : null,
+        mailStudent: [for (final type in _types) isStudentAccount(type)],
       ),
     ),
   );

@@ -1,5 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9546** – E-Mail der Schule: einfacher, ohne eigenen Server
+
+- „Elternadresse verbinden“ steht jetzt bei jedem Eltern- und Schülerkonto. Nach der Anmeldung bei Microsoft zeigt die App nur noch: Anmeldung möglich, Freigabe fehlt oder Adresse nicht nutzbar. Fehlt die Freigabe, lassen sich die Infos für die Schule mit einem Tipp weitergeben.
+- Kein Statusdienst mehr: Die App fragt keinen eigenen Server, ob eine Schule freigegeben ist – das sagt Microsoft bei der Anmeldung. Schulen geben Schulkompass selbst über eine eigene Seite frei.
+- Eine Elternadresse gilt gleich für Geschwister an derselben Schule; danach fragt die App, ob es noch eine weitere Elternadresse gibt, und ordnet sie dem gewählten Kind zu.
+- Im Schülerkonto heißt es „Schuladresse verbinden“; deren Mails stehen als „Schüleradresse“ unter Post. Zahlungsaufforderungen wertet die App nur aus Elternadressen aus.
+- Datenschutzhinweis entsprechend gekürzt.
+
 **4.1.0+9545** – Post: mehr Platz für die Liste
 
 - Über der Liste in „Post“ ist es kompakter: „Neue Nachricht“ ist ein runder Stift-Knopf neben der Überschrift, Suche und Auswahl der Postfächer teilen sich eine Zeile. Das Suchfeld nennt die gewählten Postfächer („Schulportal + Elternadresse durchsuchen“), der Knopf daneben öffnet die Auswahl. So sind etwa zwei Nachrichten mehr zu sehen.

@@ -1,7 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show PlatformDispatcher;
 
+import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,20 +9,26 @@ import 'package:liblanis/liblanis.dart'
 
 import '../demo/demo_mode.dart' show demoActive;
 import '../l10n/l10n.dart';
-import '../ui/language.dart' show languageKey;
-import '../notify/summary.dart'
-    show dropSummaryItems, mailSummaryPrefix, putSummaryItems;
+import '../notify/summary.dart' show dropSummaryItems, mailSummaryPrefix;
 import 'mail_graph.dart';
 import 'mail_store.dart';
 import 'ms_mail.dart';
-import 'school_status.dart';
 
 /// Elternadressen für alle sichtbar: „Elternadresse verbinden“ im Blatt
 /// des Kindes, in der Auswahl unter Nachrichten und bei der Erstanmeldung.
 /// Eingeschaltet zusammen mit dem Datenschutzhinweis, der Microsoft nennt
 /// (PRIVACY.md, privacyPolicyPublishedAt 2026-12-08 – alle stimmen einmal
-/// neu zu; die erste Schule hat am 08.12.26 freigegeben). Vorher ging Verbinden nur über die Entwickler-Testseite
-/// (mail_test_page.dart).
+/// neu zu; die erste Schule hat am 08.12.26 freigegeben). Vorher ging
+/// Verbinden nur über die Entwickler-Testseite (mail_test_page.dart).
+///
+/// Ohne Statusdienst (Reinhard 08.12.26, Version 9546): Ob eine Schule
+/// Schulkompass zugelassen hat, sagt Microsoft bei der Anmeldung
+/// ([classifyMailError]); die App fragt keinen eigenen Server. Schulen
+/// lassen die App selbst zu (docs/schulen, [schoolInfoUrl]).
+/// Seite für Schulen (GitHub Pages, docs/schulen/index.html): Freigabe bei
+/// Microsoft mit dem Administratorkonto der Schule. Eltern geben den Link
+/// aus dem Ergebnis „Freigabe fehlt“ weiter (mail_connect_flow.dart).
+const schoolInfoUrl = 'https://rw-apps.github.io/schulkompass/schulen/';
 const mailPublic = true;
 
 /// Speicher der Elternadressen (gemeinsame Einstellungen des Geräts).
@@ -56,80 +61,120 @@ set debugMailGraph(MailGraph? g) => _graph = g;
 
 /// Elternadresse für Konto [accountId] anmelden und merken. Liefert die
 /// Adresse, null bei Abbruch; Fehler gehen an den Aufrufer (er zeigt sie,
-/// describeMsError).
+/// [classifyMailError]).
 ///
 /// Mit [expect] (Neu anmelden): Meldet sich jemand im Microsoft-Blatt mit
 /// einem anderen Konto an, wird nichts verbunden ([MailOtherAccount]).
 /// Ursache (Prüfbefund 03.12.26): Sonst käme still eine zweite Adresse
 /// dazu, und die alte bliebe abgelaufen stehen.
-///
-/// [school] (Schulnummer): Ergebnis an den Schulstatus melden
-/// (school_status.dart) – geklappt = freigegeben, an der fehlenden
-/// Freigabe gescheitert = in Vorbereitung. [tenant] aus der Prüfung
-/// (microsoftTenantOf), sonst ohne.
 Future<String?> connectMailbox(
   WidgetRef ref,
   int accountId, {
   String? expect,
-  String? school,
-  String? loginHint,
-  String? tenant,
 }) async {
-  final status = school == null ? null : schoolStatusOf(ref);
-  final MsConnected? c;
-  try {
-    c = await MsMail.connect(loginHint: loginHint);
-  } catch (e) {
-    if (status != null && isMailConsentMissing(e)) {
-      await status.report(school!, SchoolReport.consentMissing, tenant: tenant);
-    }
-    rethrow;
-  }
+  final c = await MsMail.connect();
   if (c == null) return null;
-  // Gemeldet wird nur, wenn das angemeldete Konto zur geprüften Schule
-  // gehört (Kennung im Token, tid): Wählt jemand auf der Microsoft-Seite
-  // trotz vorausgefüllter Adresse ein anderes Konto (etwa das der Firma),
-  // stünde die Schule sonst für alle Familien als freigegeben da
-  // (Prüfbefund 06.12.26). Ohne erwartete Kennung (Verbinden bei
-  // freigegebener Schule) geht die aus dem Token mit.
-  final tid = tokenTenant(c.accessToken);
-  // Token nicht lesbar, aber eine Schule erwartet: lieber nicht melden.
-  if (status != null && (tenant == null || tid == tenant)) {
-    await status.report(school!, SchoolReport.signedIn, tenant: tid ?? tenant);
-  }
   if (expect != null && c.address != expect) throw MailOtherAccount(c.address);
-  final graph = mailGraphOf(ref);
-  await graph.store.link(accountId, c.address, c.refreshToken);
-  // „E-Mails der Schule jetzt verfügbar“ hat sich erledigt (Quelle
-  // `<Konto>/school`, notify_task.dart forkSchoolReady): aus dem Speicher
-  // und still aus der angezeigten Meldung – sonst stünde sie bis zum
-  // nächsten Hintergrundlauf da (Prüfbefund 06.12.26).
-  // Reihenfolge: erst aus der angezeigten Meldung nehmen (dropSummaryItems
-  // zeichnet nur neu, wenn es den Schlüssel noch findet), dann die Quelle
-  // leeren (Prüfbefund 06.12.26).
-  final shared = graph.store.settings;
-  String? chosen;
-  try {
-    chosen = shared.getString(languageKey);
-  } catch (_) {}
-  try {
-    await dropSummaryItems(
-      shared,
-      forkL10nFor(
-        resolveLanguage(
-          chosen,
-          PlatformDispatcher.instance.locale.languageCode,
-        ),
-      ),
-      key: 'm|school-ready:$accountId',
-    );
-  } catch (_) {
-    // Einstellungen nicht schreibbar – die Quelle wird unten trotzdem
-    // geleert, der nächste Hintergrundlauf zeichnet neu.
-  }
-  putSummaryItems(shared, '$accountId/school', const []);
-  graph.prime(c.address, c.accessToken, c.until);
+  await linkConnection(ref, accountId, c);
   return c.address;
+}
+
+/// Angemeldetes Postfach [c] mit Konto [accountId] verbinden: Token und
+/// Zuordnung merken (MailStore.link), Zugriffstoken für die erste Liste
+/// vorhalten.
+///
+/// [student]: aus einem Schülerkonto (keine Zahlungen aus dieser Adresse,
+/// MailAccount.student); null = bisheriger Stand.
+Future<void> linkConnection(
+  WidgetRef ref,
+  int accountId,
+  MsConnected c, {
+  bool? student,
+}) async {
+  final graph = mailGraphOf(ref);
+  await graph.store.link(
+    accountId,
+    c.address,
+    c.refreshToken,
+    student: student,
+  );
+  graph.prime(c.address, c.accessToken, c.until);
+}
+
+/// Ausgang einer Anmeldung zum Verbinden (mail_connect_flow.dart, Entwurf
+/// „ohne Statusdienst“, abgenommen 08.12.26): möglich, Freigabe fehlt,
+/// Adresse nicht nutzbar – mehr sagen wir Eltern nicht.
+sealed class MailAttempt {
+  const MailAttempt();
+}
+
+class MailAttemptOk extends MailAttempt {
+  const MailAttemptOk(this.connection);
+  final MsConnected connection;
+}
+
+/// Im Microsoft-Blatt abgebrochen: nichts anzeigen.
+class MailAttemptCancelled extends MailAttempt {
+  const MailAttemptCancelled();
+}
+
+/// Die Schule hat Schulkompass (für diese Person) nicht zugelassen.
+class MailAttemptRelease extends MailAttempt {
+  const MailAttemptRelease();
+}
+
+/// Diese Adresse geht mit Schulkompass nicht (privates Microsoft-Konto,
+/// unbekanntes Konto).
+class MailAttemptUnusable extends MailAttempt {
+  const MailAttemptUnusable();
+}
+
+/// Anderer Fehler (Netz, Microsoft); [detail] zum Weitergeben.
+class MailAttemptFailed extends MailAttempt {
+  const MailAttemptFailed(this.detail, {this.offline = false});
+  final String detail;
+  final bool offline;
+}
+
+/// Anmelden, ohne zu verbinden; Fehler als [MailAttempt] statt Ausnahme.
+Future<MailAttempt> attemptMailLogin({
+  @visibleForTesting Future<MsConnected?> Function()? connect,
+}) async {
+  try {
+    final c = await (connect ?? MsMail.connect)();
+    return c == null ? const MailAttemptCancelled() : MailAttemptOk(c);
+  } catch (e) {
+    return classifyMailError(e);
+  }
+}
+
+/// Fehler der Anmeldung einordnen. Freigabe fehlt: AADSTS90094
+/// „Administratorgenehmigung erforderlich“, 90095 dasselbe mit
+/// eingerichteter Freigabe-Anfrage, 65001 „Zustimmung fehlt“, 50105 „der
+/// Person nicht zugewiesen“ (die Schule hat die App nur für bestimmte
+/// Gruppen zugelassen). Nicht nutzbar: 50020/500200 (privates oder fremdes
+/// Konto), 50034 (Konto gibt es nicht). Grenze: Eine berufliche Adresse,
+/// deren Firma die App nicht zugelassen hat, sieht für Microsoft genauso
+/// aus wie eine Schule ohne Freigabe – dann steht „Freigabe fehlt“.
+MailAttempt classifyMailError(Object e) {
+  final d = describeMsError(e);
+  if (isMailConsentMissing(e) || d.contains('AADSTS50105')) {
+    return const MailAttemptRelease();
+  }
+  if (d.contains('AADSTS50020') ||
+      d.contains('AADSTS500200') ||
+      d.contains('AADSTS50034')) {
+    return const MailAttemptUnusable();
+  }
+  final offline =
+      e is SocketException ||
+      (e is DioException &&
+          (e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.receiveTimeout)) ||
+      d.contains('network_error') ||
+      d.contains('Network error');
+  return MailAttemptFailed(d, offline: offline);
 }
 
 /// Zeit einer Mail wie die Portalnachrichten: „heute 14:12“, „gestern
@@ -177,7 +222,7 @@ Future<void> clearMailFiles() async {
 /// bei Schulen ohne Freigabe der häufigste Fall. Sonst der Code zum
 /// Weitergeben (describeMsError).
 String mailConnectError(ForkL10n t, Object e) {
-  if (isMailConsentMissing(e)) return t.mailNeedsAdmin;
+  if (classifyMailError(e) is MailAttemptRelease) return t.mailNeedsRelease;
   return '${t.mailConnectFailed} ${describeMsError(e)}';
 }
 
@@ -192,26 +237,11 @@ bool isMailConsentMissing(Object e) {
       d.contains('AADSTS65001');
 }
 
-/// Kennung des Microsoft-Verzeichnisses (tid) aus einem Zugriffstoken;
-/// null, wenn es sich nicht lesen lässt. Nur zum Vergleich mit der
-/// geprüften Schule, nie zur Prüfung der Echtheit (das tut Microsoft).
-String? tokenTenant(String token) {
-  try {
-    final parts = token.split('.');
-    if (parts.length < 2) return null;
-    final body = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
-    final j = jsonDecode(body);
-    final tid = j is Map ? j['tid'] : null;
-    return tid is String ? tid : null;
-  } catch (_) {
-    return null;
-  }
-}
-
-/// Schulstatus-Dienst mit dem Gerätespeicher (school_status.dart).
-SchoolStatusService schoolStatusOf(WidgetRef ref) => SchoolStatusService(
-  SchoolStatusStore(ref.read(sharedOverAccountSettingsProvider)),
-);
+/// Schülerkonto: Die Adresse heißt dort „Schuladresse“ bzw. in Listen
+/// „Schüleradresse“ (Entwurf 08.12.26). Die Kontoart kommt vom Login ins
+/// Schulportal; welche Adresse jemand bei Microsoft eingibt, sieht die App
+/// nicht.
+bool isStudentAccount(AccountType? type) => type == AccountType.student;
 
 /// Kann dieses Konto eine Elternadresse tragen? Alle außer Lehrkräften –
 /// EINE Regel für Kindblatt, Auswahl unter Nachrichten und Erstanmeldung
@@ -223,13 +253,10 @@ bool mailOffered(AccountType? type) => type != AccountType.teacher;
 
 /// [mailOffered] für die Oberfläche: im Vorführmodus nie (Prüfbefund
 /// 08.12.26, Freischaltung). Ursache: Die Beispielkonten haben keine echte
-/// Schule; „Verbinden“ führte zu einer echten Microsoft-Anmeldung und einer
-/// Meldung an den Statusdienst unter der Beispiel-Schulnummer.
-/// Grenze: NUR an Stellen, die Beispielkonten zeigen. Der Hintergrundlauf
-/// (background_service.dart, BackgroundFetch auch im Prozess der offenen
-/// App) arbeitet mit den echten Konten und nimmt [mailOffered] – sonst
-/// leerte er während einer Demo deren Zeile „Schule freigegeben“ und sie
-/// klänge danach ein zweites Mal (Nachprüfung 08.12.26).
+/// Schule; „Verbinden“ führte zu einer echten Microsoft-Anmeldung, und die
+/// Adresse hinge an einem Beispielkonto. Grenze: NUR an Stellen, die
+/// Beispielkonten zeigen; der Hintergrundlauf (background_service.dart)
+/// arbeitet mit den echten Konten und nimmt [mailOffered].
 bool mailShown(AccountType? type) => !demoActive && mailOffered(type);
 
 /// Elternadresse von Konto [accountId] trennen: Zuordnung und Token
@@ -243,7 +270,9 @@ Future<void> forgetMailbox(
   String address,
   ForkL10n t,
 ) async {
-  final store = mailStoreOf(ref);
+  // Speicher der gemeinsamen Graph-Verbindung: derselbe wie mailStoreOf,
+  // aber in Tests mit Speicher statt Schlüsselbund (debugMailGraph).
+  final store = mailGraphOf(ref).store;
   await store.unlink(accountId, address);
   await clearMailFiles();
   if (store.accounts().any((a) => a.address == address)) return;
@@ -255,75 +284,4 @@ Future<void> forgetMailbox(
       prefix: mailSummaryPrefix(address),
     );
   } catch (_) {}
-}
-
-/// Ergebnis des Prüfen-Blatts (mail_check_sheet.dart, Entwürfe status-2 bis
-/// status-4, 06.12.26).
-sealed class MailCheckOutcome {
-  const MailCheckOutcome();
-}
-
-/// Verbunden; die Adresse, wie Microsoft sie meldet.
-class MailCheckConnected extends MailCheckOutcome {
-  const MailCheckConnected(this.address);
-  final String address;
-}
-
-/// Microsoft-Schule, Freigabe fehlt: „in Vorbereitung“ (status-4).
-class MailCheckPending extends MailCheckOutcome {
-  const MailCheckPending();
-}
-
-/// Kein Microsoft-Schulkonto: nichts gespeichert (status-3).
-class MailCheckNone extends MailCheckOutcome {
-  const MailCheckNone();
-}
-
-/// Bleibt auf der Eingabe, mit Satz darunter (ungültig, nicht erreichbar,
-/// anderer Anmeldefehler); [message] null = abgebrochen, ohne Satz.
-class MailCheckRetry extends MailCheckOutcome {
-  const MailCheckRetry([this.message]);
-  final String? message;
-}
-
-/// Prüfen und, bei einer Microsoft-Schule, gleich anmelden (Konzept
-/// 06.12.26): erst die Domain bei Microsoft (microsoftTenantOf, nur der
-/// Teil hinter dem @), dann die Anmeldung mit vorausgefüllter Adresse.
-/// Gescheitert an der fehlenden Freigabe = „in Vorbereitung“; gemeldet wird
-/// in connectMailbox. Eine Adresse ohne Microsoft meldet nichts: Sie kann
-/// privat sein und sagt über die Schule nichts.
-Future<MailCheckOutcome> checkAndConnect(
-  WidgetRef ref,
-  ForkL10n t, {
-  required int accountId,
-  required String school,
-  required String address,
-  Future<String?> Function(String domain)? tenantOf,
-  @visibleForTesting
-  Future<String?> Function(String hint, String tenant)? connect,
-}) async {
-  final domain = mailDomain(address);
-  if (domain == null) return MailCheckRetry(t.mailCheckInvalid);
-  final String? tenant;
-  try {
-    tenant = await (tenantOf ?? microsoftTenantOf)(domain);
-  } catch (_) {
-    return MailCheckRetry(t.mailCheckOffline);
-  }
-  if (tenant == null) return const MailCheckNone();
-  try {
-    final a = connect != null
-        ? await connect(address.trim(), tenant)
-        : await connectMailbox(
-            ref,
-            accountId,
-            school: school,
-            loginHint: address.trim(),
-            tenant: tenant,
-          );
-    return a == null ? const MailCheckRetry() : MailCheckConnected(a);
-  } catch (e) {
-    if (isMailConsentMissing(e)) return const MailCheckPending();
-    return MailCheckRetry(mailConnectError(t, e));
-  }
 }

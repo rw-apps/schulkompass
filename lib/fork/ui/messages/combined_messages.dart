@@ -150,7 +150,7 @@ class _FolderLoader extends FeedLoader<_Entry> {
       reg.put(
         source.address,
         m.id,
-        linked: graph.store.isLinked(source.address),
+        linked: graph.store.takesPayments(source.address),
         items: pay.items,
         cents: pay.totalCents,
         due: pay.due,
@@ -163,7 +163,7 @@ class _FolderLoader extends FeedLoader<_Entry> {
       store.put(
         source.address,
         m.id,
-        linked: graph.store.isLinked(source.address),
+        linked: graph.store.takesPayments(source.address),
         cents: c,
         received: m.received,
         messageId: m.messageId,
@@ -499,7 +499,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
             address: a.address,
             origin: [
               if (owners[a.address]?.kids case final k? when k.isNotEmpty) k,
-              t.mailAddress,
+              a.student ? t.mailAddressStudent : t.mailAddress,
             ].join(' · '),
             color: owners[a.address]?.color ?? 0,
           ),
@@ -641,10 +641,24 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     return out;
   }
 
+  /// „Elternadresse“ bzw. „Schüleradresse“ (aus einem Schülerkonto
+  /// verbunden, MailAccount.student; Entwurf 08.12.26).
+  /// Einmal je Aufbau gelesen (build setzt es zurück) statt je Zeile.
+  Set<String>? _students;
+
+  String _kindLabel(ForkL10n t, String address) =>
+      (_students ??= {
+        for (final a in _graph.store.accounts())
+          if (a.student) a.address,
+      }).contains(address)
+      ? t.mailAddressStudent
+      : t.mailAddress;
+
   String _sourceLabel(ForkL10n t, FolderSource s) {
-    if (s.folderId == inboxAlias) return t.mailAddress;
+    final kind = _kindLabel(t, s.address);
+    if (s.folderId == inboxAlias) return kind;
     final name = _names[s.address]?[s.folderId];
-    return name == null ? t.mailAddress : '${t.mailAddress} · $name';
+    return name == null ? kind : '$kind · $name';
   }
 
   MessageItem _item(
@@ -788,6 +802,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   Widget build(BuildContext context) {
     final t = context.t;
     final now = DateTime.now();
+    _students = null;
     final owners = _owners();
     final entries = _feed.visible;
     final similar = PaymentSimilarity(_graph.store);

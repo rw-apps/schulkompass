@@ -25,8 +25,7 @@ import '../../demo/demo_mode.dart';
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
-import '../../mail/school_status.dart' show SchoolMail;
-import 'mail_check_sheet.dart';
+import 'mail_connect_flow.dart';
 import '../font_step.dart';
 import '../language.dart';
 import '../kit.dart';
@@ -412,53 +411,31 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                     for (final a in mails)
                       SettingsRow(
                         icon: Icons.alternate_email,
-                        label: t.mailAddress,
+                        label: isStudentAccount(s.session.accountTypeOrNull)
+                            ? t.mailAddressStudent
+                            : t.mailAddress,
                         detail: a.needsLogin
                             ? '${a.address} · ${t.mailExpired}'
                             : a.address,
                         onTap: () =>
                             Navigator.of(sheet).pop('mail:${a.address}'),
                       ),
-                    // Ohne Adresse je Schulstatus (Entwurf status-5,
-                    // 06.12.26): freigegeben „verbinden“, in Vorbereitung
-                    // nur der Hinweis, unbekannt „prüfen“, kein Microsoft
-                    // nichts.
+                    // Ohne Adresse immer „verbinden“ (Entwurf „ohne
+                    // Statusdienst“, 08.12.26): Ob die Schule die App
+                    // zugelassen hat, sagt Microsoft bei der Anmeldung.
                     if (mailPublic &&
                         mails.isEmpty &&
                         mailShown(s.session.accountTypeOrNull))
-                      ...switch (schoolStatusOf(ref).store.of(s.schoolId)) {
-                        SchoolMail.released => [
-                          SettingsRow(
-                            icon: Icons.alternate_email,
-                            label: t.mailConnect,
-                            detail: t.mailConnectDetail,
-                            onTap: () =>
-                                Navigator.of(sheet).pop('mail-connect'),
-                          ),
-                        ],
-                        SchoolMail.pending => [
-                          // Antippen prüft erneut – der Ausweg, falls eine
-                          // falsche Eingabe (z. B. die Firmenadresse) die
-                          // Schule auf „in Vorbereitung“ gesetzt hat
-                          // (Prüfbefund 06.12.26).
-                          SettingsRow(
-                            icon: Icons.schedule,
-                            label: t.mailOnbPending,
-                            detail: t.mailPendingDetail,
-                            chevron: false,
-                            onTap: () => Navigator.of(sheet).pop('mail-check'),
-                          ),
-                        ],
-                        SchoolMail.unknown => [
-                          SettingsRow(
-                            icon: Icons.alternate_email,
-                            label: t.mailCheckRow,
-                            detail: t.mailCheckRowDetail,
-                            onTap: () => Navigator.of(sheet).pop('mail-check'),
-                          ),
-                        ],
-                        SchoolMail.none => const <Widget>[],
-                      },
+                      SettingsRow(
+                        icon: Icons.alternate_email,
+                        label: isStudentAccount(s.session.accountTypeOrNull)
+                            ? t.mailConnectStudent
+                            : t.mailConnect,
+                        detail: isStudentAccount(s.session.accountTypeOrNull)
+                            ? t.mailConnectStudentDetail
+                            : t.mailConnectDetail,
+                        onTap: () => Navigator.of(sheet).pop('mail-connect'),
+                      ),
                     SettingsRow(
                       icon: Icons.logout,
                       label: t.logoutRemove,
@@ -485,42 +462,30 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
         await _logout(m);
       case 'mail-connect':
         await _mailConnect(m);
-      case 'mail-check':
-        await _mailCheck(m);
       case final String a when a.startsWith('mail:'):
         await _mailActions(m, a.substring(5));
     }
   }
 
-  /// Prüfen-Blatt (mail_check_sheet.dart); danach das Kindblatt-Ergebnis
-  /// über den Gerätespeicher (Schulstatus, verbundene Adresse).
-  Future<void> _mailCheck(FamilyMember m) async {
+  /// Verbinden (mail_connect_flow.dart) – mit den übrigen Konten der
+  /// Familie, damit eine Elternadresse für Geschwister derselben Schule
+  /// gleich mit gilt.
+  Future<void> _mailConnect(FamilyMember m) async {
     final t = context.t;
-    final snap = m.snapshot;
-    await showMailCheckSheet(
+    final family = [for (final f in FamilyData.of(context)) mailKidOf(f, t)];
+    final changed = await runMailConnect(
       context,
-      kidName: snap.firstName.isEmpty ? t.yourChild : snap.firstName,
-      school: shortSchoolName(snap.schoolName),
-      colorIndex: m.colorIndex,
-      onCheck: (a) => checkAndConnect(
-        ref,
-        t,
-        accountId: m.accountId,
-        school: m.snapshot.schoolId,
-        address: a,
-      ),
+      ref,
+      target: mailKidOf(m, t),
+      family: family,
     );
-    if (mounted) setState(() {});
+    if (changed && mounted) setState(() {});
   }
 
-  Future<void> _mailConnect(FamilyMember m, {String? expect}) async {
+  /// Neu anmelden mit derselben Adresse (abgelaufen, Passwort geändert).
+  Future<void> _mailRelogin(FamilyMember m, String expect) async {
     try {
-      await connectMailbox(
-        ref,
-        m.accountId,
-        expect: expect,
-        school: m.snapshot.schoolId,
-      );
+      await connectMailbox(ref, m.accountId, expect: expect);
     } catch (e) {
       if (!mounted) return;
       final t = context.t;
@@ -564,7 +529,7 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
     if (!mounted) return;
     switch (action) {
       case 'login':
-        await _mailConnect(m, expect: address);
+        await _mailRelogin(m, address);
       case 'unlink':
         await forgetMailbox(ref, m.accountId, address, t);
     }

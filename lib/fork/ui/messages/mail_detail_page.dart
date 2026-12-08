@@ -99,7 +99,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       reg.put(
         widget.address,
         widget.id,
-        linked: g.store.isLinked(widget.address),
+        linked: g.store.takesPayments(widget.address),
         full: true,
         items: pay.items,
         cents: pay.totalCents,
@@ -115,7 +115,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       PaymentReceipts(g.store.settings).put(
         widget.address,
         widget.id,
-        linked: g.store.isLinked(widget.address),
+        linked: g.store.takesPayments(widget.address),
         cents: receipt,
         received: d.received,
         messageId: d.messageId,

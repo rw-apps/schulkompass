@@ -245,12 +245,9 @@ void main() {
   testWidgets('Portal und Elternadresse in einer Liste, nach Zeit', (t) async {
     await pump(t);
     expect(t.takeException(), isNull);
-    expect(find.byTooltip('Schulportal + Elternadresse'), findsOneWidget);
+    expect(find.byTooltip('Schulportal + E-Mail'), findsOneWidget);
     // Platzhalter der Suche nennt die Quellen (Entwurf Post-Kopf B).
-    expect(
-      find.text('Schulportal + Elternadresse durchsuchen'),
-      findsOneWidget,
-    );
+    expect(find.text('Schulportal + E-Mail durchsuchen'), findsOneWidget);
     expect(find.text('Schule 1 · Elternadresse'), findsNWidgets(3));
     expect(find.text('Schule 1 · Schulportal'), findsOneWidget);
     expect(find.text('Schule 2 · Schulportal'), findsOneWidget);
@@ -281,7 +278,7 @@ void main() {
       }
       expect(find.text('Vokabeltest verschoben'), findsOneWidget);
       expect(find.text('AG-Zeiten'), findsOneWidget);
-      expect(find.text('Elternadresse wird noch geladen …'), findsOneWidget);
+      expect(find.text('E-Mails werden noch geladen …'), findsOneWidget);
       expect(find.text('Elternbrief Januar'), findsNothing);
       // Kein „Alles gelesen“ und kein „Ältere … werden geladen“ beim Warten.
       expect(find.text('Wird geladen …'), findsOneWidget);
@@ -289,7 +286,7 @@ void main() {
       expect(find.text('Ältere Nachrichten werden geladen …'), findsNothing);
       gate.complete();
       await settle(t);
-      expect(find.text('Elternadresse wird noch geladen …'), findsNothing);
+      expect(find.text('E-Mails werden noch geladen …'), findsNothing);
       expect(find.text('Elternbrief Januar'), findsOneWidget);
       expect(
         y(t, 'Elternbrief Januar') < y(t, 'Vokabeltest verschoben'),
@@ -306,10 +303,10 @@ void main() {
         Completer<Object>().future;
     await pump(t, wait: false);
     await t.pump(const Duration(milliseconds: 50));
-    expect(find.text('Elternadresse wird noch geladen …'), findsOneWidget);
+    expect(find.text('E-Mails werden noch geladen …'), findsOneWidget);
     await t.pump(const Duration(seconds: 13));
     await t.pump();
-    expect(find.text('Elternadresse wird noch geladen …'), findsNothing);
+    expect(find.text('E-Mails werden noch geladen …'), findsNothing);
     expect(
       find.text('eltern.a@example.org: gerade nicht erreichbar.'),
       findsOneWidget,
@@ -333,11 +330,11 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     expect(find.byType(RefreshProgressIndicator), findsNothing);
-    expect(find.text('Elternadresse wird noch geladen …'), findsOneWidget);
+    expect(find.text('E-Mails werden noch geladen …'), findsOneWidget);
     expect(find.text('Elternbrief Januar'), findsOneWidget);
     gate.complete();
     await settle(t);
-    expect(find.text('Elternadresse wird noch geladen …'), findsNothing);
+    expect(find.text('E-Mails werden noch geladen …'), findsNothing);
     expect(find.text('Elternbrief Januar'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
@@ -376,7 +373,7 @@ void main() {
     t,
   ) async {
     await pump(t);
-    await t.tap(find.byTooltip('Schulportal + Elternadresse'));
+    await t.tap(find.byTooltip('Schulportal + E-Mail'));
     await settle(t);
     expect(find.text('Was soll die Liste zeigen?'), findsOneWidget);
     expect(find.text('SCHULE 1'), findsOneWidget);
@@ -577,7 +574,10 @@ void main() {
     await pump(t);
     expect(pages, lessThanOrEqualTo(2));
     for (var i = 0; i < 3; i++) {
-      await t.drag(find.textContaining('Mail ').first, const Offset(0, -3000));
+      await t.drag(
+        find.textContaining(RegExp(r'^Mail \d')).first,
+        const Offset(0, -3000),
+      );
       await settle(t);
     }
     await settle(t);
@@ -589,7 +589,7 @@ void main() {
     await store.link(2, 'eltern.a@example.org', 'rt');
     await pump(t);
     expect(find.text('Schule 1 + Schule 2 · Elternadresse'), findsWidgets);
-    await t.tap(find.byTooltip('Schulportal + Elternadresse'));
+    await t.tap(find.byTooltip('Schulportal + E-Mail'));
     await settle(t);
     expect(find.text('Elternadresse'), findsOneWidget);
     expect(find.textContaining('Schule 1 + Schule 2'), findsWidgets);
@@ -599,10 +599,10 @@ void main() {
     await pump(t);
     await store.link(2, 'eltern.b@example.org', 'rt');
     await settle(t);
-    expect(find.byTooltip('Schulportal + 2 Elternadressen'), findsOneWidget);
+    expect(find.byTooltip('Schulportal + 2 E-Mail-Adressen'), findsOneWidget);
     await store.unlink(2, 'eltern.b@example.org');
     await settle(t);
-    expect(find.byTooltip('Schulportal + Elternadresse'), findsOneWidget);
+    expect(find.byTooltip('Schulportal + E-Mail'), findsOneWidget);
     store.markNeedsLogin('eltern.a@example.org', true);
     await settle(t);
     expect(find.text('Elternbrief Januar'), findsNothing);

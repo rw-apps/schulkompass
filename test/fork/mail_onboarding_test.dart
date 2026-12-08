@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_appauth/flutter_appauth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
-import 'package:lanis/fork/mail/mail_access.dart';
 import 'package:lanis/fork/onboarding/onboarding_pages.dart';
 
 // Erfundene Konten und Adressen (example.org).
@@ -26,81 +24,60 @@ void main() {
     t,
   ) async {
     final unlinked = <String>[];
+    var calls = 0;
     await pump(
       t,
       AccountAddedPage(
-        accounts: const ['Schule 1 · Lena', 'Schule 2 · Tim'],
-        onConnectMail: (i) async => i == 0 ? 'eltern.lena@example.org' : null,
+        accounts: const [
+          'Schule 1 · Lena',
+          'Schule 1 · Jonas',
+          'Schule 2 · Tim',
+        ],
+        // Erstes Verbinden: gilt auch für das Geschwister (mail_connect_flow
+        // liefert alle Adressen), zweites: abgebrochen.
+        onConnectMail: (i) async => calls++ == 0
+            ? const ['eltern@example.org', 'eltern@example.org', null]
+            : null,
         onDisconnectMail: (i, a) async => unlinked.add(a),
       ),
     );
-    expect(find.text('Elternadresse der Schule'), findsNWidgets(2));
-    expect(
-      find.textContaining('„In Vorbereitung“: Schulkompass klärt'),
-      findsOneWidget,
-    );
+    final de = forkL10nFor('de');
+    expect(find.text(de.mailOnbLine), findsNWidgets(3));
+    expect(find.text(de.mailOnbHint), findsOneWidget);
     await t.tap(find.text('Verbinden').first);
     await t.pumpAndSettle();
-    expect(find.text('eltern.lena@example.org'), findsOneWidget);
-    expect(find.text('Trennen'), findsOneWidget);
+    expect(find.text('eltern@example.org'), findsNWidgets(2));
+    expect(find.text('Trennen'), findsNWidgets(2));
     // abgebrochen: Zeile bleibt
     await t.tap(find.text('Verbinden'));
     await t.pumpAndSettle();
-    expect(find.text('Elternadresse der Schule'), findsOneWidget);
-    await t.tap(find.text('Trennen'));
+    expect(find.text(de.mailOnbLine), findsOneWidget);
+    await t.tap(find.text('Trennen').first);
     await t.pumpAndSettle();
-    expect(unlinked, ['eltern.lena@example.org']);
-    expect(find.text('Elternadresse der Schule'), findsNWidgets(2));
+    expect(unlinked, ['eltern@example.org']);
+    expect(find.text('eltern@example.org'), findsOneWidget);
   });
 
-  testWidgets('Anfangsstand, Lehrkraft ohne Zeile, fehlende Freigabe', (
-    t,
-  ) async {
+  testWidgets('Anfangsstand, Lehrkraft ohne Zeile, Schülerkonto', (t) async {
     await pump(
       t,
       AccountAddedPage(
         accounts: const ['Schule 1 · Lena', 'Schule 2 · Tim', 'Schule 3 · L'],
         mails: const ['eltern.lena@example.org'],
         mailOffered: const [true, true, false],
-        onConnectMail: (i) async => throw FlutterAppAuthPlatformException(
-          code: 'x',
-          message: 'x',
-          platformErrorDetails: FlutterAppAuthPlatformErrorDetails(
-            errorDescription: 'AADSTS90094: Admin approval required.',
-          ),
-        ),
+        mailStudent: const [false, true, false],
+        onConnectMail: (i) async => null,
       ),
     );
+    final de = forkL10nFor('de');
     expect(find.text('eltern.lena@example.org'), findsOneWidget);
-    expect(find.text('Elternadresse der Schule'), findsOneWidget);
-    await t.tap(find.text('Verbinden'));
-    await t.pumpAndSettle();
-    // Freigabe fehlt (Konzept 06.12.26): kein Fehlertext mit „IT
-    // anschreiben“, sondern „in Vorbereitung“ ohne Link.
-    expect(find.text(forkL10nFor('de').mailNeedsAdmin), findsNothing);
-    expect(find.text(forkL10nFor('de').mailOnbPending), findsOneWidget);
-    expect(find.text('Verbinden'), findsNothing);
+    expect(find.text(de.mailOnbLine), findsNothing);
+    expect(find.text(de.mailOnbLineStudent), findsOneWidget);
+    expect(find.text('Verbinden'), findsOneWidget);
   });
 
   testWidgets('ohne Freischaltung keine Zeile', (t) async {
     await pump(t, const AccountAddedPage(accounts: ['Schule 1 · Lena']));
-    expect(find.text('Elternadresse der Schule'), findsNothing);
-  });
-
-  test('fehlende Freigabe der Schule: verständlicher Satz', () {
-    final t = forkL10nFor('de');
-    final e = FlutterAppAuthPlatformException(
-      code: 'authorize_and_exchange_code_failed',
-      message: 'x',
-      platformErrorDetails: FlutterAppAuthPlatformErrorDetails(
-        error: 'access_denied',
-        errorDescription: 'AADSTS90094: Admin approval required.',
-      ),
-    );
-    expect(mailConnectError(t, e), t.mailNeedsAdmin);
-    expect(
-      mailConnectError(t, StateError('x')),
-      startsWith(t.mailConnectFailed),
-    );
+    expect(find.text(forkL10nFor('de').mailOnbLine), findsNothing);
   });
 }

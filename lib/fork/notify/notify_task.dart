@@ -44,8 +44,6 @@ import '../widget/launch_target.dart';
 import '../mail/mail_graph.dart' show MailGraph;
 import '../mail/mail_notify.dart';
 import '../mail/mail_store.dart' show MailStore;
-import '../mail/mail_access.dart' show mailPublic;
-import '../mail/school_status.dart';
 import 'notices.dart';
 import 'notify_keys.dart';
 import 'summary.dart';
@@ -727,14 +725,14 @@ Set<String> summaryTopicsFor(TypedSettings account) {
     // Schalter für Nachrichten: Für Eltern ist beides „Post von der Schule“,
     // ein eigener Schalter wäre eine Zeile mehr ohne Nutzen (03.12.26).
     if (account.getBool('notification-nachrichten.php') ?? true) 'mail',
-    // „E-Mails der Schule jetzt verfügbar“ (Quelle `<Konto>/school`,
-    // forkSchoolReady): derselbe Schalter. Ohne Eintrag hier räumte
-    // pruneSummarySources die Zeile vor dem Zeigen wieder ab (Prüfbefund
-    // 06.12.26).
-    if (account.getBool('notification-nachrichten.php') ?? true) 'school',
+    // „E-Mails der Schule jetzt verfügbar“ (Quelle `<Konto>/school`) gibt
+    // es seit 9546 nicht mehr (kein Statusdienst): ohne Eintrag hier räumt
+    // pruneSummarySources alte Zeilen von 9544/9545 beim nächsten Lauf ab.
     'meals',
   };
 }
+
+const _legacySchoolStatusKey = 'fork-mail/school-status';
 
 /// Neue Mails der Elternadressen in die Sammelmeldung (mail_notify.dart).
 /// Startet vor der Kontenschleife und wird vor [showForkSummary]
@@ -749,32 +747,22 @@ Future<void> forkMailSummary(
   ProviderContainer container,
   List<int> accounts, {
   Set<int> parents = const {},
-  Set<int> offered = const {},
-  Map<int, String> schools = const {},
 }) async {
   try {
     final shared = container.read(sharedOverAccountSettingsProvider);
+    // Schulstatus von 9544/9545 (kein Statusdienst mehr, PRIVACY.md nennt
+    // ihn nicht): den alten Gerätespeicher leeren. Grenze: Kostet je Lauf
+    // einen Schreibzugriff auf einen leeren Schlüssel – vernachlässigbar.
+    try {
+      if (shared.getString(_legacySchoolStatusKey) != null) {
+        shared.setString(_legacySchoolStatusKey, null);
+      }
+    } catch (_) {}
     final store = MailStore(shared);
-    // Gleichzeitig mit dem Mailabruf, eigenes Zeitlimit und eigener
-    // Fehlerfang: Der Statusdienst ist Komfort und darf weder das
-    // Zeitbudget (iOS 30 s) noch die Mail-Zeilen kosten (Prüfbefund
-    // 06.12.26).
-    final ready = mailPublic
-        ? forkSchoolReady(
-            container,
-            accounts,
-            parents: parents,
-            offered: offered,
-            schools: schools,
-          ).timeout(const Duration(seconds: 6)).catchError((Object e) {
-            backgroundLogger.w('Schulstatus: ${e.runtimeType}');
-          })
-        : Future<void>.value();
     if (store.accounts().isEmpty) {
       for (final id in accounts) {
         putSummaryItems(shared, '$id/mail', const []);
       }
-      await ready;
       return;
     }
     final db = container.read(lanisDatabaseProvider);
@@ -787,10 +775,7 @@ Future<void> forkMailSummary(
             parent: parents.contains(id),
           ),
     };
-    if (owners.isEmpty) {
-      await ready;
-      return;
-    }
+    if (owners.isEmpty) return;
     String? chosen;
     try {
       chosen = shared.getString(languageKey);
@@ -809,100 +794,10 @@ Future<void> forkMailSummary(
     for (final e in r.entries) {
       putSummaryItems(shared, '${e.key}/mail', e.value);
     }
-    await ready;
   } catch (e) {
     backgroundLogger.w('Elternadressen: ${e.runtimeType}');
   }
 }
-
-/// Zeile „E-Mails der Schule jetzt verfügbar“ (Konzept 06.12.26): Für
-/// Konten, die eine Elternadresse tragen können ([offered]: alle außer
-/// Lehrkräften, mail_access.dart mailOffered), ohne verbundene Adresse den
-/// Schulstatus beim Dienst
-/// nachsehen (school_status.dart); ist die Schule seit höchstens
-/// [schoolReadyDays] Tagen freigegeben, eine Zeile unter `<Konto>/school`.
-/// Klingelt einmal (fester Schlüssel, summary.dart); fällt nach den Tagen
-/// oder mit dem Verbinden weg (connectMailbox räumt sie sofort ab).
-/// Grenze: Bei ausgeschalteten Nachrichten-Benachrichtigungen keine Zeile;
-/// dann zeigt nur das Kindblatt „Verbinden“.
-Future<void> forkSchoolReady(
-  ProviderContainer container,
-  List<int> accounts, {
-  Set<int> parents = const {},
-  Set<int> offered = const {},
-  Map<int, String> schools = const {},
-  SchoolStatusService? service,
-  DateTime? now,
-}) async {
-  final shared = container.read(sharedOverAccountSettingsProvider);
-  final store = MailStore(shared);
-  final status = service ?? SchoolStatusService(SchoolStatusStore(shared));
-  final db = container.read(lanisDatabaseProvider);
-  final at = now ?? DateTime.now();
-  String? chosen;
-  try {
-    chosen = shared.getString(languageKey);
-  } catch (_) {}
-  final t = forkL10nFor(
-    resolveLanguage(chosen, PlatformDispatcher.instance.locale.languageCode),
-  );
-  // Je Schule einmal abfragen, gleichzeitig.
-  final wanted = {
-    for (final id in accounts)
-      if (offered.contains(id) && store.of(id).isEmpty)
-        if (schools[id] case final s? when s.isNotEmpty) s,
-  };
-  await Future.wait([for (final s in wanted) status.refresh(s)]);
-  final items = schoolReadyItems(
-    accounts: accounts,
-    offered: offered,
-    schools: schools,
-    mail: store,
-    status: status.store,
-    wantsMail: (id) =>
-        summaryTopicsFor(TypedSettings.account(db, id)).contains('mail'),
-    nameOf: (id) => summaryName(
-      storedKidName(TypedSettings.account(db, id)),
-      multiAccount: accounts.length > 1,
-      parent: parents.contains(id),
-    ),
-    t: t,
-    now: at,
-  );
-  for (final e in items.entries) {
-    putSummaryItems(shared, '${e.key}/school', e.value);
-  }
-}
-
-/// Kern von [forkSchoolReady] ohne Datenbank und Netz: je Konto die Zeile
-/// oder leer (leer räumt eine alte Zeile ab).
-Map<int, List<SummaryItem>> schoolReadyItems({
-  required List<int> accounts,
-  required Set<int> offered,
-  required Map<int, String> schools,
-  required MailStore mail,
-  required SchoolStatusStore status,
-  required bool Function(int id) wantsMail,
-  required String Function(int id) nameOf,
-  required ForkL10n t,
-  required DateTime now,
-}) => {
-  for (final id in accounts)
-    id: [
-      if (schools[id] case final school?)
-        if (status.releasedSince(school) case final since?)
-          if (offered.contains(id) &&
-              mail.of(id).isEmpty &&
-              now.difference(since).inDays < schoolReadyDays &&
-              wantsMail(id))
-            SummaryItem(
-              key: 'm|school-ready:$id',
-              kind: SummaryKind.message,
-              name: nameOf(id),
-              text: t.summarySchoolReady,
-            ),
-    ],
-};
 
 /// Welche gespeicherte Essenswoche (Schlüssel `<Konto>:<Kind>`) der
 /// Hintergrund für Konto [id] meldet: die des Kindes, dessen Essen die App

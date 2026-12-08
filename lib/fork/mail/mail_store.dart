@@ -29,6 +29,7 @@ class MailAccount {
     required this.address,
     required this.accountIds,
     this.needsLogin = false,
+    this.student = false,
   });
 
   /// Adresse in Kleinbuchstaben; zugleich Schlüssel.
@@ -43,16 +44,28 @@ class MailAccount {
   /// „Neu anmelden“.
   final bool needsLogin;
 
-  MailAccount copyWith({Set<int>? accountIds, bool? needsLogin}) => MailAccount(
+  /// Nur aus Schülerkonten verbunden (Schuladresse des Kindes, Entwurf
+  /// 08.12.26): keine Zahlungsaufforderungen daraus ([MailStore.takesPayments]).
+  /// Ursache: Zahlungen schickt die Schule an Eltern; die Übersicht
+  /// „Zahlungen“ soll nicht aus dem Postfach des Kindes gefüllt werden.
+  final bool student;
+
+  MailAccount copyWith({
+    Set<int>? accountIds,
+    bool? needsLogin,
+    bool? student,
+  }) => MailAccount(
     address: address,
     accountIds: accountIds ?? this.accountIds,
     needsLogin: needsLogin ?? this.needsLogin,
+    student: student ?? this.student,
   );
 
   Map<String, dynamic> toJson() => {
     'a': address,
     'k': (accountIds.toList()..sort()),
     if (needsLogin) 'x': true,
+    if (student) 's': true,
   };
 
   static MailAccount? fromJson(Object? j) {
@@ -65,7 +78,12 @@ class MailAccount {
         if (x is int) x,
     };
     if (ids.isEmpty) return null;
-    return MailAccount(address: a, accountIds: ids, needsLogin: j['x'] == true);
+    return MailAccount(
+      address: a,
+      accountIds: ids,
+      needsLogin: j['x'] == true,
+      student: j['s'] == true,
+    );
   }
 }
 
@@ -140,9 +158,11 @@ class MailStore {
   final TypedSettings settings;
   final SecretStore _secrets;
 
-  /// Ist [address] noch mit einem Konto verbunden? (PaymentRegister.put)
-  bool isLinked(String address) =>
-      accounts().any((a) => a.address == address.toLowerCase());
+  /// Zahlungen aus [address] annehmen? Nur solange sie verbunden ist
+  /// (PaymentRegister.put) und nicht nur einem Schülerkonto gehört
+  /// ([MailAccount.student]).
+  bool takesPayments(String address) =>
+      accounts().any((a) => a.address == address.toLowerCase() && !a.student);
 
   List<MailAccount> accounts() {
     try {
@@ -173,13 +193,28 @@ class MailStore {
   /// die Adresse schon (Geschwister, erneute Anmeldung), kommt nur das Konto
   /// dazu und das neue Token ersetzt das alte. Eine neue Adresse kommt mit
   /// ihrem Posteingang in eine schon bestehende eigene Auswahl.
-  Future<void> link(int accountId, String address, String refreshToken) async {
+  ///
+  /// [student]: aus einem Schülerkonto verbunden ([MailAccount.student]);
+  /// null lässt den bisherigen Stand (Neu anmelden). Verbindet ein
+  /// Elternkonto dieselbe Adresse, ist sie keine reine Schüleradresse mehr.
+  Future<void> link(
+    int accountId,
+    String address,
+    String refreshToken, {
+    bool? student,
+  }) async {
     final a = address.trim().toLowerCase();
     await _secrets.write(_tokenKey(a), refreshToken);
     final list = accounts().toList();
     final i = list.indexWhere((x) => x.address == a);
     if (i < 0) {
-      list.add(MailAccount(address: a, accountIds: {accountId}));
+      list.add(
+        MailAccount(
+          address: a,
+          accountIds: {accountId},
+          student: student ?? false,
+        ),
+      );
       final own = _stored().folders;
       if (own != null) {
         _store(_stored().hiddenPortals, {...own, FolderSource(a, inboxAlias)});
@@ -188,6 +223,7 @@ class MailStore {
       list[i] = list[i].copyWith(
         accountIds: {...list[i].accountIds, accountId},
         needsLogin: false,
+        student: list[i].student && (student ?? true),
       );
       // Hat die Adresse in der eigenen Auswahl keinen Ordner mehr (alles
       // abgewählt), bringt die erneute Anmeldung den Posteingang zurück –
@@ -197,6 +233,18 @@ class MailStore {
         _store(_stored().hiddenPortals, {...own, FolderSource(a, inboxAlias)});
       }
     }
+    _save(list);
+  }
+
+  /// Fügt Konto [accountId] einer schon verbundenen [address] hinzu, ohne
+  /// neue Anmeldung (Geschwister an derselben Schule, Entwurf 08.12.26
+  /// „weitere Elternadresse“). Das Token gehört der Adresse und bleibt.
+  /// Grenze: Unbekannte Adresse – nichts (erst [link]).
+  void share(int accountId, String address) {
+    final list = accounts().toList();
+    final i = list.indexWhere((x) => x.address == address);
+    if (i < 0 || list[i].accountIds.contains(accountId)) return;
+    list[i] = list[i].copyWith(accountIds: {...list[i].accountIds, accountId});
     _save(list);
   }
 

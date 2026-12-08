@@ -94,8 +94,8 @@ class MsMail {
   /// auch das Erneuerungstoken und die Adresse des Kontos; null bei
   /// Abbruch.
   ///
-  /// [loginHint]: im Prüfen-Blatt eingegebene Adresse – Microsoft füllt sie
-  /// vor, Eltern tippen sie nicht zweimal (Entwurf status-2, 06.12.26).
+  /// [loginHint]: vorausgefüllte Adresse (seit 9546 ohne Aufrufer; das
+  /// Prüfen-Blatt mit Eingabe entfiel).
   static Future<MsConnected?> connect({
     FlutterAppAuth? appAuth,
     Dio? dio,

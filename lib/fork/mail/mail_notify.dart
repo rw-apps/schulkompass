@@ -77,7 +77,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
             .timeout(perAddress);
         final reg = PaymentRegister(store.settings);
         final receipts = PaymentReceipts(store.settings);
-        final linked = store.isLinked(a.address);
+        final linked = store.takesPayments(a.address);
         // Ungelesene Zahlungs- und Bestätigungsmails gleich eintragen, damit
         // „Heute“ und die Zeilen unten nicht erst auf den Suchindex warten.
         final pays = <String, PaymentPreview>{};
@@ -312,12 +312,16 @@ List<SummaryItem> dueSoonSummaryItems({
 /// Nachrichten-Benachrichtigungen an sind (forkMailSummary bricht sonst
 /// vorher ab); dann füllt sich die Liste nur über „Nachrichten“.
 Future<void> syncPayments(MailStore store, MailGraph graph, String address) =>
+    // Schuladresse eines Schülerkontos: keine Zahlungssuche
+    // (MailStore.takesPayments, Entwurf 08.12.26) – spart die Abfragen.
+    !store.takesPayments(address)
+    ? Future<void>.value()
     // Gleichzeitig: Beide zusammen bleiben im Zeitlimit [perAddress] (iOS
     // gibt dem Hintergrundabruf 30 s).
-    Future.wait([
-      _syncRequests(store, graph, address),
-      _syncReceipts(store, graph, address),
-    ]);
+    : Future.wait([
+        _syncRequests(store, graph, address),
+        _syncReceipts(store, graph, address),
+      ]);
 
 Future<void> _syncRequests(
   MailStore store,
@@ -336,7 +340,7 @@ Future<void> _syncRequests(
       reg.put(
         address,
         m.id,
-        linked: store.isLinked(address),
+        linked: store.takesPayments(address),
         items: p.items,
         cents: p.totalCents,
         due: p.due,
@@ -371,7 +375,7 @@ Future<void> _syncReceipts(
       receipts.put(
         address,
         m.id,
-        linked: store.isLinked(address),
+        linked: store.takesPayments(address),
         cents: c,
         received: m.received,
         messageId: m.messageId,

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schulkompass für Schulen</title>
+<!--
+  Seite für Schulen (Entwurf „ohne Statusdienst“, abgenommen 08.12.26): Die
+  Schul-IT lässt die App einmal bei Microsoft zu (Administratorzustimmung).
+  Ursache: Seit 9546 gibt es keinen eigenen Server mehr, der Schulen
+  freischaltet; Eltern geben diesen Link aus der App weiter
+  (mail_access.dart schoolInfoUrl). Microsoft leitet danach auf
+  ../freigabe/ (Umleitungs-URI der App-Registrierung) – dort steht, ob es
+  geklappt hat. Keine fremden Schriften/Skripte, nichts wird gespeichert.
+  Grenze: Der Link nutzt „common“; die Person meldet sich mit dem
+  Administratorkonto ihrer Schule an, Microsoft wählt daraus die Schule.
+-->
+<style>
+  :root {
+    --bg: #F6F5F1; --card: #FFFFFF; --ink: #141B26; --soft: #4A5568;
+    --accent: #5B4BC4; --line: #E2E0D8; --tint: #ECE9FB;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121826; --card: #1E2636; --ink: #F6F5F1; --soft: #C3CAD6;
+      --accent: #B9AEF8; --line: #2C3547; --tint: #2A2F4A;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 48px; }
+  .brand { font-size: 14px; font-weight: 700; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 4px; }
+  .sub { color: var(--soft); margin: 0 0 24px; }
+  section { background: var(--card); border: 1px solid var(--line);
+    border-radius: 20px; padding: 20px 24px; margin: 0 0 16px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  p { margin: 0 0 10px; color: var(--soft); }
+  p b, li b { color: var(--ink); }
+  ul { margin: 4px 0 0; padding-left: 20px; color: var(--soft); }
+  li { margin: 6px 0; }
+  .step { display: flex; gap: 12px; margin: 10px 0; color: var(--soft); }
+  .n { flex: none; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--tint); color: var(--accent); font-weight: 800;
+    display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  .btn { display: block; text-align: center; background: var(--ink);
+    color: var(--card); border-radius: 14px; padding: 16px; font-weight: 800;
+    text-decoration: none; margin: 16px 0 10px; }
+  .small { font-size: 15px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">Schulkompass</p>
+  <h1>Schulkompass für Schulen</h1>
+  <p class="sub">E-Mails Ihrer Schule in der App Schulkompass anzeigen</p>
+
+  <section>
+    <h2>Worum es geht</h2>
+    <p>Schulkompass ist eine freie, quelloffene App für das Schulportal Hessen. Hat Ihre Schule Eltern oder Schülerinnen und Schülern eine E-Mail-Adresse bei Microsoft 365 gegeben, kann die App diese Mails zusätzlich anzeigen.</p>
+    <p>Dafür muss die Schule die App <b>einmal</b> bei Microsoft zulassen. Das geht nur mit dem Administratorkonto Ihrer Schule.</p>
+  </section>
+
+  <section>
+    <h2>Freigeben in drei Schritten</h2>
+    <div class="step"><span class="n">1</span><span>Unten auf „Bei Microsoft freigeben“ tippen.</span></div>
+    <div class="step"><span class="n">2</span><span>Auf der Seite von Microsoft mit dem Administratorkonto der Schule anmelden. Ihr Passwort geben Sie nur dort ein – Schulkompass sieht es nicht.</span></div>
+    <div class="step"><span class="n">3</span><span>Die angezeigten Berechtigungen prüfen und „Akzeptieren“ wählen. Fertig – Eltern können sich sofort verbinden.</span></div>
+    <a class="btn" href="https://login.microsoftonline.com/common/adminconsent?client_id=182620c5-1ba6-4b80-9b61-a83984702303&amp;redirect_uri=https%3A%2F%2Frw-apps.github.io%2Fschulkompass%2Ffreigabe%2F">Bei Microsoft freigeben</a>
+    <p class="small">Zurücknehmen können Sie die Freigabe jederzeit im Microsoft Entra Admin Center unter Enterprise-Anwendungen → Schulkompass.</p>
+  </section>
+
+  <section>
+    <h2>Was die App darf</h2>
+    <ul>
+      <li><b>Profil lesen</b> – Name und Adresse der angemeldeten Person</li>
+      <li><b>Mails lesen und bearbeiten</b> – genutzt wird nur „als gelesen markieren“</li>
+      <li><b>Mails senden</b> – nur, was die Person selbst in der App schreibt</li>
+      <li><b>Angemeldet bleiben</b> – damit nicht bei jedem Öffnen neu angemeldet werden muss</li>
+    </ul>
+    <p class="small" style="margin-top:12px">Jede Person sieht nur ihr eigenes Postfach. Mails, Namen und Passwörter gehen an keinen Server von Schulkompass; die App verbindet sich direkt mit Microsoft.</p>
+  </section>
+
+  <section>
+    <h2>Unterlagen</h2>
+    <p><a href="https://github.com/rw-apps/schulkompass/blob/main/PRIVACY.md">Datenschutzhinweis der App</a> · <a href="https://github.com/rw-apps/schulkompass">Quellcode</a></p>
+    <p class="small">Fragen? Kontakt steht im Datenschutzhinweis, Abschnitt 1.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -248,7 +248,9 @@ List<SummaryItem> allSummaryItems(TypedSettings shared, DateTime now) {
 /// Höchstens so viele Zeilen; der Rest als „+ n weitere“.
 const summaryMaxLines = 7;
 
-/// Zeile ohne Gewicht für das Ziel ([summaryTarget]).
+/// Zeile ohne Gewicht für das Ziel ([summaryTarget]). „school-ready“ kam
+/// vom Statusdienst (9544/9545); alte Zeilen räumt pruneSummarySources ab,
+/// bis dahin bleiben sie ohne Gewicht.
 bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
 
 /// Ziel beim Antippen der Sammelmeldung, nach dem, was darin neu ist:
