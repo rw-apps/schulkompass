@@ -257,7 +257,7 @@ bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
 /// - nur Zahlungsfristen → dort die Liste „Zahlungen“; Nachrichten und
 ///   Fristen gemischt → „Nachrichten“;
 /// - nur nicht bestelltes Essen EINES Kindes → „Essen“ dieses Kindes
-///   ([accounts]: Schlüssel → Konto, aus der Ablage je Konto);
+///   (Konto aus dem Schlüssel `e|<Konto>:<Kind>|…`, mealSummaryItems);
 /// - sonst „Heute“, wo alles als Hinweis steht (Wunsch 08.12.26).
 ///
 /// Neu = [news], die Schlüssel, die zuletzt neu waren (showSummary merkt sie
@@ -268,14 +268,18 @@ bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
 /// Gewicht: „Elternadresse jetzt verbinden“ (summaryTargetNeutral).
 ({WidgetTarget target, int? account}) summaryLaunch(
   List<SummaryItem> items,
-  Set<String> news, {
-  Map<String, int> accounts = const {},
-}) {
+  Set<String> news,
+) {
   const today = (target: WidgetTarget.today, account: null);
   bool neutral(SummaryItem i) => summaryTargetNeutral(i.key);
   bool message(SummaryItem i) => i.kind == SummaryKind.message && i.day == null;
+  // Zahlungsfrist: Schlüssel 'm|mail:<Adresse>|due:<Zahlung>'
+  // (mail_notify.dart, mailSummaryPrefix + 'due:').
   bool payment(SummaryItem i) =>
-      i.kind == SummaryKind.message && i.day != null && i.key.contains('|due:');
+      i.kind == SummaryKind.message &&
+      i.day != null &&
+      i.key.startsWith('m|mail:') &&
+      i.key.contains('|due:');
   final fresh = [
     for (final i in items)
       if (news.contains(i.key)) i,
@@ -292,7 +296,7 @@ bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
     return (target: WidgetTarget.messages, account: null);
   }
   if (relevant.every((i) => i.kind == SummaryKind.meal)) {
-    final owners = {for (final i in relevant) accounts[i.key]};
+    final owners = {for (final i in relevant) mealSummaryAccount(i.key)};
     if (owners.length == 1 && owners.first != null) {
       return (target: WidgetTarget.meal, account: owners.first);
     }
@@ -300,24 +304,14 @@ bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
   return today;
 }
 
-/// Nur das Ziel von [summaryLaunch].
+/// Konto eines Essens-Schlüssels `e|<Konto>:<Kind>|<Tag>`; null sonst.
+int? mealSummaryAccount(String key) => key.startsWith('e|')
+    ? int.tryParse(key.substring(2).split(':').first)
+    : null;
+
+/// Nur das Ziel von [summaryLaunch] (Tests).
 WidgetTarget summaryTarget(List<SummaryItem> items, Set<String> news) =>
     summaryLaunch(items, news).target;
-
-/// Konto je Schlüssel aus der Ablage (Quelle „<Konto>/<Thema>“,
-/// putSummaryItems); Quellen ohne Konto fehlen.
-Map<String, int> _accountsOf(TypedSettings shared) {
-  final out = <String, int>{};
-  for (final e in _read(shared, summaryItemsKey).entries) {
-    final id = int.tryParse(e.key.split('/').first);
-    if (id == null || e.value is! List) continue;
-    for (final j in e.value as List) {
-      if (j is Map && j['k'] is String)
-        out.putIfAbsent(j['k'] as String, () => id);
-    }
-  }
-  return out;
-}
 
 /// Benachrichtigung zeigen, still aktualisieren oder entfernen.
 /// [alert] false: nie Ton (offene App, Nachtruhe).
@@ -383,6 +377,7 @@ Future<void> showSummary(
     ];
     final title = t.summaryTitle(items.length);
     final loud = alert && fresh;
+    final launch = summaryLaunch(items, news);
     await p.show(
       id: summaryNotificationId,
       title: title,
@@ -405,14 +400,10 @@ Future<void> showSummary(
               : NotificationVisibility.private,
         ),
       ),
-      // Antippen: ohne ein Kind zu wählen – die Meldung nennt alle Kinder
-      // (notify_launch.dart). Ziel nach dem Neuen (summaryLaunch); bei
-      // „Nachrichten“ zeigt die App alle Kinder (widget_launch.dart), bei
-      // „Essen“ das eine Kind.
-      payload: () {
-        final l = summaryLaunch(items, news, accounts: _accountsOf(shared));
-        return notifyPayload(l.target, account: l.account);
-      }(),
+      // Antippen: Ziel nach dem Neuen (summaryLaunch). Ein Kind wählt nur
+      // „Essen“; bei „Nachrichten“/„Zahlungen“ zeigt die App alle Kinder
+      // (widget_launch.dart), sonst bleibt die Wahl, wie sie ist.
+      payload: notifyPayload(launch.target, account: launch.account),
     );
     save(remember(keys));
   } catch (_) {

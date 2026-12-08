@@ -182,8 +182,15 @@ class _PreviewShellState extends State<PreviewShell> {
         // Sammelmeldung nur mit neuen Nachrichten bzw. Zahlungsfristen
         // (summary.dart, summaryLaunch; Rückmeldung/Wunsch 08.12.26).
         _navKeys[ShellTab.messages]!.currentState?.popUntil((r) => r.isFirst);
-        messagesRequest.value = l.target == WidgetTarget.payments ? 1 : 0;
         _select(ShellTab.messages);
+        // Erst nach dem nächsten Bild: Die Kindwahl „Alle“ (widget_launch.dart)
+        // baut die Liste neu auf; früher gesetzt, nähme die alte Liste des
+        // einen Kindes den Auftrag und die neue öffnete „Nachrichten“ statt
+        // „Zahlungen“ (Nachprüfung 08.12.26).
+        final tab = l.target == WidgetTarget.payments ? 1 : 0;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) messagesRequest.value = tab;
+        });
       case WidgetTarget.election:
         // „Wahl offen“ (notify_task.dart _electionNews, Wunsch 08.12.26):
         // das Wahltool des Kindes als Portalseite in der App, unter „Mehr“

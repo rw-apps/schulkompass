@@ -11,7 +11,7 @@ const widgetLaunchScheme = 'schulportal-widget';
 /// [calendar]: Kalender „Termine“ (Vorabend-Meldung, notices.dart);
 /// [storage]: Dateispeicher (neue Datei der Schule); [messages]: Reiter
 /// „Nachrichten“ (Sammelmeldung nur mit neuen Nachrichten, summary.dart
-/// summaryTarget); [payments]: dort die Liste „Zahlungen“ (nur neue
+/// summaryLaunch); [payments]: dort die Liste „Zahlungen“ (nur neue
 /// Zahlungsfristen); [election]: Wahltool des Kindes („Wahl offen“,
 /// notify_task.dart _electionNews). Nur Benachrichtigungen nutzen diese;
 /// das Widget kennt sie nicht. [meal] nutzen beide (Sammelmeldung mit nur

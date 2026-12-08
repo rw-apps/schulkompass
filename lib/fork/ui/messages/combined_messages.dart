@@ -268,7 +268,9 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     final searching = _query != null;
     _search.clear();
     setState(() {
-      _tab = want;
+      // Ohne Adresse gibt es nur „Nachrichten“ (build: hasMail); „Zahlungen“
+      // nicht für später merken.
+      _tab = _graph.store.accounts().isNotEmpty ? want : 0;
       // Neu laden nur, wenn ein Suchbegriff wegfällt – sonst lüde jeder Tipp
       // alle Quellen erneut (Nachprüfung 08.12.26).
       if (searching) {

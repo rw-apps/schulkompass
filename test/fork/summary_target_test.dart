@@ -75,20 +75,13 @@ void main() {
     final m1 = item('e|1:11|a', SummaryKind.meal, day: DateTime(2026, 12, 9));
     final m2 = item('e|1:11|b', SummaryKind.meal, day: DateTime(2026, 12, 10));
     final m3 = item('e|2:22|a', SummaryKind.meal, day: DateTime(2026, 12, 9));
-    final one = summaryLaunch(
-      [m1, m2],
-      {m1.key, m2.key},
-      accounts: {m1.key: 7, m2.key: 7},
-    );
+    final one = summaryLaunch([m1, m2], {m1.key, m2.key});
     expect(one.target, WidgetTarget.meal);
-    expect(one.account, 7);
-    final two = summaryLaunch(
-      [m1, m3],
-      {m1.key, m3.key},
-      accounts: {m1.key: 7, m3.key: 8},
-    );
+    expect(one.account, 1);
+    final two = summaryLaunch([m1, m3], {m1.key, m3.key});
     expect(two.target, WidgetTarget.today);
-    // Ohne bekanntes Konto: Heute.
-    expect(summaryLaunch([m1], {m1.key}).target, WidgetTarget.today);
+    // Schlüssel ohne Konto: Heute.
+    final odd = item('e|x|a', SummaryKind.meal, day: DateTime(2026, 12, 9));
+    expect(summaryLaunch([odd], {odd.key}).target, WidgetTarget.today);
   });
 }
