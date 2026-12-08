@@ -88,7 +88,12 @@ class MessagesPage extends StatelessWidget {
     this.footer,
     this.headline,
     this.body,
+    this.titleActions = const [],
   });
+
+  /// Rechts neben Überschrift und „N ungelesen“ (Entwurf Post-Kopf
+  /// 08.12.26).
+  final List<Widget> titleActions;
 
   /// Statt der Liste ein eigener, selbst scrollender Inhalt unter der
   /// Kopfzeile – der Reiter „Zahlungen“ in Post (Entwurf 05.12.26). Dann
@@ -149,18 +154,26 @@ class MessagesPage extends StatelessWidget {
       onRefresh: onRefresh,
       bodyPadding: const EdgeInsets.fromLTRB(Sp.page, Sp.xs, Sp.page, Sp.xl),
       header: [
-        Padding(
-          padding: const EdgeInsets.only(left: Sp.xs),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(t.navMessages, style: k.pageTitle),
-              Text(
-                headline ?? (unread == 0 ? t.allRead : t.unreadShort(unread)),
-                style: k.meta,
+        Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(left: Sp.xs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(t.navMessages, style: k.pageTitle),
+                    Text(
+                      headline ??
+                          (unread == 0 ? t.allRead : t.unreadShort(unread)),
+                      style: k.meta,
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+            ...titleActions,
+          ],
         ),
         if (onCompose != null)
           Padding(
