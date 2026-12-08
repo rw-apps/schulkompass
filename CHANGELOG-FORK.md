@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9543** – Weitere Meldungen führen an ihre Seite
+
+- „Wahl offen“: Ein Tipp öffnet gleich das Wahltool des Kindes (unter „Mehr“), statt „Heute“.
+- Sammelmeldung nur mit nicht bestelltem Essen eines Kindes: Ein Tipp öffnet „Essen“ dieses Kindes.
+- Sammelmeldung nur mit Zahlungsfristen der Elternadresse: Ein Tipp öffnet „Nachrichten“ mit der Liste „Zahlungen“; zusammen mit neuen Nachrichten die Liste „Nachrichten“.
+
 **4.1.0+9542** – Tipp auf eine Nachrichten-Meldung öffnet die Nachrichten
 
 - Meldet die Sammelbenachrichtigung nur neue Nachrichten (Lehrkraft, Elternadresse), öffnet ein Tipp darauf jetzt den Reiter „Nachrichten“ statt „Heute“ – mit allen Kindern und der Liste „Nachrichten“ ohne Suchfilter, auch wenn die Meldung später still aktualisiert wurde. Ist auch Ausfall, Vertretung oder eine Zahlungsfrist neu dabei, bleibt es bei „Heute“, wo alles steht.

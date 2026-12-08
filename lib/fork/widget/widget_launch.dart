@@ -180,7 +180,9 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
       // Nachrichten aus der Sammelmeldung (ohne Kind): alle Kinder zeigen –
       // sonst fehlte die Nachricht eines Geschwisters, wenn gerade ein Kind
       // gewählt ist (Nachprüfung 08.12.26).
-      if (id == null && l.target == WidgetTarget.messages) {
+      if (id == null &&
+          (l.target == WidgetTarget.messages ||
+              l.target == WidgetTarget.payments)) {
         family?.onSelectAll?.call();
       }
       // Kind nie gefunden (Konto entfernt, Anmeldung gescheitert): nur

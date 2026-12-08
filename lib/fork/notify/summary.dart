@@ -251,24 +251,31 @@ const summaryMaxLines = 7;
 /// Zeile ohne Gewicht für das Ziel ([summaryTarget]).
 bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
 
-/// Ziel beim Antippen der Sammelmeldung: der Reiter „Nachrichten“, wenn das
-/// Neue darin nur Nachrichten sind (Lehrkraft, Elternadresse), sonst
-/// „Heute“. Ursache (Rückmeldung 08.12.26): Die Meldung „Nachricht von …“
-/// öffnete immer „Heute“.
+/// Ziel beim Antippen der Sammelmeldung, nach dem, was darin neu ist:
+/// - nur Nachrichten (Lehrkraft, Elternadresse) → Reiter „Nachrichten“
+///   (Rückmeldung 08.12.26: „Nachricht von …“ öffnete immer „Heute“);
+/// - nur Zahlungsfristen → dort die Liste „Zahlungen“; Nachrichten und
+///   Fristen gemischt → „Nachrichten“;
+/// - nur nicht bestelltes Essen EINES Kindes → „Essen“ dieses Kindes
+///   ([accounts]: Schlüssel → Konto, aus der Ablage je Konto);
+/// - sonst „Heute“, wo alles als Hinweis steht (Wunsch 08.12.26).
 ///
 /// Neu = [news], die Schlüssel, die zuletzt neu waren (showSummary merkt sie
-/// als `f`) – nicht nur die dieses Laufs: Ein stiller
-/// Lauf ohne Neues zeigt die Meldung erneut und ersetzt dabei das Ziel; mit
-/// allen Zeilen fiele es dann zurück auf „Heute“, sobald etwa ein Ausfall
-/// danebensteht (Nachprüfung 08.12.26). Ohne bekannte neue Zeilen zählen alle.
-///
-/// Zählen nicht als Nachricht: Zahlungsfristen (Nachricht mit Tag – Heute
-/// zeigt sie); ohne Gewicht: „Elternadresse jetzt verbinden“ (`school-ready`,
-/// gehört zu den Einstellungen). Grenze: Gemischtes Neues (Ausfall und
-/// Nachricht) führt nach „Heute“, wo beides als Hinweis steht.
-WidgetTarget summaryTarget(List<SummaryItem> items, Set<String> news) {
+/// als `f`) – nicht nur die dieses Laufs: Ein stiller Lauf ohne Neues zeigt
+/// die Meldung erneut und ersetzt dabei das Ziel; mit allen Zeilen fiele es
+/// dann zurück auf „Heute“, sobald etwa ein Ausfall danebensteht
+/// (Nachprüfung 08.12.26). Ohne bekannte neue Zeilen zählen alle. Ohne
+/// Gewicht: „Elternadresse jetzt verbinden“ (summaryTargetNeutral).
+({WidgetTarget target, int? account}) summaryLaunch(
+  List<SummaryItem> items,
+  Set<String> news, {
+  Map<String, int> accounts = const {},
+}) {
+  const today = (target: WidgetTarget.today, account: null);
   bool neutral(SummaryItem i) => summaryTargetNeutral(i.key);
   bool message(SummaryItem i) => i.kind == SummaryKind.message && i.day == null;
+  bool payment(SummaryItem i) =>
+      i.kind == SummaryKind.message && i.day != null && i.key.contains('|due:');
   final fresh = [
     for (final i in items)
       if (news.contains(i.key)) i,
@@ -277,9 +284,39 @@ WidgetTarget summaryTarget(List<SummaryItem> items, Set<String> news) {
     for (final i in fresh.isEmpty ? items : fresh)
       if (!neutral(i)) i,
   ];
-  return relevant.isNotEmpty && relevant.every(message)
-      ? WidgetTarget.messages
-      : WidgetTarget.today;
+  if (relevant.isEmpty) return today;
+  if (relevant.every(payment)) {
+    return (target: WidgetTarget.payments, account: null);
+  }
+  if (relevant.every((i) => message(i) || payment(i))) {
+    return (target: WidgetTarget.messages, account: null);
+  }
+  if (relevant.every((i) => i.kind == SummaryKind.meal)) {
+    final owners = {for (final i in relevant) accounts[i.key]};
+    if (owners.length == 1 && owners.first != null) {
+      return (target: WidgetTarget.meal, account: owners.first);
+    }
+  }
+  return today;
+}
+
+/// Nur das Ziel von [summaryLaunch].
+WidgetTarget summaryTarget(List<SummaryItem> items, Set<String> news) =>
+    summaryLaunch(items, news).target;
+
+/// Konto je Schlüssel aus der Ablage (Quelle „<Konto>/<Thema>“,
+/// putSummaryItems); Quellen ohne Konto fehlen.
+Map<String, int> _accountsOf(TypedSettings shared) {
+  final out = <String, int>{};
+  for (final e in _read(shared, summaryItemsKey).entries) {
+    final id = int.tryParse(e.key.split('/').first);
+    if (id == null || e.value is! List) continue;
+    for (final j in e.value as List) {
+      if (j is Map && j['k'] is String)
+        out.putIfAbsent(j['k'] as String, () => id);
+    }
+  }
+  return out;
 }
 
 /// Benachrichtigung zeigen, still aktualisieren oder entfernen.
@@ -369,9 +406,13 @@ Future<void> showSummary(
         ),
       ),
       // Antippen: ohne ein Kind zu wählen – die Meldung nennt alle Kinder
-      // (notify_launch.dart). Ziel nach dem Neuen (summaryTarget); bei
-      // „Nachrichten“ zeigt die App alle Kinder (widget_launch.dart).
-      payload: notifyPayload(summaryTarget(items, news)),
+      // (notify_launch.dart). Ziel nach dem Neuen (summaryLaunch); bei
+      // „Nachrichten“ zeigt die App alle Kinder (widget_launch.dart), bei
+      // „Essen“ das eine Kind.
+      payload: () {
+        final l = summaryLaunch(items, news, accounts: _accountsOf(shared));
+        return notifyPayload(l.target, account: l.account);
+      }(),
     );
     save(remember(keys));
   } catch (_) {

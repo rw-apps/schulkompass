@@ -32,13 +32,13 @@ void main() {
     expect(summaryTarget(items, const {}), WidgetTarget.messages);
   });
 
-  test('Zahlungsfrist zählt nicht als Nachricht, „verbinden“ ohne Gewicht', () {
+  test('Zahlungsfrist führt zu Zahlungen, „verbinden“ ohne Gewicht', () {
     final pay = item(
       'm|mail:a|due:1',
       SummaryKind.message,
       day: DateTime(2026, 12, 9),
     );
-    expect(summaryTarget([pay], {pay.key}), WidgetTarget.today);
+    expect(summaryTarget([pay], {pay.key}), WidgetTarget.payments);
     final ready = item('m|school-ready:1', SummaryKind.message);
     final msg = item('m|2', SummaryKind.message);
     expect(
@@ -58,5 +58,37 @@ void main() {
   test('neue „verbinden“-Zeile ersetzt das Neue nicht', () {
     expect(summaryTargetNeutral('m|school-ready:1'), isTrue);
     expect(summaryTargetNeutral('m|1|2'), isFalse);
+  });
+
+  // Wunsch 08.12.26: Zahlungsfristen und Essen führen an ihre Seite.
+  test('Fristen, gemischt mit Nachrichten, Essen je Kind', () {
+    final pay = item(
+      'm|mail:a|due:1',
+      SummaryKind.message,
+      day: DateTime(2026, 12, 9),
+    );
+    final msg = item('m|1|2', SummaryKind.message);
+    expect(
+      summaryTarget([pay, msg], {pay.key, msg.key}),
+      WidgetTarget.messages,
+    );
+    final m1 = item('e|1:11|a', SummaryKind.meal, day: DateTime(2026, 12, 9));
+    final m2 = item('e|1:11|b', SummaryKind.meal, day: DateTime(2026, 12, 10));
+    final m3 = item('e|2:22|a', SummaryKind.meal, day: DateTime(2026, 12, 9));
+    final one = summaryLaunch(
+      [m1, m2],
+      {m1.key, m2.key},
+      accounts: {m1.key: 7, m2.key: 7},
+    );
+    expect(one.target, WidgetTarget.meal);
+    expect(one.account, 7);
+    final two = summaryLaunch(
+      [m1, m3],
+      {m1.key, m3.key},
+      accounts: {m1.key: 7, m3.key: 8},
+    );
+    expect(two.target, WidgetTarget.today);
+    // Ohne bekanntes Konto: Heute.
+    expect(summaryLaunch([m1], {m1.key}).target, WidgetTarget.today);
   });
 }

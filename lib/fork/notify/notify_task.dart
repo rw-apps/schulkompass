@@ -505,6 +505,8 @@ Future<void> _electionNews({
     message: t.electionText,
     id: electionNewsId,
     importance: Importance.defaultImportance,
+    // Antippen: gleich das Wahltool (preview_shell.dart, Wunsch 08.12.26).
+    target: WidgetTarget.election,
   );
 }
 

@@ -19,6 +19,7 @@ TypedSettings mem() {
 }
 
 void main() {
+  mainMealTarget();
   mainTarget();
   mainAlerted();
   final now = DateTime(2026, 10, 27, 10);
@@ -249,6 +250,25 @@ void mainTarget() {
     expect(p.payloads.last, contains('target=messages'));
     await showSummary(s, de, now: DateTime(2026, 12, 8, 9), plugin: p);
     expect(p.payloads.last, contains('target=messages'));
+  });
+}
+
+void mainMealTarget() {
+  test('nur Essen eines Kindes: Ziel Essen mit Konto', () async {
+    final s = mem();
+    final p = _Plugin();
+    putSummaryItems(s, '7/meals', [
+      SummaryItem(
+        key: 'e|7:1|2026-12-9',
+        kind: SummaryKind.meal,
+        name: '',
+        text: 'Essen noch nicht bestellt',
+        day: DateTime(2026, 12, 9),
+      ),
+    ]);
+    await showSummary(s, de, now: DateTime(2026, 12, 8, 7), plugin: p);
+    expect(p.payloads.last, contains('target=meal'));
+    expect(p.payloads.last, contains('account=7'));
   });
 }
 

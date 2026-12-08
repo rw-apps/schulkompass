@@ -262,12 +262,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
 
   /// Tipp auf die Sammelmeldung (messages_request.dart).
   void _takeRequest() {
-    if (!mounted || !messagesRequest.value) return;
-    messagesRequest.value = false;
+    final want = messagesRequest.value;
+    if (!mounted || want == null) return;
+    messagesRequest.value = null;
     final searching = _query != null;
     _search.clear();
     setState(() {
-      _tab = 0;
+      _tab = want;
       // Neu laden nur, wenn ein Suchbegriff wegfällt – sonst lüde jeder Tipp
       // alle Quellen erneut (Nachprüfung 08.12.26).
       if (searching) {

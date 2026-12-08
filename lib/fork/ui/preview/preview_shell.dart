@@ -50,6 +50,7 @@ import 'demo_courses.dart';
 import 'demo_family.dart';
 import 'demo_plan.dart';
 import '../messages/messages_request.dart';
+import '../../portal_extras.dart' show electionModule;
 
 /// Bereiche der Leiste (Konzept 17.10.26, Variante A): jedes Ding hat genau
 /// eine Heimat – Kalender (alles mit Datum: Stunden, Vertretungen, Termine),
@@ -177,12 +178,39 @@ class _PreviewShellState extends State<PreviewShell> {
       case WidgetTarget.today:
         _navKeys[ShellTab.today]!.currentState?.popUntil((r) => r.isFirst);
         _select(ShellTab.today);
-      case WidgetTarget.messages:
-        // Sammelmeldung nur mit neuen Nachrichten (summary.dart,
-        // summaryTarget; Rückmeldung 08.12.26).
+      case WidgetTarget.messages || WidgetTarget.payments:
+        // Sammelmeldung nur mit neuen Nachrichten bzw. Zahlungsfristen
+        // (summary.dart, summaryLaunch; Rückmeldung/Wunsch 08.12.26).
         _navKeys[ShellTab.messages]!.currentState?.popUntil((r) => r.isFirst);
-        messagesRequest.value = true;
+        messagesRequest.value = l.target == WidgetTarget.payments ? 1 : 0;
         _select(ShellTab.messages);
+      case WidgetTarget.election:
+        // „Wahl offen“ (notify_task.dart _electionNews, Wunsch 08.12.26):
+        // das Wahltool des Kindes als Portalseite in der App, unter „Mehr“
+        // wie dort. Grenze: Führt das Portal kein Wahltool (mehr) im Menü
+        // oder ist das Kind unbekannt, bleibt es bei „Mehr“.
+        final m = FamilyData.of(
+          context,
+        ).where((x) => x.accountId == l.account).firstOrNull;
+        final s = m?.snapshot;
+        _navKeys[ShellTab.more]!.currentState?.popUntil((r) => r.isFirst);
+        _select(ShellTab.more);
+        if (m == null || s == null) return;
+        final app = schoolApps(s.session.travelMenu).values
+            .expand((x) => x)
+            .where((a) => a.module == electionModule)
+            .firstOrNull;
+        if (app == null) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final nav = _navKeys[ShellTab.more]!.currentState;
+          if (!mounted || nav == null) return;
+          pushInTab<void>(
+            nav.context,
+            (_) => PortalAppPage(app: app, session: s.session),
+            kidChips: true,
+            member: m,
+          );
+        });
       case WidgetTarget.exams:
         _openExams();
       case WidgetTarget.homework:
