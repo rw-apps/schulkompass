@@ -20,8 +20,8 @@ import 'school_status.dart';
 /// Elternadressen für alle sichtbar: „Elternadresse verbinden“ im Blatt
 /// des Kindes, in der Auswahl unter Nachrichten und bei der Erstanmeldung.
 /// Eingeschaltet zusammen mit dem Datenschutzhinweis, der Microsoft nennt
-/// (PRIVACY.md, privacyPolicyPublishedAt 2026-12-03 – alle stimmen einmal
-/// neu zu). Vorher ging Verbinden nur über die Entwickler-Testseite
+/// (PRIVACY.md, privacyPolicyPublishedAt 2026-12-08 – alle stimmen einmal
+/// neu zu; die erste Schule hat am 08.12.26 freigegeben). Vorher ging Verbinden nur über die Entwickler-Testseite
 /// (mail_test_page.dart).
 const mailPublic = true;
 

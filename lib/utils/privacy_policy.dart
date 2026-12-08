@@ -12,11 +12,12 @@ import 'package:lanis/fork_identity.dart';
 // Versionen (fork/update_check.dart) – neuer Empfänger, daher wie in
 // PRIVACY.md Abschnitt 10 zugesagt einmal neu fragen. Merkpunkt: Bei
 // Verteilung über Google Play Hinweis erneut prüfen und neu datieren.
-// 03.12.26: Elternadressen der Schule über Microsoft (fork/mail) – neuer
-// Empfänger, daher einmal neu fragen; gemeinsam mit mailPublic
-// (fork/mail/mail_access.dart). Bei Veröffentlichung Datum hier und in
-// PRIVACY.md („Stand“) auf den Tag der Freischaltung setzen.
-const privacyPolicyPublishedAt = '2026-12-03';
+// 08.12.26 (Freischaltung, Schule hat zugestimmt): Elternadressen der Schule
+// über Microsoft (fork/mail) und Statusdienst je Schule – neue Empfänger,
+// daher einmal neu fragen; gemeinsam mit mailPublic
+// (fork/mail/mail_access.dart). Datum hier und in PRIVACY.md („Stand“)
+// gleich halten.
+const privacyPolicyPublishedAt = '2026-12-08';
 
 /// Canonical privacy policy URL (About + login + gate screen).
 const privacyPolicyUrl = forkPrivacyPolicyUrl;

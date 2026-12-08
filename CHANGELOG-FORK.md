@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9544** – Elternadresse der Schule in der App
+
+- Eltern können die E-Mail-Adresse, die ihnen die Schule bei Microsoft 365 eingerichtet hat, mit dem Kind verbinden: im Blatt des Kindes, bei der Einrichtung eines Kontos oder unter „Nachrichten“. Ihre Mails erscheinen dann unter „Nachrichten“, neue Mails in der Sammelbenachrichtigung; Zahlungsaufforderungen und Eingangsbestätigungen der Schule fasst die Liste „Zahlungen“ zusammen.
+- Ob eine Schule die App bei Microsoft freigegeben hat, erfährt die App über einen kleinen Statusdienst je Schule (nur Schulnummer und Ergebnis, keine Namen). Ohne Freigabe bleibt „Verbinden“ aus, und die App zeigt „in Vorbereitung“.
+- Neuer Datenschutzhinweis (Stand 08.12.2026): Er nennt Microsoft und den Statusdienst; die App fragt einmal neu nach der Zustimmung.
+
 **4.1.0+9543** – Weitere Meldungen führen an ihre Seite
 
 - „Wahl offen“: Ein Tipp öffnet gleich das Wahltool des Kindes (unter „Mehr“), statt „Heute“.
