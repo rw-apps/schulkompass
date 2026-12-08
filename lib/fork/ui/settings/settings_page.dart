@@ -425,7 +425,7 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                     // nichts.
                     if (mailPublic &&
                         mails.isEmpty &&
-                        mailOffered(s.session.accountTypeOrNull))
+                        mailShown(s.session.accountTypeOrNull))
                       ...switch (schoolStatusOf(ref).store.of(s.schoolId)) {
                         SchoolMail.released => [
                           SettingsRow(

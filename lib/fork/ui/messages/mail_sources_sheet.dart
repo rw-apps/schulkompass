@@ -142,7 +142,7 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
                     // „in Vorbereitung“ stehen im Kindblatt).
                     if (mailPublic &&
                         store.of(m.accountId).isEmpty &&
-                        mailOffered(m.snapshot.session.accountTypeOrNull) &&
+                        mailShown(m.snapshot.session.accountTypeOrNull) &&
                         schoolStatusOf(ref).store.of(m.snapshot.schoolId) ==
                             SchoolMail.released)
                       ListTile(

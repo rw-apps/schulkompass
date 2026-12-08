@@ -305,7 +305,7 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
         _setup.add((id: newID, school: selectedSchoolName, cls: c));
         _classes.add(c.show ? (value: c.detected, detected: true) : null);
         _mailOffered.add(
-          mailOffered(ref.read(activeAccountProvider)?.accountType),
+          mailShown(ref.read(activeAccountProvider)?.accountType),
         );
         _schools.add('$schoolId');
         if (_restore case final b?) {

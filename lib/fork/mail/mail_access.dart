@@ -219,14 +219,18 @@ SchoolStatusService schoolStatusOf(WidgetRef ref) => SchoolStatusService(
 /// bekommen von der Schule keine Elternadresse; der Eintrag führte nur zu
 /// einer Microsoft-Anmeldung, die nichts bringt. Grenze: Kontoart
 /// unbekannt (null) zählt als möglich.
-///
-/// Im Vorführmodus nie (Prüfbefund 08.12.26, Freischaltung): Die
-/// Beispielkonten haben keine echte Schule; „Verbinden“ führte zu einer
-/// echten Microsoft-Anmeldung und einer Meldung an den Statusdienst unter
-/// der Beispiel-Schulnummer. Grenze: [demoActive] gilt nur im
-/// Vordergrund-Isolat; der Hintergrund sieht die Beispielkonten nicht.
-bool mailOffered(AccountType? type) =>
-    !demoActive && type != AccountType.teacher;
+bool mailOffered(AccountType? type) => type != AccountType.teacher;
+
+/// [mailOffered] für die Oberfläche: im Vorführmodus nie (Prüfbefund
+/// 08.12.26, Freischaltung). Ursache: Die Beispielkonten haben keine echte
+/// Schule; „Verbinden“ führte zu einer echten Microsoft-Anmeldung und einer
+/// Meldung an den Statusdienst unter der Beispiel-Schulnummer.
+/// Grenze: NUR an Stellen, die Beispielkonten zeigen. Der Hintergrundlauf
+/// (background_service.dart, BackgroundFetch auch im Prozess der offenen
+/// App) arbeitet mit den echten Konten und nimmt [mailOffered] – sonst
+/// leerte er während einer Demo deren Zeile „Schule freigegeben“ und sie
+/// klänge danach ein zweites Mal (Nachprüfung 08.12.26).
+bool mailShown(AccountType? type) => !demoActive && mailOffered(type);
 
 /// Elternadresse von Konto [accountId] trennen: Zuordnung und Token
 /// (MailStore.unlink), geöffnete Anhänge und ihre Zeilen in der

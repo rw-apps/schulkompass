@@ -42,7 +42,7 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
     // Lehrkräfte (Gesamtprüfung 04.12.26).
     final members = [
       for (final m in FamilyData.of(context))
-        if (mailOffered(m.snapshot.session.accountTypeOrNull)) m,
+        if (mailShown(m.snapshot.session.accountTypeOrNull)) m,
     ];
     final m = members.length == 1
         ? members.single
