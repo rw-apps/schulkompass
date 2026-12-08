@@ -11,6 +11,8 @@ import 'gen/fork_l10n.dart';
 /// Schreibweisen des Portals (etwa „1. Std“ ohne Punkt danach oder eigene
 /// Namen) bleiben wie geliefert.
 String slotText(ForkL10n t, String slot) {
+  // Deutsch: wie geliefert (auch „3. Std.“ bleibt kurz – widgetSlotShort).
+  if (t.localeName.startsWith('de')) return slot;
   final m = RegExp(
     r'^\s*(\d+)\.(?:\s*[–-]\s*(\d+)\.)?\s+(Stunde|Std\.|Block)\s*$',
   ).firstMatch(slot);

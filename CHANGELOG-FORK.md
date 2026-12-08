@@ -2,7 +2,7 @@
 
 **4.1.0+9541** – Stundenbezeichnungen übersetzt
 
-- „3. Stunde“, „1.–2. Stunde“ und „2. Block“ erscheinen in der englischen und türkischen App übersetzt („Lesson 3“, „Lessons 1–2“, „Block 2“ bzw. „3. ders“) – im Stundenplan ohne Uhrzeiten, in „Heute“ und in den Kursdetails. Intern bleibt die Bezeichnung des Portals unverändert.
+- „3. Stunde“, „1.–2. Stunde“ und „2. Block“ erscheinen in der englischen und türkischen App übersetzt („Period 3“, „Periods 1–2“, „Block 2“ bzw. „3. ders“) – im Stundenplan ohne Uhrzeiten, in „Heute“, in den Kursdetails, in der Sammelmeldung und im Formular der Krankmeldung. Intern bleibt die Bezeichnung des Portals unverändert.
 
 **4.1.0+9540** – Übersetzungen vervollständigt
 

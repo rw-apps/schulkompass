@@ -17,6 +17,7 @@ import '../../mail/payment_request.dart'
     show PaymentItem, formatCents, paymentTitle;
 import 'today_model.dart';
 import 'today_page.dart' show dayDiff, relativeDay;
+import '../../l10n/slot_text.dart';
 
 enum HintKind {
   cancelled,
@@ -309,7 +310,7 @@ List<KidHint> kidHints(
         slot: widgetSlotShort(x.slot),
         day: today,
         detail: [
-          _keep(x.slot),
+          _keep(slotText(t, x.slot)),
           if (e != null)
             _keep(e)
           else if (hasTime(x))
@@ -328,7 +329,7 @@ List<KidHint> kidHints(
     slot: widgetSlotShort(c.slot),
     day: DateTime(c.day.year, c.day.month, c.day.day),
     detail: [
-      _keep(c.slot),
+      _keep(slotText(t, c.slot)),
       if (c.kind != ChangeKind.cancelled && c.detail != null) _keep(c.detail!),
     ].join(' · '),
     when: when,

@@ -11,6 +11,7 @@ import 'notify_keys.dart' show notifyHideLockScreen;
 import 'notify_launch.dart' show notifyPayload;
 import '../ui/today/today_model.dart';
 import '../ui/today/today_page.dart' show dayDiff, relativeDay;
+import '../l10n/slot_text.dart';
 
 /// Eine Sammel-Benachrichtigung „Das Wichtigste“ statt vieler einzelner
 /// (Wunsch 27.10.26, statt eines Widgets).
@@ -380,7 +381,8 @@ List<SummaryItem> changeSummaryItems({
             'c|$scope|${c.day.year}-${c.day.month}-${c.day.day}|${c.slot}|${kind.name}',
         kind: kind,
         name: name,
-        text: '${c.slot} ${c.subject} – $what',
+        // Anzeige übersetzt, Schlüssel oben und endOf bleiben roh (slot_text).
+        text: '${slotText(t, c.slot)} ${c.subject} – $what',
         day: DateTime(c.day.year, c.day.month, c.day.day),
       ),
     );
