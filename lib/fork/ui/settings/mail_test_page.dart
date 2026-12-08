@@ -56,8 +56,9 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
     if (m == null || !mounted) return;
     // Hinweis vor dem Verbinden (Datenschutzprüfung 04.12.26): Die Seite
     // ist in der veröffentlichten App über 7× Antippen der Version
-    // erreichbar, der Datenschutzhinweis auf main nennt Microsoft aber erst
-    // mit der Freischaltung. Abbrechen verbindet nichts.
+    // erreichbar. Seit der Freischaltung (9544) beschreibt der
+    // Datenschutzhinweis Microsoft; der Dialog verweist darauf und nennt
+    // die Seite als Testseite. Abbrechen verbindet nichts.
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(

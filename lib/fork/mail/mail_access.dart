@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liblanis/liblanis.dart'
     show AccountType, sharedOverAccountSettingsProvider;
 
+import '../demo/demo_mode.dart' show demoActive;
 import '../l10n/l10n.dart';
 import '../ui/language.dart' show languageKey;
 import '../notify/summary.dart'
@@ -218,7 +219,14 @@ SchoolStatusService schoolStatusOf(WidgetRef ref) => SchoolStatusService(
 /// bekommen von der Schule keine Elternadresse; der Eintrag führte nur zu
 /// einer Microsoft-Anmeldung, die nichts bringt. Grenze: Kontoart
 /// unbekannt (null) zählt als möglich.
-bool mailOffered(AccountType? type) => type != AccountType.teacher;
+///
+/// Im Vorführmodus nie (Prüfbefund 08.12.26, Freischaltung): Die
+/// Beispielkonten haben keine echte Schule; „Verbinden“ führte zu einer
+/// echten Microsoft-Anmeldung und einer Meldung an den Statusdienst unter
+/// der Beispiel-Schulnummer. Grenze: [demoActive] gilt nur im
+/// Vordergrund-Isolat; der Hintergrund sieht die Beispielkonten nicht.
+bool mailOffered(AccountType? type) =>
+    !demoActive && type != AccountType.teacher;
 
 /// Elternadresse von Konto [accountId] trennen: Zuordnung und Token
 /// (MailStore.unlink), geöffnete Anhänge und ihre Zeilen in der
