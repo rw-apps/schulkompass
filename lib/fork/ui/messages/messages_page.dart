@@ -88,12 +88,7 @@ class MessagesPage extends StatelessWidget {
     this.footer,
     this.headline,
     this.body,
-    this.titleActions = const [],
   });
-
-  /// Rechts neben Überschrift und „N ungelesen“ (Entwurf Post-Kopf
-  /// 08.12.26).
-  final List<Widget> titleActions;
 
   /// Statt der Liste ein eigener, selbst scrollender Inhalt unter der
   /// Kopfzeile – der Reiter „Zahlungen“ in Post (Entwurf 05.12.26). Dann
@@ -132,7 +127,7 @@ class MessagesPage extends StatelessWidget {
     final k = Kit.of(context);
     final t = context.t;
     final unread = items.where((i) => i.unread).length;
-    // Überschrift und „Neue Nachricht“ fest, die Liste scrollt darunter
+    // Überschrift mit „Neue Nachricht“ fest, die Liste scrollt darunter
     // (PinnedPage).
     if (body case final b?) {
       return PinnedPage(
@@ -172,42 +167,35 @@ class MessagesPage extends StatelessWidget {
                 ),
               ),
             ),
-            ...titleActions,
-          ],
-        ),
-        if (onCompose != null)
-          Padding(
-            padding: const EdgeInsets.only(top: Sp.l),
-            child: Material(
-              color: k.p.strong,
-              borderRadius: BorderRadius.circular(Rad.button),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(Rad.button),
-                onTap: onCompose,
-                child: SizedBox(
-                  height: Sz.button,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.edit_outlined,
-                        size: Sz.icon,
-                        color: k.p.onStrong,
-                      ),
-                      const SizedBox(width: Sp.s),
-                      Flexible(
-                        child: Text(
-                          t.newMessage,
-                          style: k.button(k.p.onStrong),
-                          overflow: TextOverflow.ellipsis,
+            // „Neue Nachricht“ als runder Knopf neben der Überschrift
+            // (Entwurf Post-Kopf B, Reinhard 08.12.26): Der breite Knopf
+            // kostete eine ganze Zeile über der Liste. Grenze: Der Text
+            // steht nur noch im Tooltip und in der Bedienungshilfe.
+            if (onCompose case final compose?)
+              Tooltip(
+                message: t.newMessage,
+                child: Semantics(
+                  button: true,
+                  child: Material(
+                    color: k.p.strong,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: compose,
+                      child: SizedBox.square(
+                        dimension: Sz.buttonSmall,
+                        child: Icon(
+                          Icons.edit_outlined,
+                          size: Sz.icon,
+                          color: k.p.onStrong,
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
+          ],
+        ),
         for (final w in toolbar)
           Padding(
             padding: const EdgeInsets.only(top: Sp.m),

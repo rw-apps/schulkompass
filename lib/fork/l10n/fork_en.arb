@@ -991,6 +991,7 @@
   "payArchive": "Archive · {count}",
   "payArchiveDetail": "Paid, confirmed or due more than 3 months ago",
   "mailSearch": "Search",
+  "mailSearchIn": "Search in: {sources}",
   "mailSearchClear": "Clear search",
   "mailAttachmentFailed": "The attachment could not be opened.",
   "mailLoadFailed": "The email could not be loaded.",

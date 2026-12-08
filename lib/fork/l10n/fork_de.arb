@@ -2421,6 +2421,11 @@
   "@payArchive": {"placeholders": {"count": {"type": "int"}}},
   "payArchiveDetail": "Bezahlt, bestätigt oder Frist älter als 3 Monate",
   "mailSearch": "Suchen",
+  "mailSearchIn": "{sources} durchsuchen",
+  "@mailSearchIn": {
+    "description": "Platzhalter der Suche in Post; sources = gewählte Quellen wie „Schulportal + Elternadresse“.",
+    "placeholders": {"sources": {"type": "String"}}
+  },
   "mailSearchClear": "Suche beenden",
   "mailAttachmentFailed": "Der Anhang ließ sich nicht öffnen.",
   "mailLoadFailed": "Die Mail ließ sich nicht laden.",

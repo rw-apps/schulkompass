@@ -991,6 +991,7 @@
   "payArchive": "Arşiv · {count}",
   "payArchiveDetail": "Ödendi, onaylandı veya son tarihi 3 aydan eski",
   "mailSearch": "Ara",
+  "mailSearchIn": "Ara: {sources}",
   "mailSearchClear": "Aramayı temizle",
   "mailAttachmentFailed": "Ek açılamadı.",
   "mailLoadFailed": "E-posta yüklenemedi.",

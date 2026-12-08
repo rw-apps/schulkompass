@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9545** – Post: mehr Platz für die Liste
+
+- Über der Liste in „Post“ ist es kompakter: „Neue Nachricht“ ist ein runder Stift-Knopf neben der Überschrift, Suche und Auswahl der Postfächer teilen sich eine Zeile. Das Suchfeld nennt die gewählten Postfächer („Schulportal + Elternadresse durchsuchen“), der Knopf daneben öffnet die Auswahl. So sind etwa zwei Nachrichten mehr zu sehen.
+
 **4.1.0+9544** – Elternadresse der Schule in der App
 
 - Eltern können die E-Mail-Adresse, die ihnen die Schule bei Microsoft 365 eingerichtet hat, mit dem Kind verbinden: im Blatt des Kindes, bei der Einrichtung eines Kontos oder unter „Nachrichten“. Ihre Mails erscheinen dann unter „Nachrichten“, neue Mails in der Sammelbenachrichtigung; Zahlungsaufforderungen und Eingangsbestätigungen der Schule fasst die Liste „Zahlungen“ zusammen.

@@ -852,18 +852,30 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         notes: _notes(t),
         toolbar: [
           ?tabs,
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: _SourceChip(label: _chipLabel(t), onTap: _pick),
-          ),
-          _SearchField(
-            controller: _search,
-            onSubmit: _runSearch,
-            active: _query != null,
-            onClear: () {
-              _search.clear();
-              _runSearch('');
-            },
+          // Suche und Auswahl in einer Zeile (Entwurf Post-Kopf B, Reinhard
+          // 08.12.26): Der Platzhalter nennt die gewählten Quellen, der
+          // runde Knopf öffnet die Auswahl. Grenze: Während man tippt oder
+          // eine Suche läuft, sieht man die Quellen nur noch über den
+          // Knopf (Bedienungshilfe liest sie mit).
+          Row(
+            children: [
+              Expanded(
+                child: _SearchField(
+                  controller: _search,
+                  hint: _selection.isEmpty
+                      ? t.mailSearch
+                      : t.mailSearchIn(_chipLabel(t)),
+                  onSubmit: _runSearch,
+                  active: _query != null,
+                  onClear: () {
+                    _search.clear();
+                    _runSearch('');
+                  },
+                ),
+              ),
+              const SizedBox(width: Sp.s),
+              _SourceButton(label: _chipLabel(t), onTap: _pick),
+            ],
           ),
           // Nur neben schon sichtbaren Einträgen; bei leerer Liste steht
           // „Wird geladen …“ in der Mitte.
@@ -938,8 +950,11 @@ class _StillLoading extends StatelessWidget {
   }
 }
 
-class _SourceChip extends StatelessWidget {
-  const _SourceChip({required this.label, required this.onTap});
+/// Runder Knopf für die Auswahl der Quellen (mail_sources_sheet.dart).
+/// Die gewählten Quellen stehen im Platzhalter der Suche und in der
+/// Bedienungshilfe.
+class _SourceButton extends StatelessWidget {
+  const _SourceButton({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
@@ -947,29 +962,24 @@ class _SourceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
-    return Material(
-      color: k.p.card,
-      shape: StadiumBorder(side: BorderSide(color: k.p.line)),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Sp.m, vertical: Sp.s),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.inbox_outlined, size: Sz.iconSmall, color: k.p.ink),
-              const SizedBox(width: Sp.s),
-              Flexible(
-                child: Text(
-                  label,
-                  style: k.chipLabel(false, k.p.onStrong),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: Sp.xs),
-              Icon(Icons.arrow_drop_down, size: Sz.iconSmall, color: k.p.ink),
-            ],
+    final t = context.t;
+    return Semantics(
+      button: true,
+      label: '${t.mailSheetTitle} $label',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: k.p.card,
+          shape: CircleBorder(side: BorderSide(color: k.p.line)),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: Sz.buttonSmall,
+              child: Icon(Icons.inbox_outlined, size: Sz.icon, color: k.p.ink),
+            ),
           ),
         ),
       ),
@@ -983,9 +993,11 @@ class _SearchField extends StatelessWidget {
     required this.onSubmit,
     required this.onClear,
     required this.active,
+    required this.hint,
   });
 
   final TextEditingController controller;
+  final String hint;
   final void Function(String) onSubmit;
   final VoidCallback onClear;
   final bool active;
@@ -1003,11 +1015,31 @@ class _SearchField extends StatelessWidget {
         isDense: true,
         filled: true,
         fillColor: k.p.card,
-        hintText: t.mailSearch,
+        hintText: hint,
         hintStyle: k.meta,
-        prefixIcon: Icon(Icons.search, size: Sz.iconSmall, color: k.p.muted),
+        // Enger als die 48 dp von Material, damit mehr vom Platzhalter mit
+        // den Quellen passt (Entwurf Post-Kopf B). Grenze (Abbild
+        // 08.12.26): Auf 411 dp Breite steht „Schulportal + Elternadresse
+        // durchsuchen“ ganz da, auf 360 dp fehlt das Wortende („durch…“).
+        // Höhe fest auf Sz.buttonSmall, mit und ohne Schließen-Knopf –
+        // sonst wüchse die Zeile beim Suchen um 4 dp und die Liste
+        // spränge (Nachprüfung 08.12.26: Materials Mindesthöhe 48 dp).
+        prefixIcon: Padding(
+          padding: const EdgeInsetsDirectional.only(start: Sp.m, end: Sp.s),
+          child: Icon(Icons.search, size: Sz.iconSmall, color: k.p.muted),
+        ),
+        prefixIconConstraints: const BoxConstraints(minHeight: Sz.buttonSmall),
+        suffixIconConstraints: const BoxConstraints.tightFor(
+          width: Sz.buttonSmall,
+          height: Sz.buttonSmall,
+        ),
         suffixIcon: active
             ? IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: Sz.buttonSmall,
+                  height: Sz.buttonSmall,
+                ),
                 tooltip: t.mailSearchClear,
                 icon: Icon(Icons.close, size: Sz.iconSmall, color: k.p.muted),
                 onPressed: onClear,

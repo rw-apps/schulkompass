@@ -245,7 +245,12 @@ void main() {
   testWidgets('Portal und Elternadresse in einer Liste, nach Zeit', (t) async {
     await pump(t);
     expect(t.takeException(), isNull);
-    expect(find.text('Schulportal + Elternadresse'), findsOneWidget);
+    expect(find.byTooltip('Schulportal + Elternadresse'), findsOneWidget);
+    // Platzhalter der Suche nennt die Quellen (Entwurf Post-Kopf B).
+    expect(
+      find.text('Schulportal + Elternadresse durchsuchen'),
+      findsOneWidget,
+    );
     expect(find.text('Schule 1 · Elternadresse'), findsNWidgets(3));
     expect(find.text('Schule 1 · Schulportal'), findsOneWidget);
     expect(find.text('Schule 2 · Schulportal'), findsOneWidget);
@@ -349,6 +354,9 @@ void main() {
     for (var i = 0; i < 20; i++) {
       await t.pump(const Duration(milliseconds: 100));
     }
+    // Zeile mit Suche bleibt gleich hoch, mit und ohne Schließen-Knopf
+    // (Entwurf Post-Kopf B, Nachprüfung 08.12.26).
+    final before = t.getSize(find.byType(TextField).first).height;
     await t.enterText(find.byType(TextField).first, 'Vokabel');
     await t.testTextInput.receiveAction(TextInputAction.search);
     for (var i = 0; i < 5; i++) {
@@ -356,6 +364,8 @@ void main() {
     }
     gate.complete();
     await settle(t);
+    expect(find.byTooltip('Suche beenden'), findsOneWidget);
+    expect(t.getSize(find.byType(TextField).first).height, before);
     // Das Aktualisieren setzt seinen Feed nicht über die Suche.
     expect(find.text('Vokabeltest verschoben'), findsOneWidget);
     expect(find.text('AG-Zeiten'), findsNothing);
@@ -366,7 +376,7 @@ void main() {
     t,
   ) async {
     await pump(t);
-    await t.tap(find.text('Schulportal + Elternadresse'));
+    await t.tap(find.byTooltip('Schulportal + Elternadresse'));
     await settle(t);
     expect(find.text('Was soll die Liste zeigen?'), findsOneWidget);
     expect(find.text('SCHULE 1'), findsOneWidget);
@@ -579,7 +589,7 @@ void main() {
     await store.link(2, 'eltern.a@example.org', 'rt');
     await pump(t);
     expect(find.text('Schule 1 + Schule 2 · Elternadresse'), findsWidgets);
-    await t.tap(find.text('Schulportal + Elternadresse'));
+    await t.tap(find.byTooltip('Schulportal + Elternadresse'));
     await settle(t);
     expect(find.text('Elternadresse'), findsOneWidget);
     expect(find.textContaining('Schule 1 + Schule 2'), findsWidgets);
@@ -589,10 +599,10 @@ void main() {
     await pump(t);
     await store.link(2, 'eltern.b@example.org', 'rt');
     await settle(t);
-    expect(find.text('Schulportal + 2 Elternadressen'), findsOneWidget);
+    expect(find.byTooltip('Schulportal + 2 Elternadressen'), findsOneWidget);
     await store.unlink(2, 'eltern.b@example.org');
     await settle(t);
-    expect(find.text('Schulportal + Elternadresse'), findsOneWidget);
+    expect(find.byTooltip('Schulportal + Elternadresse'), findsOneWidget);
     store.markNeedsLogin('eltern.a@example.org', true);
     await settle(t);
     expect(find.text('Elternbrief Januar'), findsNothing);
@@ -820,7 +830,7 @@ void main() {
     t,
   ) async {
     await pump(t);
-    await t.tap(find.text('Neue Nachricht'));
+    await t.tap(find.byTooltip('Neue Nachricht'));
     await settle(t);
     expect(find.text('Neue Nachricht – wie?'), findsOneWidget);
     await t.tap(find.text('Als E-Mail'));
