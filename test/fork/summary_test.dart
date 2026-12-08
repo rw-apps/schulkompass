@@ -19,6 +19,8 @@ TypedSettings mem() {
 }
 
 void main() {
+  mainMealTarget();
+  mainTarget();
   mainAlerted();
   final now = DateTime(2026, 10, 27, 10);
   final next = DateTime(2026, 10, 28);
@@ -194,6 +196,7 @@ void main() {
 class _Plugin implements FlutterLocalNotificationsPlugin {
   final loud = <bool>[];
   final visibility = <NotificationVisibility?>[];
+  final payloads = <String?>[];
   var active = false;
   @override
   dynamic noSuchMethod(Invocation i) {
@@ -201,6 +204,7 @@ class _Plugin implements FlutterLocalNotificationsPlugin {
       final d = i.namedArguments[#notificationDetails] as NotificationDetails;
       loud.add(!(d.android?.silent ?? false));
       visibility.add(d.android?.visibility);
+      payloads.add(i.namedArguments[#payload] as String?);
       active = true;
       return Future<void>.value();
     }
@@ -215,6 +219,57 @@ class _Plugin implements FlutterLocalNotificationsPlugin {
     }
     return super.noSuchMethod(i);
   }
+}
+
+void mainTarget() {
+  // Nachprüfung 08.12.26: Ein stiller Lauf ohne Neues zeigt die Meldung neu
+  // und darf das Ziel „Nachrichten“ nicht auf „Heute“ zurücksetzen.
+  test('Ziel Nachrichten übersteht den stillen Lauf', () async {
+    final s = mem();
+    final p = _Plugin();
+    putSummaryItems(s, '1/plan', [
+      SummaryItem(
+        key: 'c|1|x',
+        kind: SummaryKind.cancelled,
+        name: '',
+        text: 'Mathe – fällt aus',
+        day: DateTime(2026, 12, 9),
+      ),
+    ]);
+    await showSummary(s, de, now: DateTime(2026, 12, 8, 7), plugin: p);
+    expect(p.payloads.last, contains('target=today'));
+    putSummaryItems(s, '1/messages', const [
+      SummaryItem(
+        key: 'm|1|7',
+        kind: SummaryKind.message,
+        name: '',
+        text: 'Frage',
+      ),
+    ]);
+    await showSummary(s, de, now: DateTime(2026, 12, 8, 8), plugin: p);
+    expect(p.payloads.last, contains('target=messages'));
+    await showSummary(s, de, now: DateTime(2026, 12, 8, 9), plugin: p);
+    expect(p.payloads.last, contains('target=messages'));
+  });
+}
+
+void mainMealTarget() {
+  test('nur Essen eines Kindes: Ziel Essen mit Konto', () async {
+    final s = mem();
+    final p = _Plugin();
+    putSummaryItems(s, '7/meals', [
+      SummaryItem(
+        key: 'e|7:1|2026-12-9',
+        kind: SummaryKind.meal,
+        name: '',
+        text: 'Essen noch nicht bestellt',
+        day: DateTime(2026, 12, 9),
+      ),
+    ]);
+    await showSummary(s, de, now: DateTime(2026, 12, 8, 7), plugin: p);
+    expect(p.payloads.last, contains('target=meal'));
+    expect(p.payloads.last, contains('account=7'));
+  });
 }
 
 void mainAlerted() {

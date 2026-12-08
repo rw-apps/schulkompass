@@ -2543,5 +2543,17 @@
   "@videoUpdated": {"placeholders": {"time": {"type": "String"}}},
   "videoUnreadable": "Die Seite der Videokonferenz ließ sich gerade nicht lesen.",
   "videoInPortal": "Im Portal öffnen",
-  "videoNoGroups": "Für dieses Kind gibt es keine Lerngruppen mit Videokonferenz."
+  "videoNoGroups": "Für dieses Kind gibt es keine Lerngruppen mit Videokonferenz.",
+  "substitutionEntries": "{count, plural, =1{1 Eintrag im Vertretungsplan} other{{count} Einträge im Vertretungsplan}}",
+  "absenceUnexpected": "Das Portal hat die Prüfung nicht wie erwartet beantwortet.",
+  "@substitutionEntries": {"placeholders": {"count": {"type": "int"}}},
+  "absenceRejectedNoReason": "Das Portal hat die Meldung abgelehnt.",
+  "slotLesson": "{n}. Stunde",
+  "slotLessons": "{a}.–{b}. Stunde",
+  "slotBlock": "{n}. Block",
+  "slotBlocks": "{a}.–{b}. Block",
+  "@slotLesson": {"placeholders": {"n": {"type": "int"}}},
+  "@slotLessons": {"placeholders": {"a": {"type": "int"}, "b": {"type": "int"}}},
+  "@slotBlock": {"placeholders": {"n": {"type": "int"}}},
+  "@slotBlocks": {"placeholders": {"a": {"type": "int"}, "b": {"type": "int"}}}
 }

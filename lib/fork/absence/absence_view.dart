@@ -31,6 +31,7 @@ import 'absence_today.dart';
 import '../l10n/l10n.dart';
 import 'absence_form.dart';
 import 'absence_parser.dart';
+import '../l10n/slot_text.dart';
 
 String _shortDate(ForkL10n t, DateTime d) => formatDate(t, t.dateShort, d);
 
@@ -746,9 +747,10 @@ class _AbsenceFormViewState extends State<AbsenceFormView> {
     });
   }
 
-  String _blockLabel(AbsenceBlock b) => b.start != null && b.end != null
-      ? '${b.label}  ${b.start}–${b.end}'
-      : b.label;
+  String _blockLabel(AbsenceBlock b) {
+    final l = slotText(context.t, b.label);
+    return b.start != null && b.end != null ? '$l  ${b.start}–${b.end}' : l;
+  }
 
   /// Einträge der Block-Auswahl, je Wert einmal (doppelte Werte lösen in
   /// DropdownButton eine Prüfung aus).
@@ -774,8 +776,8 @@ class _AbsenceFormViewState extends State<AbsenceFormView> {
         f.blocks.where((b) => b.value == v).firstOrNull;
     final String when;
     if (_isLate) {
-      final bf = block(_blockFrom)?.label ?? '?';
-      final bt = block(_blockTo)?.label ?? '?';
+      final bf = slotText(t, block(_blockFrom)?.label ?? '?');
+      final bt = slotText(t, block(_blockTo)?.label ?? '?');
       when = bf == bt
           ? t.absenceBlockOne(_shortDate(t, _from), bf)
           : t.absenceBlockRange(_shortDate(t, _from), bf, bt);
@@ -850,7 +852,17 @@ class _AbsenceFormViewState extends State<AbsenceFormView> {
         '${t.absenceSentText}\n\n${e!.name} – ${e.kind}\n${e.period}',
       ),
       AbsenceSent.unconfirmed => (t.absenceUnclearTitle, t.absenceUnclearText),
-      AbsenceSent.rejected => (t.absenceRejected, r.errors.join('\n\n')),
+      AbsenceSent.rejected => (
+        t.absenceRejected,
+        [
+          for (final x in r.errors)
+            x == absenceUnexpectedAnswer
+                ? t.absenceUnexpected
+                : x == absenceRejectedNoReason
+                ? t.absenceRejectedNoReason
+                : x,
+        ].join('\n\n'),
+      ),
     };
     await showDialog<void>(
       context: context,

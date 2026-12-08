@@ -8,6 +8,7 @@ import 'package:lanis/utils/safe_launch.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:lanis/fork_identity.dart';
+import 'package:lanis/fork/l10n/emergency_text.dart';
 
 /// This view is only rendered, if an error in the main function is thrown as a last resort to show the error to the user.
 ///
@@ -26,14 +27,14 @@ class _StartupErrorViewState extends State<StartupErrorView> {
     return SafeArea(
       child: Scaffold(
         appBar: AppBar(
-          title: const Text("Kritischer Fehler"),
+          title: Text(EmergencyText.criticalTitle.text()),
           backgroundColor: Colors.red,
         ),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              "Beim Starten der App ist ein Fehler aufgetreten. Bitte sende den folgenden Fehlerbericht an die Entwickler, damit sie das Problem beheben können.",
+            Text(
+              EmergencyText.startFailed.text(),
               style: TextStyle(fontSize: 16),
             ),
             SizedBox(height: 8),
@@ -44,30 +45,28 @@ class _StartupErrorViewState extends State<StartupErrorView> {
                 );
                 Clipboard.setData(ClipboardData(text: errorReport));
               },
-              child: Text("Fehlerbericht kopieren"),
+              child: Text(EmergencyText.copyReport.text()),
             ),
             SizedBox(height: 8),
             ElevatedButton(
               onPressed: () => sendEmail(widget.errorDetails),
-              child: Text("E-Mail"),
+              child: Text(EmergencyText.email.text()),
             ),
             ElevatedButton(
               onPressed: () async {
                 final confirmation = await showDialog<bool>(
                   context: context,
                   builder: (context) => AlertDialog(
-                    title: Text("App zurücksetzen?"),
-                    content: Text(
-                      "Möchtest du wirklich alle Daten der App löschen und die App zurücksetzen? Diese Aktion kann nicht rückgängig gemacht werden.",
-                    ),
+                    title: Text(EmergencyText.resetQuestion.text()),
+                    content: Text(EmergencyText.resetBody.text()),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(false),
-                        child: Text("Abbrechen"),
+                        child: Text(EmergencyText.cancel.text()),
                       ),
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(true),
-                        child: Text("Zurücksetzen"),
+                        child: Text(EmergencyText.reset.text()),
                       ),
                     ],
                   ),
@@ -75,7 +74,7 @@ class _StartupErrorViewState extends State<StartupErrorView> {
                 if (confirmation == true) forceReset();
               },
               style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              child: Text("App zurücksetzen"),
+              child: Text(EmergencyText.resetApp.text()),
             ),
             SizedBox(height: 8),
             Text(

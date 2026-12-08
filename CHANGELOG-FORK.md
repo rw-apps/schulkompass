@@ -1,5 +1,25 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9543** – Weitere Meldungen führen an ihre Seite
+
+- „Wahl offen“: Ein Tipp öffnet gleich das Wahltool des Kindes (unter „Mehr“), statt „Heute“.
+- Sammelmeldung nur mit nicht bestelltem Essen eines Kindes: Ein Tipp öffnet „Essen“ dieses Kindes.
+- Sammelmeldung nur mit Zahlungsfristen der Elternadresse: Ein Tipp öffnet „Nachrichten“ mit der Liste „Zahlungen“; zusammen mit neuen Nachrichten die Liste „Nachrichten“.
+
+**4.1.0+9542** – Tipp auf eine Nachrichten-Meldung öffnet die Nachrichten
+
+- Meldet die Sammelbenachrichtigung nur neue Nachrichten (Lehrkraft, Elternadresse), öffnet ein Tipp darauf jetzt den Reiter „Nachrichten“ statt „Heute“ – mit allen Kindern und der Liste „Nachrichten“ ohne Suchfilter, auch wenn die Meldung später still aktualisiert wurde. Ist auch Ausfall, Vertretung oder eine Zahlungsfrist neu dabei, bleibt es bei „Heute“, wo alles steht.
+
+**4.1.0+9541** – Stundenbezeichnungen übersetzt
+
+- „3. Stunde“, „1.–2. Stunde“ und „2. Block“ erscheinen in der englischen und türkischen App übersetzt („Period 3“, „Periods 1–2“, „Block 2“ bzw. „3. ders“) – im Stundenplan ohne Uhrzeiten, in „Heute“, in den Kursdetails, in der Sammelmeldung und im Formular der Krankmeldung. Intern bleibt die Bezeichnung des Portals unverändert.
+
+**4.1.0+9540** – Übersetzungen vervollständigt
+
+- Die Notfallansichten (Fehler beim Start, „Ein Fehler ist aufgetreten“) standen nur auf Deutsch; sie folgen jetzt der in der App gewählten Sprache (Deutsch, Englisch, Türkisch).
+- Der Hinweis, die Benachrichtigungen in den Systemeinstellungen freizugeben, erschien in der deutschen App auf Englisch.
+- Die Vertretungsmeldung für Schulen ohne Stundenplan und ein Fehlertext der Krankmeldung standen fest auf Deutsch; sie folgen jetzt der eingestellten Sprache.
+
 **4.1.0+9539** – Videokonferenz als eigene Ansicht
 
 - „Videokonferenz“ unter „Mehr“ zeigt jetzt eine eigene Ansicht statt der Portalseite: oben, was gerade offen ist, mit „Raum betreten“; darunter alle Lerngruppen mit den Namen der Lehrkräfte und offen oder zu. Die Seite lädt sich jede Minute neu, solange sie offen ist.

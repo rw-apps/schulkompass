@@ -10,6 +10,7 @@ import '../pinned_page.dart';
 import '../today/today_model.dart' show ChangeKind, WeekItem, minutesOf;
 import '../today/today_page.dart' show schoolWeek, dayDiff, weekdayShort;
 import 'plan_model.dart';
+import '../../l10n/slot_text.dart';
 
 /// Tag und Woche zeigen Stunden, [events] die Termine der Schule.
 enum PlanView { day, week, events }
@@ -1036,7 +1037,7 @@ class _DayRow extends StatelessWidget {
     final e = minutesOf(end).minutes;
     final t = now == null || !plan.timed ? null : now!.hour * 60 + now!.minute;
     final running = t != null && t >= s && t < e;
-    final label = blockLabel(plan, block);
+    final label = slotText(context.t, blockLabel(plan, block));
 
     Color bg = k.p.card;
     Color ink = k.p.ink;
@@ -1070,10 +1071,7 @@ class _DayRow extends StatelessWidget {
         meta = x.room;
         teacher = plan.teacherFull(x.teacher);
         if (onOpenLesson != null) {
-          onTap = () => onOpenLesson!(
-            x,
-            plan.timed ? '$start–$end' : blockLabel(plan, block),
-          );
+          onTap = () => onOpenLesson!(x, plan.timed ? '$start–$end' : label);
         }
         if (x.change == ChangeKind.cancelled) {
           bg = k.p.cancel.bg;

@@ -11,6 +11,7 @@ import 'notify_keys.dart' show notifyHideLockScreen;
 import 'notify_launch.dart' show notifyPayload;
 import '../ui/today/today_model.dart';
 import '../ui/today/today_page.dart' show dayDiff, relativeDay;
+import '../l10n/slot_text.dart';
 
 /// Eine Sammel-Benachrichtigung „Das Wichtigste“ statt vieler einzelner
 /// (Wunsch 27.10.26, statt eines Widgets).
@@ -247,6 +248,71 @@ List<SummaryItem> allSummaryItems(TypedSettings shared, DateTime now) {
 /// Höchstens so viele Zeilen; der Rest als „+ n weitere“.
 const summaryMaxLines = 7;
 
+/// Zeile ohne Gewicht für das Ziel ([summaryTarget]).
+bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
+
+/// Ziel beim Antippen der Sammelmeldung, nach dem, was darin neu ist:
+/// - nur Nachrichten (Lehrkraft, Elternadresse) → Reiter „Nachrichten“
+///   (Rückmeldung 08.12.26: „Nachricht von …“ öffnete immer „Heute“);
+/// - nur Zahlungsfristen → dort die Liste „Zahlungen“; Nachrichten und
+///   Fristen gemischt → „Nachrichten“;
+/// - nur nicht bestelltes Essen EINES Kindes → „Essen“ dieses Kindes
+///   (Konto aus dem Schlüssel `e|<Konto>:<Kind>|…`, mealSummaryItems);
+/// - sonst „Heute“, wo alles als Hinweis steht (Wunsch 08.12.26).
+///
+/// Neu = [news], die Schlüssel, die zuletzt neu waren (showSummary merkt sie
+/// als `f`) – nicht nur die dieses Laufs: Ein stiller Lauf ohne Neues zeigt
+/// die Meldung erneut und ersetzt dabei das Ziel; mit allen Zeilen fiele es
+/// dann zurück auf „Heute“, sobald etwa ein Ausfall danebensteht
+/// (Nachprüfung 08.12.26). Ohne bekannte neue Zeilen zählen alle. Ohne
+/// Gewicht: „Elternadresse jetzt verbinden“ (summaryTargetNeutral).
+({WidgetTarget target, int? account}) summaryLaunch(
+  List<SummaryItem> items,
+  Set<String> news,
+) {
+  const today = (target: WidgetTarget.today, account: null);
+  bool neutral(SummaryItem i) => summaryTargetNeutral(i.key);
+  bool message(SummaryItem i) => i.kind == SummaryKind.message && i.day == null;
+  // Zahlungsfrist: Schlüssel 'm|mail:<Adresse>|due:<Zahlung>'
+  // (mail_notify.dart, mailSummaryPrefix + 'due:').
+  bool payment(SummaryItem i) =>
+      i.kind == SummaryKind.message &&
+      i.day != null &&
+      i.key.startsWith('m|mail:') &&
+      i.key.contains('|due:');
+  final fresh = [
+    for (final i in items)
+      if (news.contains(i.key)) i,
+  ];
+  final relevant = [
+    for (final i in fresh.isEmpty ? items : fresh)
+      if (!neutral(i)) i,
+  ];
+  if (relevant.isEmpty) return today;
+  if (relevant.every(payment)) {
+    return (target: WidgetTarget.payments, account: null);
+  }
+  if (relevant.every((i) => message(i) || payment(i))) {
+    return (target: WidgetTarget.messages, account: null);
+  }
+  if (relevant.every((i) => i.kind == SummaryKind.meal)) {
+    final owners = {for (final i in relevant) mealSummaryAccount(i.key)};
+    if (owners.length == 1 && owners.first != null) {
+      return (target: WidgetTarget.meal, account: owners.first);
+    }
+  }
+  return today;
+}
+
+/// Konto eines Essens-Schlüssels `e|<Konto>:<Kind>|<Tag>`; null sonst.
+int? mealSummaryAccount(String key) => key.startsWith('e|')
+    ? int.tryParse(key.substring(2).split(':').first)
+    : null;
+
+/// Nur das Ziel von [summaryLaunch] (Tests).
+WidgetTarget summaryTarget(List<SummaryItem> items, Set<String> news) =>
+    summaryLaunch(items, news).target;
+
 /// Benachrichtigung zeigen, still aktualisieren oder entfernen.
 /// [alert] false: nie Ton (offene App, Nachtruhe).
 Future<void> showSummary(
@@ -260,10 +326,22 @@ Future<void> showSummary(
   final p = plugin ?? FlutterLocalNotificationsPlugin();
   final items = allSummaryItems(shared, at);
   final keys = {for (final i in items) i.key};
-  final alerted = {
-    for (final k in (_read(shared, summaryAlertedKey)['k'] as List? ?? []))
-      '$k',
+  final stored = _read(shared, summaryAlertedKey);
+  final alerted = {for (final k in (stored['k'] as List? ?? [])) '$k'};
+  // Zuletzt neu (summaryTarget): gesetzt, sobald ein Lauf neue Zeilen hat
+  // (laut oder still), und bleibt, bis wieder Neues kommt. Zeilen ohne
+  // Gewicht fürs Ziel („Elternadresse verbinden“, summaryTargetNeutral)
+  // ersetzen den Stand nicht.
+  final lastNews = {for (final k in (stored['f'] as List? ?? [])) '$k'};
+  final newKeys = {
+    for (final k in keys.difference(alerted))
+      if (!summaryTargetNeutral(k)) k,
   };
+  final news = newKeys.isNotEmpty ? newKeys : lastNews.intersection(keys);
+  void save(Set<String> k) => shared.setString(
+    summaryAlertedKey,
+    jsonEncode({'k': k.toList(), 'f': news.toList()}),
+  );
   // Still ([alert] false: Aufräumen, Kürzen beim Abmelden) behält die schon
   // gemeldeten Schlüssel, statt die Liste auf die sichtbaren zu kürzen.
   // Ursache (Nachprüfung Bereich 3, 04.12.26): Fiel eine Zeile still heraus
@@ -275,10 +353,7 @@ Future<void> showSummary(
   try {
     if (items.isEmpty) {
       await p.cancel(id: summaryNotificationId);
-      shared.setString(
-        summaryAlertedKey,
-        jsonEncode({'k': remember(const {}).toList()}),
-      );
+      save(remember(const {}));
       return;
     }
     final fresh = keys.difference(alerted).isNotEmpty;
@@ -291,10 +366,7 @@ Future<void> showSummary(
         );
       } catch (_) {}
       if (!active) {
-        shared.setString(
-          summaryAlertedKey,
-          jsonEncode({'k': remember(keys).toList()}),
-        );
+        save(remember(keys));
         return;
       }
     }
@@ -305,6 +377,7 @@ Future<void> showSummary(
     ];
     final title = t.summaryTitle(items.length);
     final loud = alert && fresh;
+    final launch = summaryLaunch(items, news);
     await p.show(
       id: summaryNotificationId,
       title: title,
@@ -327,15 +400,12 @@ Future<void> showSummary(
               : NotificationVisibility.private,
         ),
       ),
-      // Antippen: Heute, ohne ein Kind zu wählen – die Meldung nennt alle
-      // Kinder (notify_launch.dart). Grenze: Ist gerade ein Kind gewählt,
-      // bleibt es gewählt.
-      payload: notifyPayload(WidgetTarget.today),
+      // Antippen: Ziel nach dem Neuen (summaryLaunch). Ein Kind wählt nur
+      // „Essen“; bei „Nachrichten“/„Zahlungen“ zeigt die App alle Kinder
+      // (widget_launch.dart), sonst bleibt die Wahl, wie sie ist.
+      payload: notifyPayload(launch.target, account: launch.account),
     );
-    shared.setString(
-      summaryAlertedKey,
-      jsonEncode({'k': remember(keys).toList()}),
-    );
+    save(remember(keys));
   } catch (_) {
     // Ohne Benachrichtigungsrecht bleibt es still.
   }
@@ -380,7 +450,8 @@ List<SummaryItem> changeSummaryItems({
             'c|$scope|${c.day.year}-${c.day.month}-${c.day.day}|${c.slot}|${kind.name}',
         kind: kind,
         name: name,
-        text: '${c.slot} ${c.subject} – $what',
+        // Anzeige übersetzt, Schlüssel oben und endOf bleiben roh (slot_text).
+        text: '${slotText(t, c.slot)} ${c.subject} – $what',
         day: DateTime(c.day.year, c.day.month, c.day.day),
       ),
     );

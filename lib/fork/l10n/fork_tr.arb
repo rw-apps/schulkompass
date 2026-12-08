@@ -1098,5 +1098,12 @@
   "videoUpdated": "Durum {time}",
   "videoUnreadable": "Video konferans sayfası şu an okunamadı.",
   "videoInPortal": "Portalda aç",
-  "videoNoGroups": "Bu çocuk için video konferanslı öğrenme grubu yok."
+  "videoNoGroups": "Bu çocuk için video konferanslı öğrenme grubu yok.",
+  "substitutionEntries": "{count, plural, other{Vekâlet planında {count} kayıt}}",
+  "absenceUnexpected": "Portal kontrole beklendiği gibi yanıt vermedi.",
+  "absenceRejectedNoReason": "Portal bildirimi reddetti.",
+  "slotLesson": "{n}. ders",
+  "slotLessons": "{a}.–{b}. ders",
+  "slotBlock": "{n}. blok",
+  "slotBlocks": "{a}.–{b}. blok"
 }

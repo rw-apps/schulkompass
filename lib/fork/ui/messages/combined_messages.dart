@@ -20,6 +20,7 @@ import 'messages_page.dart';
 import 'payment_card.dart';
 import 'payments_page.dart' show paymentsNeedingAttention;
 import 'payments_route.dart';
+import 'messages_request.dart';
 
 /// Eine Portalnachricht für die gemischte Liste: Zeitpunkt (zum Sortieren),
 /// Zeile und Konto.
@@ -253,7 +254,30 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   void initState() {
     super.initState();
     paymentRevision.addListener(_onPayment);
+    messagesRequest.addListener(_takeRequest);
     _rebuild();
+    // Auftrag schon vor dem Aufbau gesetzt (Reiter neu).
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeRequest());
+  }
+
+  /// Tipp auf die Sammelmeldung (messages_request.dart).
+  void _takeRequest() {
+    final want = messagesRequest.value;
+    if (!mounted || want == null) return;
+    messagesRequest.value = null;
+    final searching = _query != null;
+    _search.clear();
+    setState(() {
+      // Ohne Adresse gibt es nur „Nachrichten“ (build: hasMail); „Zahlungen“
+      // nicht für später merken.
+      _tab = _graph.store.accounts().isNotEmpty ? want : 0;
+      // Neu laden nur, wenn ein Suchbegriff wegfällt – sonst lüde jeder Tipp
+      // alle Quellen erneut (Nachprüfung 08.12.26).
+      if (searching) {
+        _query = null;
+        _rebuild();
+      }
+    });
   }
 
   @override
@@ -296,6 +320,7 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   @override
   void dispose() {
     paymentRevision.removeListener(_onPayment);
+    messagesRequest.removeListener(_takeRequest);
     _search.dispose();
     super.dispose();
   }
