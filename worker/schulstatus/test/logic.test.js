@@ -12,6 +12,7 @@ import {
   digest,
   isSchool,
   overview,
+  recentAuto,
   sinceOf,
   stateOf,
 } from '../src/logic.js';
@@ -143,4 +144,24 @@ test('Verwaltungsseite maskiert Werte', () => {
   assert.ok(adminPage([]).includes('Noch keine Meldungen'));
   // Ohne Hand ist „unverändert“ vorgewählt
   assert.match(html, /<option value="" selected>Zustand unverändert/);
+});
+
+test('Verwaltungsseite: Umstellungen durch die Apps oben, Hand nicht', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  const rows = overview(
+    [
+      ['1001', { zustand: 'released', geaendert: '2026-12-19T08:00:00Z', meldungen: 1 }],
+      ['1002', { zustand: 'pending', geaendert: '2026-12-10T08:00:00Z', meldungen: 2 }],
+      ['1003', { zustand: 'pending', geaendert: '2026-11-01T08:00:00Z', meldungen: 1 }],
+      ['1004', { zustand: 'pending', hand: 'released', handSeit: '2026-12-19T09:00:00Z',
+        geaendert: '2026-12-19T10:00:00Z', meldungen: 1 }],
+    ],
+    'app',
+  );
+  assert.deepEqual(recentAuto(rows, now).map((r) => r.schule), ['1001', '1002']);
+  const html = adminPage(rows, now);
+  assert.match(html, /Von den Apps umgestellt[^]*Schule 1001: freigegeben seit 2026-12-19/);
+  assert.ok(!/umgestellt[^]*Schule 1004:/.test(html.split('</section>')[0]));
+  // Keine Umstellung: kein Abschnitt
+  assert.ok(!adminPage([], now).includes('umgestellt'));
 });

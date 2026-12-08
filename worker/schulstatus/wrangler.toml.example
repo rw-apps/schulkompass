@@ -16,5 +16,16 @@ CLIENT_ID = "182620c5-1ba6-4b80-9b61-a83984702303"
 # name = "EMAIL"
 # destination_address = "<deine verifizierte Adresse>"
 
+# Höchstens 10 Meldungen je Absender und Minute (src/index.js /meldung).
+# Zähler nur bei Cloudflare (je Minute, je Standort); der Dienst speichert
+# nichts. Bremst einen einzelnen Absender, schützt nicht die KV-Tagesgrenze.
+[[ratelimits]]
+name = "MELDUNG_LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
 [triggers]
 crons = ["0 6 * * 1"]

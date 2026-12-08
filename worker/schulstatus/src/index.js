@@ -3,6 +3,7 @@
 // - Geheimnis ADMIN_KEY (für Übersicht und Handfestlegung)
 // - Variable CLIENT_ID (App-Kennung bei Microsoft, für den Freigabe-Link)
 // - optional EMAIL (send_email) und DIGEST_TO für die Wochenübersicht
+// - optional MELDUNG_LIMIT (ratelimits) gegen Fluten an /meldung
 import {
   RESULTS,
   adminPage,
@@ -87,6 +88,26 @@ export default {
     }
 
     if (req.method === 'POST' && path === '/meldung') {
+      // Mengenbegrenzung je Absender (Prüfbefund 08.12.26): /meldung ist
+      // nicht angemeldet; die Begrenzung bremst eine einfache Schleife
+      // eines einzelnen Absenders. Schlüssel ist die IP-Adresse; sie geht
+      // nur an den Zähler von Cloudflare (je Minute, je Standort), dieser
+      // Dienst speichert sie nicht. Die App wiederholt eine abgewiesene
+      // Meldung nicht (school_status.dart report); die eigene Beobachtung
+      // auf dem Gerät bleibt.
+      // Grenzen: Die KV-Schreibgrenze des kostenlosen Tarifs (1000 am Tag)
+      // schützt sie NICHT – 10 je Minute sind bis zu 14 400 am Tag, und
+      // periods gibt es nur zu 10 oder 60 s; dafür bräuchte es einen
+      // Durable Object oder den bezahlten Tarif. Viele Absender kommen
+      // ohnehin durch. Teilen sich viele Geräte eine IP (Mobilfunk, Schul-
+      // WLAN), kann eine echte Meldung abgewiesen werden. Ohne Header
+      // cf-connecting-ip (nur außerhalb von Cloudflare) teilen sich alle
+      // einen Zähler. Ohne Bindung keine Begrenzung.
+      if (env.MELDUNG_LIMIT) {
+        const key = req.headers.get('cf-connecting-ip') ?? '';
+        const { success } = await env.MELDUNG_LIMIT.limit({ key });
+        if (!success) return json({ fehler: 'zu-viele' }, 429);
+      }
       let body;
       try {
         body = await req.json();

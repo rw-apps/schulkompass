@@ -93,6 +93,9 @@ export function overview(entries, clientId) {
       // gespeicherte Kennung ist falsch (z. B. Firmenadresse als erste
       // Meldung) – dann von Hand klären.
       abweichend: rec.abweichend ?? 0,
+      // Seit wann die Apps den Zustand so führen – nur ohne Hand (die Hand
+      // geht vor, eine Umstellung durch Meldungen wirkt dann nicht).
+      autoSeit: rec.hand ? null : (rec.geaendert ?? null),
       freigabeLink:
         stateOf(rec) === 'pending' ? consentLink(rec.tenant, clientId) : null,
     }))
@@ -236,8 +239,28 @@ const LABEL = {
   none: 'kein Microsoft',
 };
 
+/** Tage, in denen die Verwaltungsseite Umstellungen durch die Apps oben zeigt. */
+export const RECENT_DAYS = 14;
+
+/**
+ * Von den Apps (nicht von Hand) in den letzten [RECENT_DAYS] Tagen
+ * umgestellte Schulen, neueste zuerst. Ursache (Prüfbefund 08.12.26):
+ * Meldungen an /meldung sind nicht angemeldet – eine gefälschte Meldung
+ * könnte eine Schule ohne Handfestlegung umstellen; die Wochenübersicht
+ * ist ohne Mail-Einrichtung aus. So sieht Reinhard beim Öffnen der Seite die
+ * letzte Umstellung je Schule (geaendert wird überschrieben).
+ * Grenze: Ältere Umstellungen stehen nur noch in der
+ * Liste darunter.
+ */
+export function recentAuto(rows, now) {
+  const from = now.getTime() - RECENT_DAYS * 86400000;
+  return rows
+    .filter((r) => r.autoSeit && Date.parse(r.autoSeit) >= from)
+    .sort((a, b) => Date.parse(b.autoSeit) - Date.parse(a.autoSeit));
+}
+
 /** HTML der Verwaltungsseite aus [overview]-Zeilen. */
-export function adminPage(rows) {
+export function adminPage(rows, now = new Date()) {
   // Erste Wahl „unverändert“: Wer nur das Anfragedatum einträgt, soll die
   // Schule nicht nebenbei von Hand festlegen – sonst hielte die Hand sie
   // auch nach der Freigabe auf „in Vorbereitung“ (Prüfbefund 06.12.26).
@@ -276,6 +299,17 @@ export function adminPage(rows) {
   const body = rows.length
     ? rows.map(card).join('')
     : '<p>Noch keine Meldungen.</p>';
+  const recent = recentAuto(rows, now);
+  const notice = recent.length
+    ? `<section><h2>Von den Apps umgestellt (letzte ${RECENT_DAYS} Tage)</h2>${recent
+        .map(
+          (r) =>
+            `<p>Schule ${esc(r.schule)}: ${esc(LABEL[r.zustand])} seit ${esc(
+              r.autoSeit.slice(0, 10),
+            )}</p>`,
+        )
+        .join('')}</section>`
+    : '';
   return `<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Schulstatus</title>
@@ -286,7 +320,7 @@ p{margin:0 0 8px}form{display:flex;flex-wrap:wrap;gap:6px}input,select,button{fo
 @media (prefers-color-scheme:dark){body{color:#ece6da;background:#1b1a17}section{border-color:#3a3730}a{color:#9cc3ff}}
 </style></head><body>
 <h1>Schulstatus</h1>
-${body}
+${notice}${body}
 <section><h2>Andere Schule festlegen</h2>${form(null, 'released', false)}</section>
 </body></html>`;
 }

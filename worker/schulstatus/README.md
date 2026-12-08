@@ -46,6 +46,15 @@ kann dort jeder lesen.
 
 Die Wochenübersicht per Mail braucht Cloudflare Email Routing mit einer
 bestätigten Zieladresse (auskommentiert in der Vorlage).
+`/admin` zeigt oben die Schulen, die die Apps in den letzten 14 Tagen selbst
+umgestellt haben (nicht von Hand), je Schule die letzte Umstellung.
+
+`/meldung` nimmt je Absender höchstens 10 Meldungen in der Minute an
+(Bindung `MELDUNG_LIMIT`, `[[ratelimits]]` in der Vorlage, Wrangler 4.36 oder
+neuer). Gezählt wird nur bei Cloudflare (je Minute, je Standort); der Dienst
+speichert keine IP-Adressen. Das bremst einen einzelnen Absender, schützt aber
+nicht die KV-Schreibgrenze von 1000 am Tag (10 je Minute sind bis zu 14 400
+am Tag). Fehlt die Bindung, gibt es keine Begrenzung.
 
 ## Tests
 
