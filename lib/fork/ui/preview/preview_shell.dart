@@ -176,6 +176,11 @@ class _PreviewShellState extends State<PreviewShell> {
       case WidgetTarget.today:
         _navKeys[ShellTab.today]!.currentState?.popUntil((r) => r.isFirst);
         _select(ShellTab.today);
+      case WidgetTarget.messages:
+        // Sammelmeldung nur mit neuen Nachrichten (summary.dart,
+        // summaryTarget; Rückmeldung 08.12.26).
+        _navKeys[ShellTab.messages]!.currentState?.popUntil((r) => r.isFirst);
+        _select(ShellTab.messages);
       case WidgetTarget.exams:
         _openExams();
       case WidgetTarget.homework:

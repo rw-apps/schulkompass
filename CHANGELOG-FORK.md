@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9542** – Tipp auf eine Nachrichten-Meldung öffnet die Nachrichten
+
+- Meldet die Sammelbenachrichtigung nur neue Nachrichten (Lehrkraft, Elternadresse), öffnet ein Tipp darauf jetzt den Reiter „Nachrichten“ statt „Heute“. Ist auch Ausfall oder Vertretung neu dabei, bleibt es bei „Heute“, wo beides steht.
+
 **4.1.0+9541** – Stundenbezeichnungen übersetzt
 
 - „3. Stunde“, „1.–2. Stunde“ und „2. Block“ erscheinen in der englischen und türkischen App übersetzt („Period 3“, „Periods 1–2“, „Block 2“ bzw. „3. ders“) – im Stundenplan ohne Uhrzeiten, in „Heute“, in den Kursdetails, in der Sammelmeldung und im Formular der Krankmeldung. Intern bleibt die Bezeichnung des Portals unverändert.

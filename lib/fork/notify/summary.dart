@@ -248,6 +248,24 @@ List<SummaryItem> allSummaryItems(TypedSettings shared, DateTime now) {
 /// Höchstens so viele Zeilen; der Rest als „+ n weitere“.
 const summaryMaxLines = 7;
 
+/// Ziel beim Antippen der Sammelmeldung: der Reiter „Nachrichten“, wenn das
+/// Neue darin nur Nachrichten (Portal, Elternadresse) sind, sonst „Heute“.
+/// Neu = noch nicht gemeldete Schlüssel ([alerted]); ohne Neues zählen alle
+/// Zeilen. Ursache (Rückmeldung 08.12.26): Die Meldung „Nachricht von …“
+/// öffnete immer „Heute“ statt der Nachrichten. Grenze: Gemischtes Neues
+/// (Ausfall und Nachricht) führt nach „Heute“, wo beides als Hinweis steht.
+WidgetTarget summaryTarget(List<SummaryItem> items, Set<String> alerted) {
+  final fresh = [
+    for (final i in items)
+      if (!alerted.contains(i.key)) i,
+  ];
+  final relevant = fresh.isEmpty ? items : fresh;
+  return relevant.isNotEmpty &&
+          relevant.every((i) => i.kind == SummaryKind.message)
+      ? WidgetTarget.messages
+      : WidgetTarget.today;
+}
+
 /// Benachrichtigung zeigen, still aktualisieren oder entfernen.
 /// [alert] false: nie Ton (offene App, Nachtruhe).
 Future<void> showSummary(
@@ -328,10 +346,10 @@ Future<void> showSummary(
               : NotificationVisibility.private,
         ),
       ),
-      // Antippen: Heute, ohne ein Kind zu wählen – die Meldung nennt alle
-      // Kinder (notify_launch.dart). Grenze: Ist gerade ein Kind gewählt,
-      // bleibt es gewählt.
-      payload: notifyPayload(WidgetTarget.today),
+      // Antippen: ohne ein Kind zu wählen – die Meldung nennt alle Kinder
+      // (notify_launch.dart). Ziel nach dem Neuen (summaryTarget). Grenze:
+      // Ist gerade ein Kind gewählt, bleibt es gewählt.
+      payload: notifyPayload(summaryTarget(items, alerted)),
     );
     shared.setString(
       summaryAlertedKey,
