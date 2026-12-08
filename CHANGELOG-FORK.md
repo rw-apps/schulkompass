@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9541** – Stundenbezeichnungen übersetzt
+
+- „3. Stunde“, „1.–2. Stunde“ und „2. Block“ erscheinen in der englischen und türkischen App übersetzt („Lesson 3“, „Lessons 1–2“, „Block 2“ bzw. „3. ders“) – im Stundenplan ohne Uhrzeiten, in „Heute“ und in den Kursdetails. Intern bleibt die Bezeichnung des Portals unverändert.
+
 **4.1.0+9540** – Übersetzungen vervollständigt
 
 - Die Notfallansichten (Fehler beim Start, „Ein Fehler ist aufgetreten“) standen nur auf Deutsch; sie folgen jetzt der in der App gewählten Sprache (Deutsch, Englisch, Türkisch).

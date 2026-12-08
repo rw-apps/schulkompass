@@ -9,6 +9,7 @@ import '../../absence/absence_today.dart' show absenceKindIsLate;
 import 'kid_hints.dart';
 import 'kind_icons.dart';
 import 'today_model.dart';
+import '../../l10n/slot_text.dart';
 
 /// Abstand in Kalendertagen. Über UTC gerechnet, weil `difference` in
 /// Ortszeit über die Zeitumstellung (z. B. 25.10.26) 23 Stunden ergibt und
@@ -1154,7 +1155,7 @@ class _NowPanel extends StatelessWidget {
     // Ist ein Name allein breiter als die Fläche, bricht Flutter ihn doch.
     String keep(String v) => v.replaceAll(' ', ' ');
     String details(DayLesson x) => [
-      keep(hasTime(x) ? '${x.start}–${x.end}' : x.slot),
+      keep(hasTime(x) ? '${x.start}–${x.end}' : slotText(t, x.slot)),
       if (x.room != null) keep(x.room!),
       if (x.teacher != null) keep(x.teacher!),
     ].join(' · ');
@@ -1162,7 +1163,10 @@ class _NowPanel extends StatelessWidget {
     switch (status.phase) {
       case DayPhase.running:
         final x = l[status.current!];
-        label = upperFor(t, t.nowRunning(x.slot, status.minutesLeft!));
+        label = upperFor(
+          t,
+          t.nowRunning(slotText(t, x.slot), status.minutesLeft!),
+        );
         title = x.subject;
         meta = details(x);
       case DayPhase.before:
@@ -1171,8 +1175,8 @@ class _NowPanel extends StatelessWidget {
         label = upperFor(
           t,
           status.phase == DayPhase.before
-              ? t.nowFirst(x.slot, x.start)
-              : t.nowNext(x.slot, x.start),
+              ? t.nowFirst(slotText(t, x.slot), x.start)
+              : t.nowNext(slotText(t, x.slot), x.start),
         );
         title = x.subject;
         meta = details(x);
@@ -1191,7 +1195,9 @@ class _NowPanel extends StatelessWidget {
         final x = l[status.next!];
         label = upperFor(
           t,
-          nextDay ? t.firstFromSlot(x.slot) : t.todayFromSlot(x.slot),
+          nextDay
+              ? t.firstFromSlot(slotText(t, x.slot))
+              : t.todayFromSlot(slotText(t, x.slot)),
         );
         title = x.subject;
         meta = details(x);

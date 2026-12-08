@@ -11,6 +11,7 @@ import '../segments.dart';
 import '../today/today_model.dart' show WeekItem;
 import '../today/today_page.dart' show dayDiff, relativeDay;
 import 'course_detail_model.dart';
+import '../../l10n/slot_text.dart';
 
 /// Was die Kursseite außer der Kursmappe braucht – aus „Heute“/„Kalender“
 /// schon geladen (LiveSnapshot), damit die Seite nichts doppelt abfragt.
@@ -243,7 +244,7 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
           _Line(
             icon: Icons.schedule,
             color: k.kid(c.kidColor).accent,
-            title: '${relativeDay(t, n.day, now)} · ${n.slot}',
+            title: '${relativeDay(t, n.day, now)} · ${slotText(t, n.slot)}',
             meta: [
               if (n.start.isNotEmpty) '${n.start}–${n.end}',
               if (n.room != null) n.room!,
