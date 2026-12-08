@@ -9,6 +9,8 @@ const widgetLaunchScheme = 'schulportal-widget';
 
 /// Wohin ein Tipp im Widget bzw. auf eine Benachrichtigung führt.
 /// [calendar]: Kalender „Termine“ (Vorabend-Meldung, notices.dart);
-/// [storage]: Dateispeicher (neue Datei der Schule). Nur Benachrichtigungen
-/// nutzen die beiden; das Widget kennt sie nicht.
+/// [storage]: Dateispeicher (neue Datei der Schule); [messages]: Reiter
+/// „Nachrichten“ (Sammelmeldung nur mit neuen Nachrichten, summary.dart
+/// summaryTarget). Nur Benachrichtigungen nutzen die drei; das Widget kennt
+/// sie nicht.
 enum WidgetTarget { today, exams, homework, meal, calendar, storage, messages }

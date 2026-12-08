@@ -49,6 +49,7 @@ import '../today/today_page.dart';
 import 'demo_courses.dart';
 import 'demo_family.dart';
 import 'demo_plan.dart';
+import '../messages/messages_request.dart';
 
 /// Bereiche der Leiste (Konzept 17.10.26, Variante A): jedes Ding hat genau
 /// eine Heimat – Kalender (alles mit Datum: Stunden, Vertretungen, Termine),
@@ -180,6 +181,7 @@ class _PreviewShellState extends State<PreviewShell> {
         // Sammelmeldung nur mit neuen Nachrichten (summary.dart,
         // summaryTarget; Rückmeldung 08.12.26).
         _navKeys[ShellTab.messages]!.currentState?.popUntil((r) => r.isFirst);
+        messagesRequest.value = true;
         _select(ShellTab.messages);
       case WidgetTarget.exams:
         _openExams();

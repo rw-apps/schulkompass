@@ -2,7 +2,7 @@
 
 **4.1.0+9542** – Tipp auf eine Nachrichten-Meldung öffnet die Nachrichten
 
-- Meldet die Sammelbenachrichtigung nur neue Nachrichten (Lehrkraft, Elternadresse), öffnet ein Tipp darauf jetzt den Reiter „Nachrichten“ statt „Heute“. Ist auch Ausfall oder Vertretung neu dabei, bleibt es bei „Heute“, wo beides steht.
+- Meldet die Sammelbenachrichtigung nur neue Nachrichten (Lehrkraft, Elternadresse), öffnet ein Tipp darauf jetzt den Reiter „Nachrichten“ statt „Heute“ – mit allen Kindern und der Liste „Nachrichten“ ohne Suchfilter, auch wenn die Meldung später still aktualisiert wurde. Ist auch Ausfall, Vertretung oder eine Zahlungsfrist neu dabei, bleibt es bei „Heute“, wo alles steht.
 
 **4.1.0+9541** – Stundenbezeichnungen übersetzt
 

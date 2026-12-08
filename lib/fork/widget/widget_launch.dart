@@ -177,6 +177,12 @@ class _WidgetLaunchHandlerState extends State<WidgetLaunchHandler> {
       _pending = null;
       _pendingTimer?.cancel();
       if (id != null && known) family?.onSelect?.call(id);
+      // Nachrichten aus der Sammelmeldung (ohne Kind): alle Kinder zeigen –
+      // sonst fehlte die Nachricht eines Geschwisters, wenn gerade ein Kind
+      // gewählt ist (Nachprüfung 08.12.26).
+      if (id == null && l.target == WidgetTarget.messages) {
+        family?.onSelectAll?.call();
+      }
       // Kind nie gefunden (Konto entfernt, Anmeldung gescheitert): nur
       // „Heute“ – ein Ziel je Kind (Dateispeicher, „Arbeiten & Noten“)
       // öffnete sonst beim gerade gewählten, anderen Kind (Gesamtprüfung
