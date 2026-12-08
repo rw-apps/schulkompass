@@ -38,8 +38,9 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
   /// mailPublic geht es auch im Kindblatt und bei der Erstanmeldung,
   /// mail_access.dart). Danach zeigt „Nachrichten“ die Mails dieses Kindes.
   Future<void> _connect() async {
-    // Dieselbe Regel wie überall (mail_access.dart mailOffered): keine
-    // Lehrkräfte (Gesamtprüfung 04.12.26).
+    // Dieselbe Regel wie überall in der Oberfläche (mail_access.dart
+    // mailShown): keine Lehrkräfte (Gesamtprüfung 04.12.26), nicht im
+    // Vorführmodus.
     final members = [
       for (final m in FamilyData.of(context))
         if (mailShown(m.snapshot.session.accountTypeOrNull)) m,

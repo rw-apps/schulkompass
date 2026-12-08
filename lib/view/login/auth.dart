@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:liblanis/liblanis.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/demo/demo_mode.dart' show demoActive;
 import 'package:lanis/fork/mail/mail_access.dart';
 import 'package:lanis/fork/mail/school_status.dart' show SchoolMail;
 import 'package:lanis/fork/ui/settings/mail_check_sheet.dart';
@@ -77,7 +78,8 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
   final _setup = <({int id, String school, SetupClass cls})>[];
   final _classes = <({String value, bool detected})?>[];
 
-  /// Elternadresse für das Konto anbieten (mailOffered: nicht Lehrkräfte).
+  /// Elternadresse für das Konto anbieten (mailShown: nicht Lehrkräfte,
+  /// nicht im Vorführmodus).
   final _mailOffered = <bool>[];
 
   /// Schulnummer je Konto (school_status.dart, Entwurf status-1,
@@ -286,8 +288,10 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
           : null;
       // Schulstatus beim Dienst nachsehen, solange der Ladedialog steht
       // (je 5 s für Verbindung und Antwort, SchoolStatusService); ohne
-      // Dienst sofort, nur was dieses Gerät schon gesehen hat.
-      if (ok && firstSetup && mailPublic) {
+      // Dienst sofort, nur was dieses Gerät schon gesehen hat. Nicht im
+      // Vorführmodus: Beispielkonten haben keine echte Schulnummer
+      // (Nachprüfung 08.12.26).
+      if (ok && firstSetup && mailPublic && !demoActive) {
         await schoolStatusOf(ref).refresh('$schoolId');
       }
       if (!mounted) return;
