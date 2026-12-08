@@ -2469,7 +2469,7 @@
   "@mailCheckTitle": {"placeholders": {"name": {"type": "String"}}},
   "mailCheckOffline": "Microsoft ist gerade nicht erreichbar. Bitte später noch einmal versuchen.",
   "mailNeedsRelease": "Anmeldung nicht möglich. Die Freigabe muss der Administrator oder IT-Beauftragte der Schule beantragen.",
-  "mailResultOk": "Anmeldung möglich. Die Mails stehen jetzt unter Post.",
+  "mailResultOk": "Anmeldung möglich. Die Mails stehen jetzt unter Nachrichten.",
   "mailResultUnusable": "Anmeldung nicht möglich. Diese Adresse kann Schulkompass nicht nutzen.",
   "mailResultFailed": "Anmeldung nicht möglich.",
   "mailShareSchoolInfo": "Infos für die Schule weitergeben",

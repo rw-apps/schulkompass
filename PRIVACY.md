@@ -66,7 +66,7 @@ GitHub und Cloudflare sitzen in den USA, Microsoft hat dort seinen Hauptsitz. Al
 
 ## 7. Kinder und Jugendliche
 
-Die App wird auch mit Schülerkonten genutzt. Sie sammelt von niemandem Daten für den Verantwortlichen, außer über die freiwilligen Fehlerberichte, die keine Personendaten enthalten (Abschnitt 5). Im Schülerkonto kann das Kind seine eigene Schuladresse verbinden; die App ordnet sie nur diesem Konto zu, nie Geschwistern. Sind Eltern- und Schülerkonto auf demselben Gerät eingerichtet, erscheinen ihre Mails dort in „Nachrichten“ und in der Benachrichtigung, gekennzeichnet als „Schüleradresse“. Bei Kindern unter 16 Jahren sollten die Eltern über die Zustimmung zu Fehlerberichten entscheiden.
+Die App wird auch mit Schülerkonten genutzt. Sie sammelt von niemandem Daten für den Verantwortlichen, außer über die freiwilligen Fehlerberichte, die keine Personendaten enthalten (Abschnitt 5). Im Schülerkonto kann das Kind seine eigene Schuladresse verbinden; die App ordnet sie nur diesem Konto zu, nie Geschwistern. Sind Eltern- und Schülerkonto auf demselben Gerät eingerichtet, erscheinen ihre Mails dort in „Nachrichten“ (gekennzeichnet als „Schüleradresse“) und in der Benachrichtigung. Bei Kindern unter 16 Jahren sollten die Eltern über die Zustimmung zu Fehlerberichten entscheiden.
 
 ## 8. Was die App nicht tut
 
