@@ -80,6 +80,13 @@ void main() {
       }
     });
 
+    test('Zustimmung abgelehnt (65004) wie Abbrechen', () {
+      expect(
+        classifyMailError(authError('AADSTS65004: declined')),
+        isA<MailAttemptCancelled>(),
+      );
+    });
+
     test('sonst Fehler mit Code zum Weitergeben', () {
       final r = classifyMailError(StateError('kaputt'));
       expect(r, isA<MailAttemptFailed>());
@@ -336,6 +343,54 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text(de.mailMoreSame), findsOneWidget);
       expect(addresses(2), ['eltern@example.org']);
+    });
+
+    Future<void> more(WidgetTester t, List<String> pick) async {
+      final answers = [
+        MailAttemptOk(conn('eltern@example.org')),
+        MailAttemptOk(conn('neu@example.org')),
+      ];
+      await pump(t, (c, ref) async {
+        await runMailConnect(
+          c,
+          ref,
+          target: lena,
+          family: const [lena, jonas],
+          attempt: () async => answers.removeAt(0),
+        );
+      });
+      await t.tap(find.text(de.mailMoreYes));
+      await t.pumpAndSettle();
+      for (final n in pick) {
+        await t.tap(find.text(n));
+        await t.pumpAndSettle();
+      }
+      await t.tap(find.text(de.mailMoreApply));
+      // forgetMailbox räumt Dateien und Meldungen mit echtem Ein-/Ausgang
+      // auf (clearMailFiles, dropSummaryItems) – außerhalb der Testuhr
+      // abwarten.
+      for (var i = 0; i < 5; i++) {
+        await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await t.pump();
+      }
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('weitere Adresse für das Zielkind: Geschwister behält die '
+        'erste', (t) async {
+      await more(t, ['Lena']);
+      expect(addresses(1), ['neu@example.org']);
+      expect(addresses(2), ['eltern@example.org']);
+    });
+
+    testWidgets('weitere Adresse für alle: erste samt Token weg', (t) async {
+      await more(t, ['Lena', 'Jonas']);
+      expect(addresses(1), ['neu@example.org']);
+      expect(addresses(2), ['neu@example.org']);
+      expect(store.accounts().map((a) => a.address), ['neu@example.org']);
+      expect(await store.readToken('eltern@example.org'), isNull);
     });
   });
 }

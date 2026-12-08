@@ -25,11 +25,12 @@ import 'ms_mail.dart';
 /// Schulkompass zugelassen hat, sagt Microsoft bei der Anmeldung
 /// ([classifyMailError]); die App fragt keinen eigenen Server. Schulen
 /// lassen die App selbst zu (docs/schulen, [schoolInfoUrl]).
+const mailPublic = true;
+
 /// Seite für Schulen (GitHub Pages, docs/schulen/index.html): Freigabe bei
 /// Microsoft mit dem Administratorkonto der Schule. Eltern geben den Link
 /// aus dem Ergebnis „Freigabe fehlt“ weiter (mail_connect_flow.dart).
 const schoolInfoUrl = 'https://rw-apps.github.io/schulkompass/schulen/';
-const mailPublic = true;
 
 /// Speicher der Elternadressen (gemeinsame Einstellungen des Geräts).
 MailStore mailStoreOf(WidgetRef ref) =>
@@ -158,6 +159,9 @@ Future<MailAttempt> attemptMailLogin({
 /// aus wie eine Schule ohne Freigabe – dann steht „Freigabe fehlt“.
 MailAttempt classifyMailError(Object e) {
   final d = describeMsError(e);
+  // 65004: Zustimmung auf der Microsoft-Seite abgelehnt – wie Abbrechen,
+  // nichts anzeigen (Nachprüfung 08.12.26).
+  if (d.contains('AADSTS65004')) return const MailAttemptCancelled();
   if (isMailConsentMissing(e) || d.contains('AADSTS50105')) {
     return const MailAttemptRelease();
   }
@@ -173,7 +177,10 @@ MailAttempt classifyMailError(Object e) {
               e.type == DioExceptionType.connectionTimeout ||
               e.type == DioExceptionType.receiveTimeout)) ||
       d.contains('network_error') ||
-      d.contains('Network error');
+      d.contains('Network error') ||
+      // iOS: NSURLErrorDomain -1009 (Nachprüfung 08.12.26).
+      d.contains('-1009') ||
+      d.contains('appears to be offline');
   return MailAttemptFailed(d, offline: offline);
 }
 
@@ -202,7 +209,15 @@ class MailOtherAccount implements Exception {
 /// Entfernen eines Kontos, damit keine persönlichen Dateien liegen
 /// bleiben. Sonst räumt das System den Zwischenspeicher bei Platzmangel.
 Future<void> clearMailFiles() async {
-  final tmp = (await getTemporaryDirectory()).path;
+  // Ohne Zwischenspeicher-Pfad (Plugin fehlt, z. B. in Tests) gibt es auch
+  // keine Dateien; Trennen und Ersetzen (mail_connect_flow.dart) sollen
+  // daran nicht scheitern.
+  final String tmp;
+  try {
+    tmp = (await getTemporaryDirectory()).path;
+  } catch (_) {
+    return;
+  }
   // Auch „share_plus“: Das Teilen-Paket kopiert jede geteilte Datei
   // (GiroCode, Eingaben-Datei, anonymer Export) dorthin und löscht sie erst
   // beim nächsten Teilen (share_plus 13.3.1, Share.kt) – ohne das stimmte

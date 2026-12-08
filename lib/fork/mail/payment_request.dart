@@ -558,7 +558,7 @@ class PaymentRegister {
       false;
 
   /// Neu oder geändert eintragen. Nur für verbundene Adressen ([linked],
-  /// MailStore.isLinked): Ein Lauf, der während des Trennens noch eine
+  /// MailStore.takesPayments): Ein Lauf, der während des Trennens noch eine
   /// Seite liefert, schriebe sonst Posten und Betrag der getrennten Adresse
   /// zurück (Nachprüfung 04.12.26).
   ///

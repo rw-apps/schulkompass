@@ -83,6 +83,9 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         final pays = <String, PaymentPreview>{};
         final receiptIds = <String, int>{};
         for (final m in unread) {
+          // Schüleradresse (linked false): auch in der Benachrichtigung
+          // „E-Mail von …“ statt „Zahlung: …“ (MailStore.takesPayments).
+          if (!linked) continue;
           if (parsePaymentPreview(m.subject, m.preview) case final p?) {
             pays[m.id] = p;
             reg.put(

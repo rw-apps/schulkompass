@@ -2488,7 +2488,7 @@
   "mailMoreSame": "Diese Adresse ist schon verbunden.",
   "mailStudentTitle": "Deine Schuladresse",
   "mailConnectStudent": "Schuladresse verbinden",
-  "mailConnectStudentDetail": "E-Mails deiner Schuladresse unter Post zeigen",
+  "mailConnectStudentDetail": "E-Mails deiner Schuladresse unter Nachrichten zeigen",
   "mailAddressStudent": "Schüleradresse",
   "mailOnbLineStudent": "Schuladresse",
   "summaryMail": "E-Mail von {from}: {subject}",

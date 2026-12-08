@@ -76,21 +76,32 @@ Future<bool> runMailConnect(
       await _show(context, target, _resultOf(r), detail: _detailOf(r));
       return false;
   }
-  await linkConnection(ref, target.id, c, student: target.student);
   final store = mailGraphOf(ref).store;
-  final siblings = target.student
-      ? const <MailKid>[]
-      : [
-          for (final k in family)
-            if (k.id != target.id &&
-                !k.student &&
-                k.type != AccountType.teacher &&
-                k.schoolId == target.schoolId &&
-                store.of(k.id).isEmpty)
-              k,
-        ];
-  for (final k in siblings) {
-    store.share(k.id, c.address);
+  final List<MailKid> siblings;
+  // Speichern kann scheitern (Schlüsselbund, Einstellungen): dann das
+  // Ergebnisblatt mit dem Fehler statt einer stummen Ausnahme beim Aufrufer
+  // (Nachprüfung 08.12.26).
+  try {
+    await linkConnection(ref, target.id, c, student: target.student);
+    siblings = target.student
+        ? const <MailKid>[]
+        : [
+            for (final k in family)
+              if (k.id != target.id &&
+                  !k.student &&
+                  k.type != AccountType.teacher &&
+                  k.schoolId == target.schoolId &&
+                  store.of(k.id).isEmpty)
+                k,
+          ];
+    for (final k in siblings) {
+      store.share(k.id, c.address);
+    }
+  } catch (e) {
+    if (context.mounted) {
+      await _show(context, target, _Result.failed, detail: '$e');
+    }
+    return true;
   }
   if (!context.mounted) return true;
   final more = await _show(
@@ -144,16 +155,22 @@ Future<void> _connectMore(
   final chosen = await _pickKids(context, group, c.address);
   if (chosen == null || chosen.isEmpty || !context.mounted) return;
   final store = mailGraphOf(ref).store;
-  await linkConnection(ref, chosen.first.id, c, student: false);
-  for (final k in chosen.skip(1)) {
-    store.share(k.id, c.address);
-  }
-  // Für die gewählten Kinder gilt nur noch die neue Adresse; die erste
-  // bleibt bei den übrigen. Wählt man alle, verschwindet die erste ganz
-  // (forgetMailbox räumt Token und Zeilen ab).
-  for (final k in chosen) {
-    if (store.of(k.id).any((a) => a.address == first)) {
-      await forgetMailbox(ref, k.id, first, t);
+  try {
+    await linkConnection(ref, chosen.first.id, c, student: false);
+    for (final k in chosen.skip(1)) {
+      store.share(k.id, c.address);
+    }
+    // Für die gewählten Kinder gilt nur noch die neue Adresse; die erste
+    // bleibt bei den übrigen. Wählt man alle, verschwindet die erste ganz
+    // (forgetMailbox räumt Token und Zeilen ab).
+    for (final k in chosen) {
+      if (store.of(k.id).any((a) => a.address == first)) {
+        await forgetMailbox(ref, k.id, first, t);
+      }
+    }
+  } catch (e) {
+    if (context.mounted) {
+      await _show(context, target, _Result.failed, detail: '$e');
     }
   }
 }
@@ -195,7 +212,7 @@ Future<bool?> _show(
   ),
 );
 
-class _ResultSheet extends StatefulWidget {
+class _ResultSheet extends StatelessWidget {
   const _ResultSheet({
     required this.target,
     required this.result,
@@ -211,15 +228,10 @@ class _ResultSheet extends StatefulWidget {
   final String? detail;
 
   @override
-  State<_ResultSheet> createState() => _ResultSheetState();
-}
-
-class _ResultSheetState extends State<_ResultSheet> {
-  @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final t = context.t;
-    final r = widget.result;
+    final r = result;
     final ok = r == _Result.ok;
     final text = switch (r) {
       _Result.ok => t.mailResultOk,
@@ -235,7 +247,7 @@ class _ResultSheetState extends State<_ResultSheet> {
       _Result.offline => Icons.wifi_off,
       _ => Icons.block,
     };
-    final ask = ok && widget.siblings.isNotEmpty;
+    final ask = ok && siblings.isNotEmpty;
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(Sp.xl),
@@ -243,18 +255,18 @@ class _ResultSheetState extends State<_ResultSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _MailSheetHead(kid: widget.target),
+            _MailSheetHead(kid: target),
             const SizedBox(height: Sp.l),
-            if (widget.address case final a?) ...[
+            if (address case final a?) ...[
               Text(a, style: k.cardMeta),
               const SizedBox(height: Sp.m),
             ],
             _Panel(
               icon: icon,
               text: text,
-              tint: ok ? k.kid(widget.target.colorIndex) : null,
+              tint: ok ? k.kid(target.colorIndex) : null,
             ),
-            if (widget.detail case final d? when d.isNotEmpty) ...[
+            if (detail case final d? when d.isNotEmpty) ...[
               const SizedBox(height: Sp.s),
               Text(d, style: k.meta),
             ],
@@ -277,7 +289,7 @@ class _ResultSheetState extends State<_ResultSheet> {
             if (ask) ...[
               const SizedBox(height: Sp.l),
               Text(
-                t.mailSharedWith(widget.siblings.map((s) => s.name).join(', ')),
+                t.mailSharedWith(siblings.map((s) => s.name).join(', ')),
                 style: k.body,
               ),
               const SizedBox(height: Sp.l),

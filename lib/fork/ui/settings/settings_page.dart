@@ -411,9 +411,9 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                     for (final a in mails)
                       SettingsRow(
                         icon: Icons.alternate_email,
-                        label: isStudentAccount(s.session.accountTypeOrNull)
-                            ? t.mailAddressStudent
-                            : t.mailAddress,
+                        // Wie in Post und Auswahl nach der Adresse selbst
+                        // (MailAccount.student), nicht nach der Kontoart.
+                        label: a.student ? t.mailAddressStudent : t.mailAddress,
                         detail: a.needsLogin
                             ? '${a.address} · ${t.mailExpired}'
                             : a.address,

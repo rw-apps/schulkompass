@@ -646,13 +646,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   /// Einmal je Aufbau gelesen (build setzt es zurück) statt je Zeile.
   Set<String>? _students;
 
+  bool _isStudent(String address) => (_students ??= {
+    for (final a in _graph.store.accounts())
+      if (a.student) a.address,
+  }).contains(address);
+
   String _kindLabel(ForkL10n t, String address) =>
-      (_students ??= {
-        for (final a in _graph.store.accounts())
-          if (a.student) a.address,
-      }).contains(address)
-      ? t.mailAddressStudent
-      : t.mailAddress;
+      _isStudent(address) ? t.mailAddressStudent : t.mailAddress;
 
   String _sourceLabel(ForkL10n t, FolderSource s) {
     final kind = _kindLabel(t, s.address);
@@ -679,10 +679,11 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
       kidColor: row.item.kidColor ?? row.member.colorIndex,
       source: t.mailPortal,
     ),
-    _MailEntry(:final source, :final mail) => switch (parsePaymentPreview(
-      mail.subject,
-      mail.preview,
-    )) {
+    // Schüleradresse: keine Zahlungszeile (MailAccount.student; PRIVACY.md
+    // Abschnitt 4 – Zahlungen nur aus Elternadressen).
+    _MailEntry(:final source, :final mail) => switch (_isStudent(source.address)
+        ? null
+        : parsePaymentPreview(mail.subject, mail.preview)) {
       // Zahlungsaufforderung (Entwurf zahlung-liste, Abnahme 03.12.26):
       // Posten und Betrag statt Betreff, Stand statt Datum. Der Absender
       // bleibt: Eine fremde Mail mit eigener IBAN sähe sonst aus wie die
@@ -751,7 +752,9 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     Map<String, ({String? kids, int color})> owners,
     PaymentMatch match,
   ) {
-    final cents = parsePaymentReceipt(mail.subject, mail.preview);
+    final cents = _isStudent(source.address)
+        ? null
+        : parsePaymentReceipt(mail.subject, mail.preview);
     final targets = cents == null
         ? null
         // Kopie einer gespeicherten Bestätigung (gleiche Message-ID): wie

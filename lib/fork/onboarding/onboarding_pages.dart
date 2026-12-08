@@ -8,7 +8,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:lanis/background_service.dart' show refreshBackgroundService;
 
 import '../l10n/l10n.dart';
-import '../mail/mail_access.dart' show mailConnectError;
 import '../ui/kit.dart';
 import 'onboarding_kit.dart';
 
@@ -346,9 +345,11 @@ class _AccountAddedPageState extends State<AccountAddedPage> {
             }
           }
         } catch (e) {
-          // Verbinden zeigt sein Ergebnis selbst (mail_connect_flow.dart);
-          // hier landet nur ein Fehler beim Trennen (lokaler Speicher).
-          if (mounted) setState(() => _mailErrors[i] = mailConnectError(t, e));
+          // Verbinden zeigt sein Ergebnis selbst im Blatt und fängt seine
+          // Fehler (mail_connect_flow.dart); hier landet praktisch nur ein
+          // Fehler beim Trennen (lokaler Speicher) – roh, ohne „Verbinden
+          // fehlgeschlagen“.
+          if (mounted) setState(() => _mailErrors[i] = '$e');
         } finally {
           if (mounted) setState(() => _connecting = null);
         }

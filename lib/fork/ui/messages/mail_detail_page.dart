@@ -191,6 +191,9 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
     PaymentRequest? details,
   })?
   _payment(MailDetail d) {
+    // Schuladresse eines Schülerkontos: keine Zahlungskarte, kein „Als
+    // bezahlt markieren“ (MailStore.takesPayments, PRIVACY.md Abschnitt 4).
+    if (!mailStoreOf(ref).takesPayments(widget.address)) return null;
     if (parsePaymentRequest(d.subject, d.body) case final r?) {
       return (items: r.items, totalCents: r.totalCents, due: r.due, details: r);
     }

@@ -48,6 +48,10 @@ class MailAccount {
   /// 08.12.26): keine Zahlungsaufforderungen daraus ([MailStore.takesPayments]).
   /// Ursache: Zahlungen schickt die Schule an Eltern; die Übersicht
   /// „Zahlungen“ soll nicht aus dem Postfach des Kindes gefüllt werden.
+  /// Grenze: Erst ab 9546 gesetzt – eine vorher aus einem Schülerkonto
+  /// verbundene Adresse gilt bis zum Neu-Verbinden als Elternadresse; teilen
+  /// sich Eltern- und Schülerkonto eine Adresse und trennt das Elternkonto,
+  /// bleibt sie Elternadresse.
   final bool student;
 
   MailAccount copyWith({
