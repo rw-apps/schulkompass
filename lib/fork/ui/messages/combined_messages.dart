@@ -264,11 +264,16 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   void _takeRequest() {
     if (!mounted || !messagesRequest.value) return;
     messagesRequest.value = false;
+    final searching = _query != null;
     _search.clear();
     setState(() {
       _tab = 0;
-      _query = null;
-      _rebuild();
+      // Neu laden nur, wenn ein Suchbegriff wegfällt – sonst lüde jeder Tipp
+      // alle Quellen erneut (Nachprüfung 08.12.26).
+      if (searching) {
+        _query = null;
+        _rebuild();
+      }
     });
   }
 

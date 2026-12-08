@@ -54,4 +54,9 @@ void main() {
     );
     expect(l?.target, WidgetTarget.messages);
   });
+
+  test('neue „verbinden“-Zeile ersetzt das Neue nicht', () {
+    expect(summaryTargetNeutral('m|school-ready:1'), isTrue);
+    expect(summaryTargetNeutral('m|1|2'), isFalse);
+  });
 }

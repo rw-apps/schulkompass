@@ -248,13 +248,16 @@ List<SummaryItem> allSummaryItems(TypedSettings shared, DateTime now) {
 /// Höchstens so viele Zeilen; der Rest als „+ n weitere“.
 const summaryMaxLines = 7;
 
+/// Zeile ohne Gewicht für das Ziel ([summaryTarget]).
+bool summaryTargetNeutral(String key) => key.startsWith('m|school-ready:');
+
 /// Ziel beim Antippen der Sammelmeldung: der Reiter „Nachrichten“, wenn das
 /// Neue darin nur Nachrichten sind (Lehrkraft, Elternadresse), sonst
 /// „Heute“. Ursache (Rückmeldung 08.12.26): Die Meldung „Nachricht von …“
 /// öffnete immer „Heute“.
 ///
-/// Neu = [news], die Schlüssel, die beim letzten lauten Zeigen neu waren
-/// (showSummary merkt sie als `f`) – nicht nur die dieses Laufs: Ein stiller
+/// Neu = [news], die Schlüssel, die zuletzt neu waren (showSummary merkt sie
+/// als `f`) – nicht nur die dieses Laufs: Ein stiller
 /// Lauf ohne Neues zeigt die Meldung erneut und ersetzt dabei das Ziel; mit
 /// allen Zeilen fiele es dann zurück auf „Heute“, sobald etwa ein Ausfall
 /// danebensteht (Nachprüfung 08.12.26). Ohne bekannte neue Zeilen zählen alle.
@@ -264,7 +267,7 @@ const summaryMaxLines = 7;
 /// gehört zu den Einstellungen). Grenze: Gemischtes Neues (Ausfall und
 /// Nachricht) führt nach „Heute“, wo beides als Hinweis steht.
 WidgetTarget summaryTarget(List<SummaryItem> items, Set<String> news) {
-  bool neutral(SummaryItem i) => i.key.startsWith('m|school-ready:');
+  bool neutral(SummaryItem i) => summaryTargetNeutral(i.key);
   bool message(SummaryItem i) => i.kind == SummaryKind.message && i.day == null;
   final fresh = [
     for (final i in items)
@@ -294,9 +297,15 @@ Future<void> showSummary(
   final keys = {for (final i in items) i.key};
   final stored = _read(shared, summaryAlertedKey);
   final alerted = {for (final k in (stored['k'] as List? ?? [])) '$k'};
-  // Beim letzten lauten Zeigen neu (summaryTarget): bleibt, bis Neues kommt.
+  // Zuletzt neu (summaryTarget): gesetzt, sobald ein Lauf neue Zeilen hat
+  // (laut oder still), und bleibt, bis wieder Neues kommt. Zeilen ohne
+  // Gewicht fürs Ziel („Elternadresse verbinden“, summaryTargetNeutral)
+  // ersetzen den Stand nicht.
   final lastNews = {for (final k in (stored['f'] as List? ?? [])) '$k'};
-  final newKeys = keys.difference(alerted);
+  final newKeys = {
+    for (final k in keys.difference(alerted))
+      if (!summaryTargetNeutral(k)) k,
+  };
   final news = newKeys.isNotEmpty ? newKeys : lastNews.intersection(keys);
   void save(Set<String> k) => shared.setString(
     summaryAlertedKey,
