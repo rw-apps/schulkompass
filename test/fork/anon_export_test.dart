@@ -88,7 +88,7 @@ class _ParentPortal implements HttpClientAdapter {
         '',
         302,
         headers: {
-          'location': ['stundenplan.php?a=detail_klasse&k=G5b&p=555111'],
+          'location': ['stundenplan.php?a=detail_klasse&k=G5bQxz&p=555111'],
         },
       );
     }
@@ -231,7 +231,10 @@ void main() {
       expect(kid1, isNot(contains('→ ')));
       expect(r.text, isNot(contains('555111')));
       expect(r.text, isNot(contains('555222')));
-      expect(r.text, isNot(contains('G5b')));
+      // Längerer Wert: Die Verwürfelung nutzt einen Zufallsschlüssel; bei
+      // „G5b“ ergab sie mit 1:676 wieder „G5b“ (Release-Lauf 09.12.26 rot).
+      // Bei fünf Buchstaben 1:26⁵.
+      expect(r.text, isNot(contains('G5bQxz')));
     },
   );
 }
