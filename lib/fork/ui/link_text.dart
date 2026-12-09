@@ -1,25 +1,53 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:linkify/linkify.dart';
 
-/// Teile eines Textes: Webadressen mit Ziel, Rest ohne. Nur http(s) –
+/// Teile eines Textes: Webadressen mit Ziel, Rest ohne. Erkannt werden
+/// „http(s)://…“ und „www.…“ (geöffnet über https); andere Schemata und
 /// E-Mail-Adressen bleiben Text (eine Lehrkraft schreibt man über
-/// „Nachricht“). Adressen ohne Schema („uebung.example/x“) erkennt
-/// UrlLinkifier nicht; das ist gewollt, sonst würden Dateinamen wie
-/// „blatt.pdf“ zu Links.
+/// „Nachricht“). Adressen ohne beides („uebung.example/x“) bleiben Text,
+/// sonst würden Dateinamen wie „blatt.pdf“ zu Links.
+///
+/// Satzzeichen am Ende (.,;:!?"') und eine schließende Klammer ohne
+/// öffnende gehören nicht zur Adresse. Ursache (Nachprüfung 09.12.26):
+/// Mit linkify wurden „(Material: https://x/a)“ und „…/x, dann“ samt
+/// Klammer bzw. Komma verlinkt und „www.“ als http angezeigt.
 List<(String text, Uri? url)> linkParts(String text) {
   final out = <(String, Uri?)>[];
-  for (final e in linkify(
-    text,
-    options: const LinkifyOptions(humanize: false, looseUrl: false),
-    linkifiers: const [UrlLinkifier()],
-  )) {
-    final u = e is UrlElement ? Uri.tryParse(e.url) : null;
-    final ok = u != null && (u.scheme == 'http' || u.scheme == 'https');
-    out.add((e.text, ok ? u : null));
+  var last = 0;
+  for (final m in _url.allMatches(text)) {
+    var link = m.group(0)!;
+    // Satzzeichen und unpaarige Klammern am Ende abschneiden.
+    while (link.isNotEmpty) {
+      final c = link[link.length - 1];
+      final unpaired =
+          c == ')' && '('.allMatches(link).length < ')'.allMatches(link).length;
+      if ('.,;:!?"\''.contains(c) || unpaired) {
+        link = link.substring(0, link.length - 1);
+      } else {
+        break;
+      }
+    }
+    final target = link.toLowerCase().startsWith('www.')
+        ? 'https://$link'
+        : link;
+    final u = Uri.tryParse(target);
+    final ok =
+        u != null &&
+        (u.scheme == 'http' || u.scheme == 'https') &&
+        u.host.contains('.');
+    if (!ok) continue;
+    if (m.start > last) out.add((text.substring(last, m.start), null));
+    out.add((link, u));
+    last = m.start + link.length;
   }
+  if (last < text.length) out.add((text.substring(last), null));
   return out;
 }
+
+final _url = RegExp(
+  r'(?<![\w@/.])(?:https?://|www\.)[^\s<>"]+',
+  caseSensitive: false,
+);
 
 /// Text, in dem Webadressen antippbar sind (Wunsch 09.12.26: Links in
 /// Kurseinträgen und Hausaufgaben waren nur Text). Öffnet über [onOpen]

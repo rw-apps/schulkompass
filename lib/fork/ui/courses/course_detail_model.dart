@@ -306,3 +306,10 @@ List<({String title, List<ExamLine> lines})> examSections(
   }
   return out;
 }
+
+/// Zählt der Vermerk als Fehlen (CourseRules.missing, z. B. „fehlend“,
+/// „unentschuldigt“)? Sonst (Schulveranstaltung, entschuldigt) neutral.
+bool presenceIsMissing(String presence) {
+  final p = presence.toLowerCase();
+  return CourseRules.missing.any(p.contains);
+}

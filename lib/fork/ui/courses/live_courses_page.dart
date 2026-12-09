@@ -277,6 +277,9 @@ Widget liveCourseDetail(
   }
   final student = s.session.account.accountType == AccountType.student;
   final parser = ref.read(lessonsStudentParserProvider);
+  // Wie der Parser sofort lesen, nicht erst nach dem Laden der Kursmappe
+  // (Nachprüfung 09.12.26, Muster von Absturz 9349: ref nach dem Abbau).
+  final seen = ref.read(sharedOverAccountSettingsProvider);
   // Offene Hausaufgaben wie in der Liste (homeworkLists), nur dieses Kurses.
   final hw = homeworkLists(
     s.lessons.content ?? const <Lesson>[],
@@ -366,11 +369,7 @@ Widget liveCourseDetail(
       mode: LaunchMode.externalApplication,
     ),
     // Gesehen je Konto und Kurs (course_seen.dart).
-    takeNew: (ids) => takeNewEntries(
-      ref.read(sharedOverAccountSettingsProvider),
-      '$account:${i.id}',
-      ids,
-    ),
+    takeNew: (ids) => takeNewEntries(seen, '$account:${i.id}', ids),
     // Abgaben nur aus dem Schülerkonto und nur Adressen aus „Mein
     // Unterricht“ (isLessonsUploadUrl, Sicherheitsprüfung 17.10.26) – die
     // Seite lädt sie mit der Portal-Sitzung.
@@ -646,7 +645,7 @@ List<(String, VoidCallback)> coursesOfTeacher(
               builder: (c, r, _) =>
                   liveCourseDetail(c, r, s, course, live, raw),
             ),
-            kidChips: member != null,
+            kidChips: true,
             member: member,
           ),
         ),

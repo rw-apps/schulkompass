@@ -4,7 +4,7 @@ import 'package:liblanis/liblanis.dart';
 import '../../courses_scan.dart' show examsOfPage;
 import '../../exams.dart';
 import '../../l10n/l10n.dart';
-import '../../data/course_rules.dart';
+import '../../course_seen.dart' show fileSeenId;
 import '../kid_chips.dart';
 import '../kit.dart';
 import '../link_text.dart';
@@ -135,8 +135,9 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
   /// Aufgeklappte Themen, je topicGroupKey (Titel + erster Tag).
   final _open = <String>{};
 
-  /// Neue Einträge dieses Besuchs ([CourseDetailPage.takeNew]). Bleiben
-  /// markiert, solange die Seite offen ist – auch nach Neuladen.
+  /// Neue Einträge und Dateien dieses Besuchs ([CourseDetailPage.takeNew],
+  /// IDs wie course_seen.dart). Bleiben markiert, solange die Seite offen
+  /// ist – auch nach Neuladen.
   Set<String> _new = const {};
   bool _tookNew = false;
 
@@ -168,13 +169,29 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
         _data = d;
         if (clear) _open.clear();
         if (!firstHalf) _hasFirstHalf = d.semester1URL != null;
-        if (!firstHalf && !_tookNew && widget.takeNew != null) {
-          _tookNew = true;
-          _new = widget.takeNew!([for (final e in d.history) e.entryID]);
-          // Themen mit Neuem gleich aufklappen, sonst sähe man es nicht.
-          for (final g in groupHistory(d.history, noTopic: context.t.noTopic)) {
-            if (g.entries.any((e) => _new.contains(e.entryID))) {
-              _open.add(topicGroupKey(g));
+        // Bei jedem Laden des laufenden Halbjahrs: Neues dazunehmen und
+        // als gesehen merken; die Marken bleiben für den ganzen Besuch.
+        // Ursache (Nachprüfung 09.12.26): Nur beim ersten Laden gefragt,
+        // galt per Ziehen Nachgeladenes beim nächsten Besuch als neu.
+        if (!firstHalf && widget.takeNew != null) {
+          _new = {
+            ..._new,
+            ...widget.takeNew!([
+              for (final e in d.history) ...[
+                e.entryID,
+                for (final f in e.files) fileSeenId(e.entryID, f.name),
+              ],
+            ]),
+          };
+          // Themen mit Neuem beim ersten Laden aufklappen, sonst sähe man
+          // es nicht.
+          if (!_tookNew) {
+            _tookNew = true;
+            for (final g in groupHistory(
+              d.history,
+              noTopic: context.t.noTopic,
+            )) {
+              if (g.entries.any(_actions.isNew)) _open.add(topicGroupKey(g));
             }
           }
         }
@@ -913,7 +930,7 @@ class _TopicGroupView extends StatelessWidget {
     final k = Kit.of(context);
     final t = context.t;
     final from = group.from;
-    final anyNew = group.entries.any((e) => actions.fresh.contains(e.entryID));
+    final anyNew = group.entries.any(actions.isNew);
     final to = group.to;
     final openCount = group.entries.where(isOpen).length;
     // Zeitraum kurz ohne Wochentag („13.10.–15.10.“), sonst brach die Zeile.
@@ -1002,10 +1019,18 @@ class EntryActions {
   final void Function(FileInfo)? save;
   final void Function(Uri)? link;
 
-  /// Eintrags-IDs, die bei diesem Besuch neu sind.
+  /// IDs (Eintrag oder fileSeenId), die bei diesem Besuch neu sind.
   final Set<String> fresh;
 
   bool get hasMenu => share != null || save != null;
+
+  bool fileIsNew(CurrentEntry e, FileInfo f) =>
+      fresh.contains(e.entryID) ||
+      fresh.contains(fileSeenId(e.entryID, f.name));
+
+  /// Eintrag neu – oder eine nachträglich angehängte Datei daran.
+  bool isNew(CurrentEntry e) =>
+      fresh.contains(e.entryID) || e.files.any((f) => fileIsNew(e, f));
 }
 
 class _EntryCard extends StatelessWidget {
@@ -1035,7 +1060,7 @@ class _EntryCard extends StatelessWidget {
     final hw = e.homework;
     final presence = (e.presence ?? '').trim();
     final absent = absentEntries([e]).isNotEmpty;
-    final isNew = actions.fresh.contains(e.entryID);
+    final isNew = actions.isNew(e);
     return Container(
       margin: const EdgeInsets.only(bottom: Sp.s, left: Sp.l),
       padding: const EdgeInsets.all(Sp.m),
@@ -1101,7 +1126,7 @@ class _EntryCard extends StatelessWidget {
             ),
           ],
           for (final f in e.files)
-            FileRow(file: f, actions: actions, isNew: isNew),
+            FileRow(file: f, actions: actions, isNew: actions.fileIsNew(e, f)),
         ],
       ),
     );
@@ -1122,7 +1147,7 @@ class _AbsentLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: Sp.xxs),
       child: Row(
         children: [
-          Icon(Icons.event_busy, size: Sz.icon - Sp.xs, color: c),
+          Icon(Icons.event_busy, size: Sz.iconSmall, color: c),
           const SizedBox(width: Sp.xs),
           Expanded(
             child: Text(context.t.absentStatus(presence), style: k.planMeta(c)),
@@ -1133,13 +1158,6 @@ class _AbsentLine extends StatelessWidget {
   }
 }
 
-/// Zählt der Vermerk als Fehlen (CourseRules.missing, z. B. „fehlend“,
-/// „unentschuldigt“)? Sonst (Schulveranstaltung, entschuldigt) neutral.
-bool presenceIsMissing(String presence) {
-  final p = presence.toLowerCase();
-  return CourseRules.missing.any(p.contains);
-}
-
 /// Lesbarer Dateiname: ohne Endung, „_“ als Leerzeichen, „-“ nur zwischen
 /// Buchstaben („arbeitsblatt-texte“ → „arbeitsblatt texte“, „02-12“
 /// bleibt). Ursache (Rückmeldung 09.12.26): Lange Namen mit Bindestrichen
@@ -1147,8 +1165,8 @@ bool presenceIsMissing(String presence) {
 String fileTitle(String? name) {
   final n = (name ?? '').trim();
   if (n.isEmpty) return '…';
-  final dot = n.lastIndexOf('.');
-  final base = dot > 0 ? n.substring(0, dot) : n;
+  final ext = fileExtension(n);
+  final base = ext.isEmpty ? n : n.substring(0, n.length - ext.length - 1);
   final out = base
       .replaceAll(RegExp(r'_+'), ' ')
       .replaceAll(RegExp(r'(?<=\p{L})-+(?=\p{L})', unicode: true), ' ')
@@ -1157,13 +1175,17 @@ String fileTitle(String? name) {
   return out.isEmpty ? n : out;
 }
 
+/// Endung, wenn es eine ist: 1–5 Buchstaben/Ziffern nach dem letzten
+/// Punkt, nicht am Anfang. Ursache (Nachprüfung 09.12.26): „Kap. 3
+/// Aufgaben“ ohne Endung wurde sonst zu „Kap“ mit Art „ 3 AUFGABEN“.
+String fileExtension(String name) {
+  final m = RegExp(r'(?<=.)\.([A-Za-z0-9]{1,5})$').firstMatch(name);
+  return m?.group(1) ?? '';
+}
+
 /// „PDF · 240 KB“ aus Endung und Größe des Portals („(240 KB)“).
 String fileMeta(FileInfo f, {String? lead}) {
-  final n = f.name ?? '';
-  final dot = n.lastIndexOf('.');
-  final ext = dot > 0 && dot < n.length - 1
-      ? n.substring(dot + 1).toUpperCase()
-      : '';
+  final ext = fileExtension(f.name ?? '').toUpperCase();
   final size = (f.size ?? '').replaceAll(RegExp(r'[()]'), '').trim();
   return [?lead, ext, size].where((x) => x.isNotEmpty).join(' · ');
 }
@@ -1215,7 +1237,11 @@ class FileRow extends StatelessWidget {
                     color: k.p.inset,
                     borderRadius: BorderRadius.circular(Rad.row),
                   ),
-                  child: Icon(fileIcon(file.name), color: k.p.muted),
+                  child: Icon(
+                    fileIcon(file.name),
+                    size: Sz.navIcon,
+                    color: k.p.muted,
+                  ),
                 ),
                 const SizedBox(width: Sp.s),
                 Expanded(
@@ -1240,7 +1266,9 @@ class FileRow extends StatelessWidget {
                 ),
                 if (actions.hasMenu)
                   IconButton(
-                    tooltip: t.fileMenu,
+                    // Dateiname im Hinweis: Mehrere „Mehr“ wären für
+                    // Vorleseprogramme nicht zu unterscheiden.
+                    tooltip: '${t.fileMenu}: ${fileTitle(file.name)}',
                     onPressed: () => _menu(context),
                     icon: Icon(Icons.more_vert, color: k.p.muted),
                   ),
@@ -1269,8 +1297,9 @@ class FileRow extends StatelessWidget {
       useRootNavigator: true,
       showDragHandle: true,
       backgroundColor: k.p.card,
+      isScrollControlled: true,
       builder: (c) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.only(bottom: Sp.m),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1278,7 +1307,12 @@ class FileRow extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Sp.l),
-                child: Text(fileTitle(file.name), style: k.sheetTitle),
+                child: Text(
+                  fileTitle(file.name),
+                  style: k.sheetTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(Sp.l, 0, Sp.l, Sp.s),
@@ -1343,31 +1377,29 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final ink = tone?.ink ?? k.p.muted;
-    return Material(
-      color: tone?.bg ?? k.p.card,
-      borderRadius: BorderRadius.circular(Rad.pill),
-      child: InkWell(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tone?.bg ?? k.p.card,
         borderRadius: BorderRadius.circular(Rad.pill),
-        onTap: null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: Sp.s,
-            vertical: Sp.xxs + 1,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: Sz.icon - Sp.xs, color: ink),
-              const SizedBox(width: Sp.xs),
-              Flexible(
-                child: Text(
-                  text,
-                  style: k.planMeta(ink),
-                  overflow: TextOverflow.ellipsis,
-                ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Sp.s,
+          vertical: Sp.xxs + 1,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: Sz.icon - Sp.xs, color: ink),
+            const SizedBox(width: Sp.xs),
+            Flexible(
+              child: Text(
+                text,
+                style: k.planMeta(ink),
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

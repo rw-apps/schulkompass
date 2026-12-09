@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/course_seen.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/ui/courses/course_detail_model.dart'
+    show presenceIsMissing;
 import 'package:lanis/fork/ui/courses/course_detail_page.dart';
 import 'package:lanis/fork/ui/link_text.dart';
 import 'package:lanis/fork/ui/messages/course_links.dart';
@@ -78,6 +80,11 @@ void main() {
     expect(fileMeta(FileInfo(name: 'a.pdf', size: '(240 KB)')), 'PDF · 240 KB');
     expect(fileMeta(FileInfo(name: 'ohne')), '');
     expect(fileMeta(FileInfo(name: 'a.mp3'), lead: 'Neu'), 'Neu · MP3');
+    // Ohne echte Endung bleibt der Name ganz (Nachprüfung 09.12.26).
+    expect(fileTitle('Kap. 3 Aufgaben'), 'Kap. 3 Aufgaben');
+    expect(fileMeta(FileInfo(name: 'Kap. 3 Aufgaben')), '');
+    expect(fileExtension('scan.jpeg'), 'jpeg');
+    expect(fileExtension('.hidden'), '');
   });
 
   test('Rot nur bei Fehlen', () {
@@ -98,6 +105,26 @@ void main() {
       'Siehe https://uebung.example/a und blatt.pdf',
     );
     expect(linkParts('javascript:alert(1)').every((x) => x.$2 == null), isTrue);
+    String? only(String t) =>
+        linkParts(t).where((x) => x.$2 != null).singleOrNull?.$2.toString();
+    String? shown(String t) =>
+        linkParts(t).where((x) => x.$2 != null).singleOrNull?.$1;
+    // www. bleibt so angezeigt, öffnet über https.
+    expect(shown('Siehe www.example.de/blatt'), 'www.example.de/blatt');
+    expect(only('Siehe www.example.de/blatt'), 'https://www.example.de/blatt');
+    // Klammer, Komma, Punkt, Anführungszeichen gehören nicht dazu.
+    expect(only('(Material: https://x.example/a)'), 'https://x.example/a');
+    expect(only('https://x.example/x, dann'), 'https://x.example/x');
+    expect(only('Hier: https://x.example/x.'), 'https://x.example/x');
+    expect(only('„https://x.example/x"'), 'https://x.example/x');
+    // Klammer innerhalb der Adresse bleibt.
+    expect(
+      only('https://de.example.org/wiki/A_(B)'),
+      'https://de.example.org/wiki/A_(B)',
+    );
+    // Text bleibt vollständig erhalten.
+    const t = '(Material: https://x.example/a), danach';
+    expect(linkParts(t).map((x) => x.$1).join(), t);
     expect(
       linkParts('lehrer@schule.example').every((x) => x.$2 == null),
       isTrue,
@@ -115,9 +142,36 @@ void main() {
     // Anderes Konto, gleicher Kurs: eigener Stand.
     expect(takeNewEntries(s, '2:c1', ['a', 'x']), isEmpty);
     // Begrenzt.
-    takeNewEntries(s, '1:c1', [for (var i = 0; i < 400; i++) 'n$i']);
+    takeNewEntries(s, '1:c1', [for (var i = 0; i < 500; i++) 'n$i']);
     final all = jsonDecode(s.getString(courseSeenKey)!) as Map;
-    expect((all['1:c1'] as List).length, 300);
+    expect((all['1:c1'] as List).length, 400);
+    // Nachträglich angehängte Datei an altem Eintrag ist neu.
+    expect(
+      takeNewEntries(s, '3:k', ['e1', fileSeenId('e1', 'a.pdf')]),
+      isEmpty,
+    );
+    expect(
+      takeNewEntries(s, '3:k', [
+        'e1',
+        fileSeenId('e1', 'a.pdf'),
+        fileSeenId('e1', 'b.pdf'),
+      ]),
+      {fileSeenId('e1', 'b.pdf')},
+    );
+    // Abmelden löscht nur das eigene Konto („3:“, nicht „31:“).
+    takeNewEntries(s, '31:k', ['x']);
+    forgetCourseSeen(s, 3);
+    final left = (jsonDecode(s.getString(courseSeenKey)!) as Map).keys;
+    expect(left.where((k) => k.startsWith('3:')), isEmpty);
+    expect(left, contains('31:k'));
+    // Höchstens 80 Kurse, zuletzt geöffnete bleiben.
+    for (var i = 0; i < 90; i++) {
+      takeNewEntries(s, '9:c$i', ['a']);
+    }
+    final kept = (jsonDecode(s.getString(courseSeenKey)!) as Map).keys;
+    expect(kept.length, 80);
+    expect(kept, contains('9:c89'));
+    expect(kept, isNot(contains('9:c0')));
     // Kaputter Speicher: wie leer.
     s.setString(courseSeenKey, '{kaputt');
     expect(takeNewEntries(s, '1:c1', ['a']), isEmpty);
@@ -167,11 +221,11 @@ void main() {
     // Zeile öffnet, Menü teilt und speichert.
     await t.tap(find.text('arbeitsblatt texte beschreiben').first);
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Mehr').first);
+    await t.tap(find.byTooltip('Mehr: arbeitsblatt texte beschreiben').first);
     await t.pumpAndSettle();
     await t.tap(find.text('Teilen'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Mehr').first);
+    await t.tap(find.byTooltip('Mehr: arbeitsblatt texte beschreiben').first);
     await t.pumpAndSettle();
     await t.tap(find.text('Speichern'));
     await t.pumpAndSettle();

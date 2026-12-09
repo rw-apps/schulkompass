@@ -115,7 +115,13 @@ class LiveMessagesPage extends ConsumerWidget {
             (c) => ConversationChatPage(
               id: m.id,
               title: m.subject,
-              header: CourseLinks(courses: coursesOfTeacher(c, s, kz)),
+              // Rahmen des Kontos mitgeben (Nachprüfung 09.12.26): Der
+              // Routen-Kontext liegt außerhalb von scope(); ohne member
+              // öffnete die Kursseite eines nicht aktiven Kontos mit der
+              // Sitzung des aktiven (liveCourseDetail liest ref).
+              header: CourseLinks(
+                courses: coursesOfTeacher(c, s, kz, member: me),
+              ),
             ),
           );
           await reload();

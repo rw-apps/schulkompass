@@ -15,6 +15,7 @@ import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/mail/mail_access.dart' show clearMailFiles;
 import 'package:lanis/fork/mail/mail_store.dart' show MailStore;
 import 'package:lanis/fork/mensa.dart' show MensaAddresses;
+import 'package:lanis/fork/course_seen.dart' show forgetCourseSeen;
 import 'package:lanis/fork/mensa_login.dart' show forgetMensaLogin;
 import 'package:lanis/fork/mensa_store.dart' show forgetMealAccount;
 import 'package:lanis/fork/web_data.dart';
@@ -125,6 +126,10 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
     ref
         .read(sharedOverAccountSettingsProvider)
         .setBool(showPhotoKey(localId), null);
+  } catch (_) {}
+  // „Neu“ im Kurs (course_seen.dart): gleicher Grund wie die Foto-Wahl.
+  try {
+    forgetCourseSeen(ref.read(sharedOverAccountSettingsProvider), localId);
   } catch (_) {}
   try {
     final shared = ref.read(sharedOverAccountSettingsProvider);

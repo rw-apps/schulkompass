@@ -32,14 +32,19 @@ class CourseLinks extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(Rad.row),
                   onTap: open,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Sp.m,
-                      vertical: Sp.s,
+                  // Mindestens 48 dp Tippfläche (Nachprüfung 09.12.26).
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minHeight: kMinInteractiveDimension,
                     ),
+                    padding: const EdgeInsets.symmetric(horizontal: Sp.m),
                     child: Row(
                       children: [
-                        Icon(subjectIconFor(title), color: k.p.muted),
+                        Icon(
+                          subjectIconFor(title),
+                          size: Sz.navIcon,
+                          color: k.p.muted,
+                        ),
                         const SizedBox(width: Sp.s),
                         Expanded(
                           child: Text(
