@@ -4,8 +4,10 @@ import 'package:liblanis/liblanis.dart';
 import '../../courses_scan.dart' show examsOfPage;
 import '../../exams.dart';
 import '../../l10n/l10n.dart';
+import '../../data/course_rules.dart';
 import '../kid_chips.dart';
 import '../kit.dart';
+import '../link_text.dart';
 import '../pinned_page.dart';
 import '../segments.dart';
 import '../today/today_model.dart' show WeekItem;
@@ -85,6 +87,10 @@ class CourseDetailPage extends StatefulWidget {
     required this.load,
     this.onWrite,
     this.onOpenFile,
+    this.onShareFile,
+    this.onSaveFile,
+    this.onOpenLink,
+    this.takeNew,
     this.onOpenUpload,
     this.onOpenAbsences,
   });
@@ -98,6 +104,19 @@ class CourseDetailPage extends StatefulWidget {
   final Future<DetailedLesson> Function({required bool firstHalf}) load;
   final void Function(String kuerzel)? onWrite;
   final void Function(FileInfo file)? onOpenFile;
+
+  /// Menü an der Datei (Wunsch 09.12.26): Teilen und Speichern gab es nur
+  /// in der alten Ansicht (file_operations.dart showFileModal). null = der
+  /// Punkt fehlt im Menü.
+  final void Function(FileInfo file)? onShareFile;
+  final void Function(FileInfo file)? onSaveFile;
+
+  /// Webadresse aus Eintrag oder Hausaufgabe öffnen (safeLaunchUrl).
+  final void Function(Uri url)? onOpenLink;
+
+  /// Einmal je Seite mit den Einträgen des laufenden Halbjahrs: liefert die
+  /// noch nicht gesehenen und merkt alle als gesehen (course_seen.dart).
+  final Set<String> Function(List<String> entryIds)? takeNew;
   final void Function(LessonUpload upload)? onOpenUpload;
 
   @override
@@ -115,6 +134,11 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
 
   /// Aufgeklappte Themen, je topicGroupKey (Titel + erster Tag).
   final _open = <String>{};
+
+  /// Neue Einträge dieses Besuchs ([CourseDetailPage.takeNew]). Bleiben
+  /// markiert, solange die Seite offen ist – auch nach Neuladen.
+  Set<String> _new = const {};
+  bool _tookNew = false;
 
   /// Nummer der jüngsten Anfrage. Ursache (Prüfbefund 17.10.26): Wechselte
   /// man schnell zwischen den Halbjahren, konnte die langsamere, ältere
@@ -144,12 +168,30 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
         _data = d;
         if (clear) _open.clear();
         if (!firstHalf) _hasFirstHalf = d.semester1URL != null;
+        if (!firstHalf && !_tookNew && widget.takeNew != null) {
+          _tookNew = true;
+          _new = widget.takeNew!([for (final e in d.history) e.entryID]);
+          // Themen mit Neuem gleich aufklappen, sonst sähe man es nicht.
+          for (final g in groupHistory(d.history, noTopic: context.t.noTopic)) {
+            if (g.entries.any((e) => _new.contains(e.entryID))) {
+              _open.add(topicGroupKey(g));
+            }
+          }
+        }
       });
     } catch (_) {
       if (!mounted || id != _request) return;
       setState(() => _failed = _data == null);
     }
   }
+
+  EntryActions get _actions => EntryActions(
+    open: widget.onOpenFile,
+    share: widget.onShareFile,
+    save: widget.onSaveFile,
+    link: widget.onOpenLink,
+    fresh: _new,
+  );
 
   void _half(bool first) {
     if (first == _firstHalf) return;
@@ -381,7 +423,12 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
                       ].join(' '),
                   ].join(', '),
                 ),
-                style: k.planMeta(k.p.cancel.ink),
+                // Rot nur bei echtem Fehlen (wie _AbsentLine, 09.12.26).
+                style: k.planMeta(
+                  absent.any((e) => presenceIsMissing(e.presence ?? ''))
+                      ? k.p.cancel.ink
+                      : k.p.muted,
+                ),
               ),
             if (absent.isNotEmpty && widget.onOpenAbsences != null)
               Align(
@@ -428,7 +475,7 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
                       final key = topicGroupKey(g);
                       if (!_open.remove(key)) _open.add(key);
                     }),
-                    onOpenFile: widget.onOpenFile,
+                    actions: _actions,
                   ),
               ],
       ),
@@ -446,36 +493,13 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
           title: t.blockMaterial,
           trailing: t.filesCount(files.length),
           children: [
+            // Gleiche Zeilen wie im Eintrag (Entwurf 09.12.26), mit dem Tag
+            // der Stunde vor Art und Größe.
             for (final (file, day) in files)
-              InkWell(
-                onTap: widget.onOpenFile == null
-                    ? null
-                    : () => widget.onOpenFile!(file),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Sp.xs + Sp.xxs),
-                  child: Row(
-                    children: [
-                      Icon(
-                        fileIcon(file.name),
-                        size: Sz.navIcon,
-                        color: mat.ink,
-                      ),
-                      const SizedBox(width: Sp.m),
-                      Expanded(
-                        child: Text(
-                          file.name ?? '…',
-                          style: k.body,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (day != null)
-                        Text(
-                          formatDate(t, t.dateShort, day),
-                          style: k.planMeta(k.p.muted),
-                        ),
-                    ],
-                  ),
-                ),
+              FileRow(
+                file: file,
+                actions: _actions,
+                lead: day == null ? null : formatDate(t, t.dateShort, day),
               ),
           ],
         ),
@@ -873,7 +897,7 @@ class _TopicGroupView extends StatelessWidget {
     required this.first,
     required this.open,
     required this.onToggle,
-    this.onOpenFile,
+    required this.actions,
   });
 
   final TopicGroup group;
@@ -882,13 +906,14 @@ class _TopicGroupView extends StatelessWidget {
   final bool first;
   final bool open;
   final VoidCallback onToggle;
-  final void Function(FileInfo)? onOpenFile;
+  final EntryActions actions;
 
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final t = context.t;
     final from = group.from;
+    final anyNew = group.entries.any((e) => actions.fresh.contains(e.entryID));
     final to = group.to;
     final openCount = group.entries.where(isOpen).length;
     // Zeitraum kurz ohne Wochentag („13.10.–15.10.“), sonst brach die Zeile.
@@ -930,6 +955,10 @@ class _TopicGroupView extends StatelessWidget {
                   ],
                 ),
               ),
+              if (anyNew) ...[
+                NewMark(text: t.newMark),
+                const SizedBox(width: Sp.xs),
+              ],
               if (openCount > 0) ...[
                 _Chip(
                   icon: Icons.menu_book_outlined,
@@ -949,29 +978,48 @@ class _TopicGroupView extends StatelessWidget {
         if (open) ...[
           const SizedBox(height: Sp.m),
           for (final e in group.entries)
-            _EntryCard(
-              entry: e,
-              homeworkOpen: isOpen(e),
-              onOpenFile: onOpenFile,
-            ),
+            _EntryCard(entry: e, homeworkOpen: isOpen(e), actions: actions),
         ],
       ],
     );
   }
 }
 
+/// Was ein Eintrag mit Dateien und Links tun kann, und welche Einträge neu
+/// sind – gebündelt, damit Verlauf und Themen nicht fünf Parameter
+/// durchreichen.
+class EntryActions {
+  const EntryActions({
+    this.open,
+    this.share,
+    this.save,
+    this.link,
+    this.fresh = const {},
+  });
+
+  final void Function(FileInfo)? open;
+  final void Function(FileInfo)? share;
+  final void Function(FileInfo)? save;
+  final void Function(Uri)? link;
+
+  /// Eintrags-IDs, die bei diesem Besuch neu sind.
+  final Set<String> fresh;
+
+  bool get hasMenu => share != null || save != null;
+}
+
 class _EntryCard extends StatelessWidget {
   const _EntryCard({
     required this.entry,
     required this.homeworkOpen,
-    this.onOpenFile,
+    required this.actions,
   });
 
   final CurrentEntry entry;
 
   /// Offen nach CourseContext.homeworkOpen; sonst als erledigt gezeigt.
   final bool homeworkOpen;
-  final void Function(FileInfo)? onOpenFile;
+  final EntryActions actions;
 
   @override
   Widget build(BuildContext context) {
@@ -987,6 +1035,7 @@ class _EntryCard extends StatelessWidget {
     final hw = e.homework;
     final presence = (e.presence ?? '').trim();
     final absent = absentEntries([e]).isNotEmpty;
+    final isNew = actions.fresh.contains(e.entryID);
     return Container(
       margin: const EdgeInsets.only(bottom: Sp.s, left: Sp.l),
       padding: const EdgeInsets.all(Sp.m),
@@ -997,11 +1046,27 @@ class _EntryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (when.isNotEmpty) Text(upperFor(t, when), style: k.dateCaps),
+          if (when.isNotEmpty || isNew)
+            Row(
+              children: [
+                Expanded(child: Text(upperFor(t, when), style: k.dateCaps)),
+                if (isNew) NewMark(text: t.newMark),
+              ],
+            ),
+          // Anwesenheit als Zeile, nicht als Pille neben den Dateien
+          // (Rückmeldung 09.12.26: sah antippbar aus, Rot klang nach
+          // „gefehlt“ auch bei einer Schulveranstaltung). Rot nur, was
+          // CourseRules.missing als Fehlen zählt.
+          if (absent) _AbsentLine(presence: presence),
           if (title != null)
             Text(title, style: k.rowSubject(k.p.ink, strong: true)),
           if (e.description != null && e.description!.trim().isNotEmpty)
-            Text(e.description!.trim(), style: k.planMeta(k.p.muted)),
+            LinkText(
+              e.description!.trim(),
+              style: k.planMeta(k.p.muted),
+              linkStyle: k.planMeta(k.p.onNavSelected),
+              onOpen: actions.link,
+            ),
           if (hw != null) ...[
             const SizedBox(height: Sp.xs),
             Row(
@@ -1014,52 +1079,265 @@ class _EntryCard extends StatelessWidget {
                 ),
                 const SizedBox(width: Sp.s),
                 Expanded(
-                  child: Text(
-                    hw.description.trim().isEmpty
-                        ? t.homeworkEntered
-                        : hw.description.trim(),
-                    style: homeworkOpen
-                        ? k.boxStrong(k.p.todo)
-                        : k.planMeta(k.p.faint),
-                  ),
+                  child: hw.description.trim().isEmpty
+                      ? Text(
+                          t.homeworkEntered,
+                          style: homeworkOpen
+                              ? k.boxStrong(k.p.todo)
+                              : k.planMeta(k.p.faint),
+                        )
+                      : LinkText(
+                          hw.description.trim(),
+                          style: homeworkOpen
+                              ? k.boxStrong(k.p.todo)
+                              : k.planMeta(k.p.faint),
+                          linkStyle: homeworkOpen
+                              ? k.link
+                              : k.planMeta(k.p.onNavSelected),
+                          onOpen: actions.link,
+                        ),
                 ),
               ],
             ),
           ],
-          if (e.files.isNotEmpty || absent) ...[
-            const SizedBox(height: Sp.xs),
-            Wrap(
-              spacing: Sp.xs,
-              runSpacing: Sp.xs,
-              children: [
-                for (final f in e.files)
-                  _Chip(
-                    icon: fileIcon(f.name),
-                    text: f.name ?? '…',
-                    onTap: onOpenFile == null ? null : () => onOpenFile!(f),
-                  ),
-                if (absent)
-                  _Chip(
-                    icon: Icons.event_busy,
-                    text: presence,
-                    tone: k.p.cancel,
-                  ),
-              ],
-            ),
-          ],
+          for (final f in e.files)
+            FileRow(file: f, actions: actions, isNew: isNew),
         ],
       ),
     );
   }
 }
 
+/// „Nicht da: …“ unter dem Datum; rot nur bei Fehlen.
+class _AbsentLine extends StatelessWidget {
+  const _AbsentLine({required this.presence});
+  final String presence;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final missing = presenceIsMissing(presence);
+    final c = missing ? k.p.cancel.ink : k.p.muted;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Sp.xxs),
+      child: Row(
+        children: [
+          Icon(Icons.event_busy, size: Sz.icon - Sp.xs, color: c),
+          const SizedBox(width: Sp.xs),
+          Expanded(
+            child: Text(context.t.absentStatus(presence), style: k.planMeta(c)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Zählt der Vermerk als Fehlen (CourseRules.missing, z. B. „fehlend“,
+/// „unentschuldigt“)? Sonst (Schulveranstaltung, entschuldigt) neutral.
+bool presenceIsMissing(String presence) {
+  final p = presence.toLowerCase();
+  return CourseRules.missing.any(p.contains);
+}
+
+/// Lesbarer Dateiname: ohne Endung, „_“ als Leerzeichen, „-“ nur zwischen
+/// Buchstaben („arbeitsblatt-texte“ → „arbeitsblatt texte“, „02-12“
+/// bleibt). Ursache (Rückmeldung 09.12.26): Lange Namen mit Bindestrichen
+/// waren nach einer Zeile abgeschnitten und schwer zu lesen.
+String fileTitle(String? name) {
+  final n = (name ?? '').trim();
+  if (n.isEmpty) return '…';
+  final dot = n.lastIndexOf('.');
+  final base = dot > 0 ? n.substring(0, dot) : n;
+  final out = base
+      .replaceAll(RegExp(r'_+'), ' ')
+      .replaceAll(RegExp(r'(?<=\p{L})-+(?=\p{L})', unicode: true), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return out.isEmpty ? n : out;
+}
+
+/// „PDF · 240 KB“ aus Endung und Größe des Portals („(240 KB)“).
+String fileMeta(FileInfo f, {String? lead}) {
+  final n = f.name ?? '';
+  final dot = n.lastIndexOf('.');
+  final ext = dot > 0 && dot < n.length - 1
+      ? n.substring(dot + 1).toUpperCase()
+      : '';
+  final size = (f.size ?? '').replaceAll(RegExp(r'[()]'), '').trim();
+  return [?lead, ext, size].where((x) => x.isNotEmpty).join(' · ');
+}
+
+/// Datei als ganze Zeile (Entwurf 09.12.26, abgenommen): Art-Symbol,
+/// lesbarer Name in bis zu zwei Zeilen, Art und Größe, rechts das Menü.
+class FileRow extends StatelessWidget {
+  const FileRow({
+    super.key,
+    required this.file,
+    required this.actions,
+    this.isNew = false,
+    this.lead,
+  });
+
+  final FileInfo file;
+  final EntryActions actions;
+  final bool isNew;
+
+  /// Zusatz vor der Art (Materialliste: Tag der Stunde).
+  final String? lead;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    final open = actions.open;
+    return Padding(
+      padding: const EdgeInsets.only(top: Sp.xs),
+      child: Material(
+        color: k.p.card,
+        borderRadius: BorderRadius.circular(Rad.row),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Rad.row),
+          onTap: open == null ? null : () => open(file),
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: Sp.s,
+              top: Sp.s,
+              bottom: Sp.s,
+              right: actions.hasMenu ? 0 : Sp.s,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: Sz.avatar,
+                  height: Sz.avatar,
+                  decoration: BoxDecoration(
+                    color: k.p.inset,
+                    borderRadius: BorderRadius.circular(Rad.row),
+                  ),
+                  child: Icon(fileIcon(file.name), color: k.p.muted),
+                ),
+                const SizedBox(width: Sp.s),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        fileTitle(file.name),
+                        style: k.body,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        fileMeta(
+                          file,
+                          lead: [if (isNew) t.newFile, ?lead].join(' · '),
+                        ),
+                        style: k.planMeta(k.p.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                if (actions.hasMenu)
+                  IconButton(
+                    tooltip: t.fileMenu,
+                    onPressed: () => _menu(context),
+                    icon: Icon(Icons.more_vert, color: k.p.muted),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _menu(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    Widget item(BuildContext c, IconData i, String label, VoidCallback f) =>
+        ListTile(
+          leading: Icon(i, color: k.p.ink),
+          title: Text(label, style: k.body),
+          onTap: () {
+            Navigator.pop(c);
+            f();
+          },
+        );
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: k.p.card,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: Sp.m),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Sp.l),
+                child: Text(fileTitle(file.name), style: k.sheetTitle),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sp.l, 0, Sp.l, Sp.s),
+                child: Text(fileMeta(file), style: k.meta),
+              ),
+              if (actions.open != null)
+                item(
+                  c,
+                  Icons.open_in_new,
+                  t.fileOpen,
+                  () => actions.open!(file),
+                ),
+              if (actions.share != null)
+                item(
+                  c,
+                  Icons.share_outlined,
+                  t.fileShare,
+                  () => actions.share!(file),
+                ),
+              if (actions.save != null)
+                item(
+                  c,
+                  Icons.download_outlined,
+                  t.fileSave,
+                  () => actions.save!(file),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kleine Marke „NEU“ (Kursseite: Eintrag, Thema).
+class NewMark extends StatelessWidget {
+  const NewMark({super.key, required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Sp.s, vertical: Sp.xxs),
+      decoration: BoxDecoration(
+        color: k.p.strong,
+        borderRadius: BorderRadius.circular(Rad.pill),
+      ),
+      child: Text(text, style: k.buttonTiny(k.p.onStrong)),
+    );
+  }
+}
+
 class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.text, this.tone, this.onTap});
+  const _Chip({required this.icon, required this.text, this.tone});
 
   final IconData icon;
   final String text;
   final SignalTone? tone;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1070,7 +1348,7 @@ class _Chip extends StatelessWidget {
       borderRadius: BorderRadius.circular(Rad.pill),
       child: InkWell(
         borderRadius: BorderRadius.circular(Rad.pill),
-        onTap: onTap,
+        onTap: null,
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: Sp.s,

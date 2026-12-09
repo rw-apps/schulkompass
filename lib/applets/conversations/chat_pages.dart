@@ -16,11 +16,15 @@ class ConversationChatPage extends ConsumerWidget {
   final String id;
   final String title;
 
+  /// Fork: unter der Kopfzeile (ConversationsChat.header).
+  final Widget? header;
+
   // Fork: newSettings entfernt – kein Aufrufer setzte es (chat.dart).
   const ConversationChatPage({
     super.key,
     required this.id,
     required this.title,
+    this.header,
   });
 
   @override
@@ -29,6 +33,7 @@ class ConversationChatPage extends ConsumerWidget {
       key: ValueKey(id),
       id: id,
       title: title,
+      header: header,
       // Fork: Fehler protokollieren statt unbehandelt (wie chat.dart,
       // _notifySidebar; Prüfung 27.10.26).
       onSidebarChanged: () {

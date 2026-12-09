@@ -1158,5 +1158,13 @@
   "sendUnclear": "The portal did not respond. Please check Messages before sending it again.",
   "sendUnclearList": "Close",
   "sendUnclearStay": "Stay here",
-  "sendUnclearChat": "Unclear whether it arrived. If it shows up in the conversation shortly, it did."
+  "sendUnclearChat": "Unclear whether it arrived. If it shows up in the conversation shortly, it did.",
+  "newMark": "NEW",
+  "newFile": "New",
+  "absentStatus": "Absent: {what}",
+  "fileMenu": "More",
+  "fileOpen": "Open",
+  "fileShare": "Share",
+  "fileSave": "Save",
+  "toCourse": "Go to course {name}"
 }

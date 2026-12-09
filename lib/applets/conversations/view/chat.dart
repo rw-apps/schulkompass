@@ -30,11 +30,16 @@ class ConversationsChat extends ConsumerStatefulWidget {
   final String title;
   final VoidCallback? onSidebarChanged;
 
+  /// Fork (Wunsch 09.12.26): fest unter der Kopfzeile, z. B. „Zum Kurs
+  /// Englisch“ (fork/ui/messages/course_links.dart).
+  final Widget? header;
+
   const ConversationsChat({
     super.key,
     required this.title,
     required this.id,
     this.onSidebarChanged,
+    this.header,
   });
 
   @override
@@ -538,6 +543,7 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
                       ),
                     ),
                   ),
+                  ?widget.header,
                   Expanded(
                     child: Stack(
                       fit: StackFit.expand,

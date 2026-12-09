@@ -1158,5 +1158,13 @@
   "sendUnclear": "Portal yanıt vermedi. Tekrar göndermeden önce lütfen Mesajlar bölümünü kontrol edin.",
   "sendUnclearList": "Kapat",
   "sendUnclearStay": "Burada kal",
-  "sendUnclearChat": "Ulaşıp ulaşmadığı belirsiz. Birazdan sohbette görünürse ulaşmıştır."
+  "sendUnclearChat": "Ulaşıp ulaşmadığı belirsiz. Birazdan sohbette görünürse ulaşmıştır.",
+  "newMark": "YENİ",
+  "newFile": "Yeni",
+  "absentStatus": "Yok: {what}",
+  "fileMenu": "Daha fazla",
+  "fileOpen": "Aç",
+  "fileShare": "Paylaş",
+  "fileSave": "Kaydet",
+  "toCourse": "Derse git: {name}"
 }

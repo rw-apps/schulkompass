@@ -17,6 +17,8 @@ import '../live/live_data.dart';
 import 'compose_model.dart';
 import 'combined_messages.dart';
 import 'compose_page.dart';
+import 'course_links.dart';
+import '../courses/live_courses_page.dart' show coursesOfTeacher;
 import 'messages_page.dart';
 
 /// „Nachrichten“ mit echten Daten. Lesen und Antworten laufen über die
@@ -107,9 +109,14 @@ class LiveMessagesPage extends ConsumerWidget {
         // parallel (Prüfbefund 17.10.26).
         final reload = s.refreshMessages;
         Future<void> open(MessageItem m) async {
+          final kz = entries.where((e) => e.id == m.id).firstOrNull?.shortName;
           await pushInTab<void>(
             context,
-            (_) => ConversationChatPage(id: m.id, title: m.subject),
+            (c) => ConversationChatPage(
+              id: m.id,
+              title: m.subject,
+              header: CourseLinks(courses: coursesOfTeacher(c, s, kz)),
+            ),
           );
           await reload();
         }
@@ -231,9 +238,21 @@ class LiveAllMessagesPage extends StatelessWidget {
       final m = owner[item.id];
       if (m == null) return;
       final id = item.id.substring(item.id.indexOf('|') + 1);
+      final kz = (m.snapshot.conversations.content ?? const <OverviewEntry>[])
+          .where((e) => e.id == id)
+          .firstOrNull
+          ?.shortName;
       await pushInTab<void>(
         context,
-        (_) => m.scope(ConversationChatPage(id: id, title: item.subject)),
+        (c) => m.scope(
+          ConversationChatPage(
+            id: id,
+            title: item.subject,
+            header: CourseLinks(
+              courses: coursesOfTeacher(c, m.snapshot, kz, member: m),
+            ),
+          ),
+        ),
       );
       await m.snapshot.refreshMessages();
     }

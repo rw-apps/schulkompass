@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liblanis/liblanis.dart';
@@ -6,7 +8,10 @@ import 'package:lanis/applets/conversations/chat_pages.dart'
     show ConversationChatPage;
 import 'package:lanis/applets/lessons/student/upload_page.dart';
 import 'package:lanis/utils/file_operations.dart' as fo;
+import 'package:lanis/utils/safe_launch.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../../course_seen.dart';
 import '../../courses_scan.dart';
 import '../../homework_ledger.dart';
 import '../../lessons_student.dart' show fixedLessonFileUrl;
@@ -348,16 +353,23 @@ Widget liveCourseDetail(
             ),
           )
         : null,
-    // Dateiname in der Adresse kodiert (fixedLessonFileUrl, Ursache dort:
-    // liblanis student_parser.dart:238 hängt ihn roh an).
-    onOpenFile: (f) => fo.launchFile(
-      context,
-      fo.DownloadableFile(
-        name: f.name,
-        size: f.size,
-        url: fixedLessonFileUrl(f.url, f.name),
-      ),
-      () {},
+    onOpenFile: (f) => fo.launchFile(context, lessonFile(f), () {}),
+    // Teilen und Speichern wie in der alten Dateiansicht (showFileModal):
+    // Speichern nicht auf iOS (dort über „Teilen“ → In Dateien sichern).
+    onShareFile: (f) => fo.shareFile(context, lessonFile(f), () {}),
+    onSaveFile: Platform.isIOS
+        ? null
+        : (f) => fo.saveFile(context, lessonFile(f), () {}),
+    onOpenLink: (u) => safeLaunchUrl(
+      u,
+      context: context,
+      mode: LaunchMode.externalApplication,
+    ),
+    // Gesehen je Konto und Kurs (course_seen.dart).
+    takeNew: (ids) => takeNewEntries(
+      ref.read(sharedOverAccountSettingsProvider),
+      '$account:${i.id}',
+      ids,
     ),
     // Abgaben nur aus dem Schülerkonto und nur Adressen aus „Mein
     // Unterricht“ (isLessonsUploadUrl, Sicherheitsprüfung 17.10.26) – die
@@ -589,3 +601,54 @@ List<WeekItem> examCalendarOf(LiveSnapshot s, DateTime now) =>
         days: daysUntil(now, halfYearEnd(now)),
       )
     : const <WeekItem>[];
+
+/// Datei aus „Mein Unterricht“ zum Laden. Dateiname in der Adresse kodiert
+/// (fixedLessonFileUrl, Ursache dort: liblanis student_parser.dart:238
+/// hängt ihn roh an).
+fo.DownloadableFile lessonFile(FileInfo f) => fo.DownloadableFile(
+  name: f.name,
+  size: f.size,
+  url: fixedLessonFileUrl(f.url, f.name),
+);
+
+/// Kurse des Kontos [s], in denen die Lehrkraft [kuerzel] unterrichtet,
+/// mit Öffnen der Kursseite – für „Zum Kurs …“ in einer Unterhaltung
+/// (course_links.dart, Wunsch 09.12.26). Zuordnung über das Kürzel wie bei
+/// „Neueste Nachricht“ auf der Kursseite (liveCourseDetail, codes). Ohne
+/// Kürzel oder ohne „Mein Unterricht“: leer.
+List<(String, VoidCallback)> coursesOfTeacher(
+  BuildContext context,
+  LiveSnapshot s,
+  String? kuerzel, {
+  FamilyMember? member,
+}) {
+  final kz = (kuerzel ?? '').trim();
+  if (kz.isEmpty || !s.offers('meinunterricht.php')) return const [];
+  final lessons = s.lessons.content;
+  if (lessons == null) return const [];
+  final live = s.offers('stundenplan.php') && s.timetable.content != null
+      ? livePlanOf(s)
+      : null;
+  final raw = courseItemsFrom(
+    lessons,
+    ownNames: s.ownNames,
+    plan: live?.plan,
+    kids: s.kids,
+  );
+  return [
+    for (final course in raw)
+      if (course.teacherCodes.contains(kz))
+        (
+          course.title,
+          () => pushInTab<void>(
+            context,
+            (_) => Consumer(
+              builder: (c, r, _) =>
+                  liveCourseDetail(c, r, s, course, live, raw),
+            ),
+            kidChips: member != null,
+            member: member,
+          ),
+        ),
+  ];
+}
