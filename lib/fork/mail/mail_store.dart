@@ -227,11 +227,18 @@ class MailStore {
       // (paymentIsLegacy, Abnahme 09.12.26).
       PaymentSince(settings).set(a, DateTime.now());
     } else {
+      final wasStudent = list[i].student;
       list[i] = list[i].copyWith(
         accountIds: {...list[i].accountIds, accountId},
         needsLogin: false,
         student: list[i].student && (student ?? true),
       );
+      // Bisher reine Schüleradresse (ohne Zahlungssuche), jetzt auch von
+      // einem Elternkonto: Ab heute zählen Zahlungen – frühere
+      // Aufforderungen sind Altfälle (Nachprüfung 09.12.26).
+      if (wasStudent && !list[i].student) {
+        PaymentSince(settings).set(a, DateTime.now());
+      }
       // Hat die Adresse in der eigenen Auswahl keinen Ordner mehr (alles
       // abgewählt), bringt die erneute Anmeldung den Posteingang zurück –
       // sonst zeigte sie nach dem Verbinden still nichts.

@@ -191,6 +191,29 @@ DateTime? similarPaidOn(
   received: received,
 );
 
+/// Tag des Verbindens je Adresse für Altfälle (paymentIsLegacy) – je Kind
+/// der früheste Tag unter seinen Adressen (gleiche Konten,
+/// paymentOwnerKeys). Ursache (Nachprüfung 09.12.26): Kommt eine zweite
+/// Adresse desselben Kindes später dazu, wäre dieselbe Forderung an ihr ein
+/// Altfall, an der ersten nicht. Nur Adressen mit Zahlungssuche
+/// (MailStore.takesPayments); fehlende Tage setzt PaymentSince.ensure.
+Map<String, DateTime> paymentSinceByAddress(MailStore store, DateTime now) {
+  final parents = [
+    for (final a in store.accounts())
+      if (!a.student) a.address,
+  ];
+  final days = PaymentSince(store.settings).ensure(parents, now);
+  final keys = paymentOwnerKeys(store);
+  final earliest = <String, DateTime>{};
+  for (final a in parents) {
+    final d = days[a];
+    if (d == null) continue;
+    final k = keys[a] ?? a;
+    if (earliest[k] == null || d.isBefore(earliest[k]!)) earliest[k] = d;
+  }
+  return {for (final a in parents) a: ?earliest[keys[a] ?? a]};
+}
+
 /// Stand der Schulbestätigung einer Zahlungsmail für die Mailansicht – wie
 /// livePaymentEntries: eindeutig bestätigt, sonst über eine bestätigte Kopie
 /// an einer anderen Adresse desselben Kindes (confirmedByCopy). [group]:
@@ -250,27 +273,19 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
   final keys = paymentOwnerKeys(store);
   // Alle Adressen hinein, erst danach auf die dieses Kontos: Eine markierte
   // Kopie an der zweiten Adresse desselben Kindes zählt mit.
+  // Altfälle von vor dem Verbinden (paymentIsLegacy, Abnahme 09.12.26)
+  // gibt possiblyOpenPayments selbst nicht als Vertreter aus.
+  final since = paymentSinceByAddress(store, now);
   final open = possiblyOpenPayments(
     PaymentRegister(store.settings).entries(now: now),
     storedPaymentMatch(store.settings, now: now),
     marks,
     now: now,
     owner: (a) => keys[a] ?? a,
+    legacy: (r) => paymentIsLegacy(r.due, r.received, since[r.address]),
   ).where((r) => addresses.contains(r.address));
-  // Altfälle (paymentIsLegacy, Abnahme 09.12.26) erst hier heraus, nicht
-  // vor possiblyOpenPayments: Dort zählen sie für Bestätigungen, Kopien und
-  // Marken weiter mit. Vertritt eine Erinnerung nach dem Verbinden die
-  // Zahlung (neueste Mail), ist sie kein Altfall und bleibt stehen.
-  // Grenze: Lässt eine Gruppe gerade den Altfall zu, fällt er weg, ohne
-  // dass ein anderes Mitglied nachrückt (eher eine Zeile zu wenig).
-  final since = PaymentSince(
-    store.settings,
-  ).ensure(store.accounts().map((a) => a.address), now);
   return [
-    for (final r in distinctPayments(
-      open.where((r) => !paymentIsLegacy(r.due, r.received, since[r.address])),
-      (_) => false,
-    ))
+    for (final r in distinctPayments(open, (_) => false))
       OpenPayment(
         title: r.firstLabel,
         cents: r.cents,
@@ -308,9 +323,7 @@ List<PaymentEntry> livePaymentEntries(
 
   DateTime? paidOn(RegisteredPayment r) =>
       marks[PaymentMarks.key(r.address, r.id)];
-  final since = PaymentSince(
-    store.settings,
-  ).ensure(store.accounts().map((a) => a.address), now ?? DateTime.now());
+  final since = paymentSinceByAddress(store, now ?? DateTime.now());
   return [
     for (final r in distinctPayments(
       all,
@@ -357,7 +370,7 @@ List<PaymentEntry> livePaymentEntries(
               r.due,
               r.received,
               since[r.address],
-              confirmed: confirmedOn(r) != null,
+              confirmedOn: confirmedOn(r),
             ),
           ),
   ];

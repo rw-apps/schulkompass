@@ -723,8 +723,8 @@ void main() {
     test(
       'paymentIsLegacy: Frist, ohne Frist, bestätigt, nach dem Verbinden',
       () {
-        bool legacy(DateTime? due, DateTime? rec, {bool confirmed = false}) =>
-            paymentIsLegacy(due, rec, since, confirmed: confirmed);
+        bool legacy(DateTime? due, DateTime? rec, {DateTime? confirmed}) =>
+            paymentIsLegacy(due, rec, since, confirmedOn: confirmed);
         // Frist läuft noch bzw. höchstens 4 Wochen vorbei: weiter offen.
         expect(legacy(DateTime(2027, 2, 1), DateTime(2027, 1, 2)), isFalse);
         expect(legacy(DateTime(2026, 12, 15), DateTime(2026, 12, 1)), isFalse);
@@ -736,12 +736,29 @@ void main() {
         expect(legacy(null, DateTime(2026, 11, 1)), isTrue);
         // Schon bestätigt: Archiv, gleich wie alt.
         expect(
-          legacy(DateTime(2027, 2, 1), DateTime(2027, 1, 5), confirmed: true),
+          legacy(
+            DateTime(2027, 2, 1),
+            DateTime(2027, 1, 5),
+            confirmed: DateTime(2027, 1, 10),
+          ),
           isTrue,
         );
         // Nach dem Verbinden eingegangen: nie Altfall.
         expect(legacy(DateTime(2026, 9, 1), DateTime(2027, 1, 13)), isFalse);
-        expect(legacy(null, DateTime(2027, 1, 13), confirmed: true), isFalse);
+        expect(
+          legacy(null, DateTime(2027, 1, 13), confirmed: DateTime(2027, 1, 14)),
+          isFalse,
+        );
+        // Erst nach dem Verbinden bestätigt: kein Altfall (erledigt, nicht
+        // gleich Archiv).
+        expect(
+          legacy(
+            DateTime(2027, 2, 1),
+            DateTime(2027, 1, 5),
+            confirmed: DateTime(2027, 1, 20),
+          ),
+          isFalse,
+        );
         expect(paymentIsLegacy(DateTime(2020, 1, 1), null, null), isFalse);
       },
     );
@@ -795,6 +812,98 @@ void main() {
           'neu',
           'erinnerung',
         });
+      },
+    );
+
+    test('zweite Adresse desselben Kindes später verbunden', () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'vater@example.org', 'rt');
+      await store.link(1, 'mutter@example.org', 'rt');
+      PaymentSince(s).set('vater@example.org', DateTime(2026, 10, 1));
+      PaymentSince(s).set('mutter@example.org', DateTime(2026, 12, 9));
+      final now = DateTime(2026, 12, 9, 12);
+      for (final a in ['vater@example.org', 'mutter@example.org']) {
+        PaymentRegister(s).put(
+          a,
+          'x-$a',
+          linked: true,
+          items: const [PaymentItem('Ausflug', 1500)],
+          cents: 1500,
+          due: DateTime(2026, 10, 15),
+          received: DateTime(2026, 10, 1),
+          now: now,
+        );
+      }
+      final e = livePaymentEntries(de, store, const [], now: now);
+      expect(paymentsNeedingAttention(e), 1);
+      expect(todayPayments(store, 1, now).length, 1);
+    });
+
+    test(
+      'gemischte Gruppe: Altfall rückt nicht vor die neue Zahlung',
+      () async {
+        final s = memSettings();
+        final store = MailStore(s, secrets: MemorySecretStore());
+        await store.link(1, 'a@example.org', 'rt');
+        PaymentSince(s).set('a@example.org', DateTime(2026, 12, 1));
+        final now = DateTime(2026, 12, 20, 9);
+        final reg = PaymentRegister(s);
+        reg.put(
+          'a@example.org',
+          'alt',
+          linked: true,
+          items: const [PaymentItem('Kopiergeld', 1200)],
+          cents: 1200,
+          due: DateTime(2026, 9, 1),
+          received: DateTime(2026, 8, 20),
+          now: now,
+        );
+        reg.put(
+          'a@example.org',
+          'neu',
+          linked: true,
+          items: const [PaymentItem('Werkstoff', 1200)],
+          cents: 1200,
+          due: null,
+          received: DateTime(2026, 12, 10),
+          now: now,
+        );
+        PaymentReceipts(s).put(
+          'a@example.org',
+          'r1',
+          linked: true,
+          cents: 1200,
+          received: DateTime(2026, 12, 15),
+          messageId: 'm1',
+          now: now,
+        );
+        final e = livePaymentEntries(de, store, const [], now: now);
+        expect(
+          paymentsNeedingAttention(e),
+          todayPayments(store, 1, now).length,
+        );
+        expect(todayPayments(store, 1, now).map((p) => p.id), ['neu']);
+      },
+    );
+
+    test(
+      'link setzt den Tag, auch beim Wechsel von Schüler- zu Elternadresse',
+      () async {
+        final s = memSettings();
+        final store = MailStore(s, secrets: MemorySecretStore());
+        await store.link(1, 'kind@example.org', 'rt', student: true);
+        PaymentSince(s).set('kind@example.org', DateTime(2026, 1, 1));
+        await store.link(2, 'kind@example.org', 'rt', student: false);
+        final t = DateTime.now();
+        expect(
+          PaymentSince(s).of('kind@example.org'),
+          DateTime(t.year, t.month, t.day),
+        );
+        // Erneute Anmeldung derselben Elternadresse lässt den Tag.
+        PaymentSince(s).set('kind@example.org', DateTime(2026, 1, 1));
+        await store.link(2, 'kind@example.org', 'rt2');
+        expect(PaymentSince(s).of('kind@example.org'), DateTime(2026, 1, 1));
       },
     );
 

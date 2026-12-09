@@ -523,36 +523,41 @@ class PaymentSince {
 /// Altfall (Abnahme 09.12.26): Die Mail lag schon beim Verbinden ([since])
 /// im Postfach (Eingang am Tag des Verbindens oder früher; ohne Eingang
 /// ebenso) und ihre Frist liegt mehr als [paymentLegacyDays] Tage davor –
-/// ohne Frist ihr Eingang. Mit [confirmed] auch jede schon bestätigte Mail
-/// von vorher (Wunsch 09.12.26: bestätigte gleich ins Archiv).
+/// ohne Frist ihr Eingang. Mit [confirmedOn] bis zum Tag des Verbindens
+/// auch jede schon bestätigte Mail von vorher (Wunsch 09.12.26: bestätigte
+/// gleich ins Archiv).
 ///
 /// Ein Altfall steht weder auf „Heute“ noch unter „Ohne Bestätigung“,
 /// sondern im Archiv mit „vor dem Verbinden“. Die Zahlung selbst bleibt
 /// erreichbar: Kommt nach dem Verbinden eine Erinnerung oder dieselbe
 /// Forderung erneut, ist diese Mail kein Altfall und steht wieder da.
 /// Grenze: Der Eingang ist nur als Tag gespeichert; eine Mail, die am Tag
-/// des Verbindens nach dem Verbinden kam, gilt als „vorher“ – mit einer
-/// so frischen Frist ist sie dennoch kein Altfall.
+/// des Verbindens nach dem Verbinden kam, gilt als „vorher“. Eine
+/// Erinnerung mit neuer Frist ist trotzdem kein Altfall; schickt die
+/// Schule genau an diesem Tag eine Forderung mit der alten, über 4 Wochen
+/// zurückliegenden Frist erneut, bleibt sie im Archiv.
 bool paymentIsLegacy(
   DateTime? due,
   DateTime? received,
   DateTime? since, {
-  bool confirmed = false,
+  DateTime? confirmedOn,
 }) {
   if (since == null) return false;
   final start = DateTime(since.year, since.month, since.day);
-  if (received != null &&
-      DateTime(received.year, received.month, received.day).isAfter(start)) {
-    return false;
-  }
-  if (confirmed) return true;
+  DateTime day(DateTime d) => DateTime(d.year, d.month, d.day);
+  if (received != null && day(received).isAfter(start)) return false;
+  // Nur eine Bestätigung bis zum Tag des Verbindens: Eine spätere gehört zu
+  // einer Zahlung, die zu Recht auf „Heute“ stand – sie kommt unter
+  // „Bestätigt oder markiert“, nicht gleich ins Archiv (Nachprüfung
+  // 09.12.26).
+  if (confirmedOn != null && !day(confirmedOn).isAfter(start)) return true;
   final limit = DateTime(
     since.year,
     since.month,
     since.day - paymentLegacyDays,
   );
-  final day = due ?? received;
-  return day != null && day.isBefore(limit);
+  final ref = due ?? received;
+  return ref != null && ref.isBefore(limit);
 }
 
 // ---- Liste der erkannten Zahlungen ---------------------------------------
@@ -1321,8 +1326,10 @@ List<RegisteredPayment> possiblyOpenPayments(
   DateTime? now,
   String Function(String address)? owner,
   bool Function(String address)? active,
+  bool Function(RegisteredPayment)? legacy,
 }) {
   final n = now ?? DateTime.now();
+  bool old(RegisteredPayment r) => legacy?.call(r) ?? false;
   final today = DateTime(n.year, n.month, n.day);
   String ownerOf(String a) => owner?.call(a) ?? a;
   String identity(RegisteredPayment r) =>
@@ -1353,7 +1360,15 @@ List<RegisteredPayment> possiblyOpenPayments(
   for (final members in byPayment.values) {
     if (members.any(done)) continue;
     if (members.any((m) => markedIds.contains(identity(m)))) continue;
-    final rep = members.reduce(
+    // Altfälle ([legacy], paymentIsLegacy) vertreten keine Zahlung: Besteht
+    // sie nur aus solchen, fällt sie weg; sonst vertritt die neueste Mail
+    // von nach dem Verbinden (Erinnerung). Hier statt danach, damit weder
+    // eine Gruppe noch die Auswahl der Kopie (firstAddress) einen Altfall
+    // zulässt und dafür eine offene Mail verdrängt (Nachprüfung 09.12.26).
+    // Für Bestätigungen, Kopien und Marken zählen Altfälle weiter mit.
+    final fresh = members.where((m) => !old(m)).toList();
+    if (fresh.isEmpty) continue;
+    final rep = fresh.reduce(
       (a, b) =>
           (b.received?.isAfter(a.received ?? DateTime(0)) ?? false) ? b : a,
     );
