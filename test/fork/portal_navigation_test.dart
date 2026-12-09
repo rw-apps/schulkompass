@@ -68,7 +68,9 @@ void main() {
     // (Nachprüfung 9555).
     expect(nav('data:image/svg+xml ,<svg/>'), PortalNav.block);
     expect(nav('data:image/svg+xml%20,<svg/>'), PortalNav.block);
-    // Uri.parse lehnt diese ab; WebUri reicht sie roh weiter.
+    // Uri.parse lehnt diese ab; in der App kommen sie als ungültige WebUri
+    // ohne Schema an und fallen auf das abschließende „sperren“. Hier über
+    // den Konstruktor: dataMimeType sperrt sie ebenso.
     for (final path in [
       'text/html;a,<p>x',
       'text/html;base64;x=y,PHA+',
@@ -81,6 +83,16 @@ void main() {
       );
     }
     expect(nav('data:image/png;base64,iVBO'), PortalNav.stay);
+    // Office-Exporte (openxmlformats enthält „xml“) gehen durch.
+    expect(
+      nav(
+        'data:application/vnd.openxmlformats-officedocument.spreadsheetml'
+        '.sheet;base64,UEsD',
+      ),
+      PortalNav.stay,
+    );
+    expect(nav('data:application/xml,<x/>'), PortalNav.block);
+    expect(nav('data:application/atom+xml,<x/>'), PortalNav.block);
     // Fremde Seite aus einem neuen Fenster: Videokonferenz an den Browser.
     expect(
       portalNavigation(

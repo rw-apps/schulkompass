@@ -356,4 +356,42 @@ void main() {
     PaymentRegister(s).remove(a, 'alt');
     expect(report('R1', store, now), isEmpty);
   });
+
+  test(
+    'Mailansicht: Original einer neuen Erinnerung bleibt in der Gruppe',
+    () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, a, 'rt');
+      PaymentSince(s).set(a, DateTime(2026, 12, 1));
+      final now = DateTime(2026, 12, 20, 9);
+      put(
+        s,
+        a,
+        'alt',
+        'Kopiergeld',
+        1200,
+        DateTime(2026, 10, 1),
+        DateTime(2026, 9, 20),
+        now,
+      );
+      put(
+        s,
+        a,
+        'eri',
+        'Kopiergeld',
+        1200,
+        DateTime(2026, 10, 15),
+        DateTime(2026, 12, 5),
+        now,
+        subject: 'Zahlungserinnerung',
+      );
+      put(s, a, 'neu', 'Werkstoff', 1200, null, DateTime(2026, 12, 2), now);
+      rcpt(s, a, 'r1', 1200, DateTime(2026, 12, 15), now);
+      final c = paymentConfirmation(store, a, 'alt', now: now);
+      final c2 = paymentConfirmation(store, a, 'eri', now: now);
+      expect(c.group, c2.group);
+      expect(c.confirmedOn, c2.confirmedOn);
+    },
+  );
 }

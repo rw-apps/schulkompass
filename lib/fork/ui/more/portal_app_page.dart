@@ -1117,14 +1117,19 @@ PortalNav portalNavigation(
   // Video – harmlos). Der Typ wird selbst gelesen und getrimmt: Uri.data
   // wirft bei kaputten Parametern („text/html;a“), und ein Leerzeichen am
   // Ende („image/svg+xml “) entfernt Chromium (Nachprüfung 9555). Zweites
-  // Tor: alles mit html/xml/svg im Namen bleibt gesperrt.
+  // Tor: html, svg, xsl und XML-Typen bleiben gesperrt.
   if (u.scheme == 'data') {
     if (!mainFrame) return PortalNav.stay;
     final mime = dataMimeType(u);
+    // XML gezielt (Nachprüfung 9555): „openxmlformats“ (.xlsx, .docx)
+    // enthält „xml“, ist aber ein Download; jedes …/xml und …+xml stellt
+    // Blink als Dokument dar.
     if (mime == null ||
         mime.contains('html') ||
-        mime.contains('xml') ||
-        mime.contains('svg')) {
+        mime.contains('svg') ||
+        mime.contains('xsl') ||
+        mime.endsWith('/xml') ||
+        mime.endsWith('+xml')) {
       return PortalNav.block;
     }
     final ok =

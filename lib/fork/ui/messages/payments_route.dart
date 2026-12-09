@@ -236,11 +236,35 @@ Map<String, DateTime> paymentSinceByAddress(MailStore store, DateTime now) =>
       paymentIsLegacy(r.due, r.received, since[r.address]);
   final withRemoved = reg.entries(now: now, withRemoved: true);
   final groupLegacy = paymentGroupLegacy(withRemoved, match, old);
-  final self = withRemoved
-      .where((r) => r.address == address && r.id == id)
-      .firstOrNull;
-  final legacy = self != null && old(self);
-  final g = match.groups[k];
+  // Altfall je Zahlung wie paymentGroupLegacy: nur, wenn alle Mails
+  // derselben Zahlung (Aufforderung und Erinnerung) Altfälle sind
+  // (Nachprüfung 9555: das Original einer neuen Erinnerung zeigte sonst
+  // „Als bezahlt markieren“ ohne Gruppenhinweis).
+  final pay = match.paymentOf[k] ?? k;
+  final mine = [
+    for (final r in withRemoved)
+      if ((match.paymentOf[PaymentMarks.key(r.address, r.id)] ??
+              PaymentMarks.key(r.address, r.id)) ==
+          pay)
+        r,
+  ];
+  final legacy = mine.isNotEmpty && mine.every(old);
+  // Ohne eigene Gruppe die einer gleichen Kopie an einer anderen Adresse
+  // desselben Kindes (wie confirmedByCopy): Sonst zeigte die Kopie an der
+  // zweiten Adresse keine Bestätigung, wo die Übersicht „bestätigt“ zeigt
+  // (Nachprüfung 9555). Grenze: Bei mehreren solchen Kopien gilt die erste.
+  final self = mine.where((r) => r.address == address && r.id == id);
+  final g =
+      match.groups[k] ??
+      [
+        for (final s in self)
+          for (final r in withRemoved)
+            if (r.address != address &&
+                (keys[r.address] ?? r.address) == (keys[address] ?? address) &&
+                paymentIdentity(r, keys[r.address] ?? r.address) ==
+                    paymentIdentity(s, keys[address] ?? address))
+              ?match.groups[PaymentMarks.key(r.address, r.id)],
+      ].firstOrNull;
   final on =
       match.confirmed[k] ??
       confirmedByCopy(reg.entries(now: now), match, (a) => keys[a] ?? a)[k] ??
@@ -374,14 +398,15 @@ List<PaymentEntry> livePaymentEntries(
       // possiblyOpenPayments, das Altfälle nie vertreten lässt.
       prefer: (r) {
         final k = PaymentMarks.key(r.address, r.id);
-        final rank = paidOn(r) != null
-            ? 3
-            : confirmedOn(r) != null
-            ? 2
-            : match.groups.containsKey(k)
-            ? 1
-            : 0;
-        return rank * 2 + (old(r) ? 0 : 1);
+        // Markiert und bestätigt vor allem; sonst eine Mail, die kein
+        // Altfall ist, vor einem Gruppenmitglied, das einer ist
+        // (Nachprüfung 9555: eine neu geschickte Kopie an der zweiten
+        // Adresse stand auf „Heute“, die Übersicht zeigte nur den Altfall
+        // im Archiv).
+        if (paidOn(r) != null) return 6;
+        if (confirmedOn(r) != null) return 4;
+        final group = match.groups.containsKey(k) ? 1 : 0;
+        return old(r) ? group : 2 + group;
       },
       // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
       // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter

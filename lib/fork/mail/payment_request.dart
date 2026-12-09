@@ -547,10 +547,16 @@ class PaymentSince {
 /// (mail_notify.dart), damit beide dieselben Altfälle sehen (Nachprüfung
 /// 9555: die Fristzeile der Meldung kannte die Altfall-Regel nicht).
 ///
-/// [write] false (Hintergrund, mail_notify.dart): nur lesen, fehlende Tage
-/// nicht setzen – sonst schrieb ein zweites Isolate denselben Schlüssel
-/// (Nachprüfung 9555). Eine Adresse ohne Tag hat dort dann keine Altfälle,
-/// bis die Oberfläche oder die Suche (syncPayments) ihn setzt.
+/// [write] false (Benachrichtigung, mail_notify.dart): nur lesen, fehlende
+/// Tage nicht setzen (Nachprüfung 9555). Eine Adresse ohne Tag hat dort
+/// dann keine Altfälle, bis die Oberfläche oder die Suche (syncPayments)
+/// ihn setzt. Grenze: syncPayments setzt ihn auch im Hintergrund-Isolate
+/// (PaymentSince.ensure); schreiben App und Hintergrund gleichzeitig,
+/// kann ein frisch gesetzter Tag verloren gehen und wird beim nächsten
+/// Lauf mit dem dann aktuellen Tag neu gesetzt; Mails bis dahin gelten
+/// dann als „vor dem Verbinden“, es können also einzelne Zahlungen mehr als
+/// Altfall ins Archiv rutschen. Sehr selten (beide müssten im selben
+/// Augenblick den ersten Tag einer Adresse setzen).
 Map<String, DateTime> paymentSinceFor(
   TypedSettings settings,
   List<String> parents,
