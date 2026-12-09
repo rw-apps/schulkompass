@@ -172,7 +172,6 @@
   "portalShort": "Schulportal",
   "portalInBrowser": "Schulportal im Browser",
   "settings": "Einstellungen",
-  "settingsDetail": "Konto, Benachrichtigungen, Darstellung, Datenschutz",
   "invalidUrl": "Das sieht nicht nach einer Web-Adresse aus.",
   "mensaDialogTitle": "Bestellseite der Mensa",
   "mensaDialogText": "Adresse der Seite, auf der ihr das Essen bestellt – am besten die Anmeldeseite. Die App öffnet sie selbst und bleibt dort angemeldet; eine Woche in der Adresse (…/2025/35/) ersetzt sie durch die aktuelle Bestellwoche.",

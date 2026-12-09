@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9553** – „Mehr“: Schulportal und Einstellungen oben
+
+- „Schulportal“ (im Browser öffnen) und das Zahnrad für die Einstellungen stehen jetzt in der Kopfzeile neben „Mehr“ statt als Zeilen in der Liste – die Liste rückt nach oben.
+
 **4.1.0+9552** – Einstellungen aufgeräumt
 
 - Der Abschnitt „Daten“ entfällt: „Zwischen Geräten übertragen“ steht jetzt bei den Kindern unter „Konto wechseln oder hinzufügen“, „Termine abonnieren“ bei den Benachrichtigungen.

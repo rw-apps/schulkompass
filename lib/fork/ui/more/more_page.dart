@@ -44,7 +44,8 @@ class MoreSection {
   final List<MoreEntry> entries;
 }
 
-/// Bereich „Mehr“: Dienste und Aktionen; Einstellungen als eigener Eintrag.
+/// Bereich „Mehr“: Dienste und Aktionen; Schulportal und Einstellungen als
+/// Knöpfe in der Kopfzeile.
 class MorePage extends StatelessWidget {
   const MorePage({
     super.key,
@@ -52,7 +53,6 @@ class MorePage extends StatelessWidget {
     this.sections = const [],
     this.onPortal,
     this.onSettings,
-    this.portalAsPill = true,
   });
 
   final List<MoreEntry> entries;
@@ -63,10 +63,6 @@ class MorePage extends StatelessWidget {
   /// Knopf (Demo, Vorschau).
   final VoidCallback? onPortal;
   final VoidCallback? onSettings;
-
-  /// Schulportal als Knopf mit Wort („Schulportal“) statt nur Symbol –
-  /// Entwurf, Variante je nach Abnahme.
-  final bool portalAsPill;
 
   /// Angebote der Schule je Rubrik: eine Zeile je Rubrik, die Angebote auf
   /// einer Unterseite. Ursache (Rückmeldung 14.11.26 zum Entwurf als Liste
@@ -84,19 +80,16 @@ class MorePage extends StatelessWidget {
         Row(
           children: [
             Expanded(child: Text(t.navMore, style: k.pageTitle)),
+            // Schulportal mit Wort, nicht nur Symbol (Entwurf A, Abnahme
+            // 09.12.26): Das Symbol allein erklärt sich nicht, das Zahnrad
+            // schon.
             if (onPortal case final portal?)
-              portalAsPill
-                  ? _HeaderPill(
-                      icon: Icons.open_in_browser,
-                      label: t.portalShort,
-                      tooltip: t.portalInBrowser,
-                      onTap: portal,
-                    )
-                  : _HeaderRound(
-                      icon: Icons.open_in_browser,
-                      tooltip: t.portalInBrowser,
-                      onTap: portal,
-                    ),
+              _HeaderPill(
+                icon: Icons.open_in_browser,
+                label: t.portalShort,
+                tooltip: t.portalInBrowser,
+                onTap: portal,
+              ),
             if (onSettings case final settings?) ...[
               const SizedBox(width: Sp.s),
               _HeaderRound(

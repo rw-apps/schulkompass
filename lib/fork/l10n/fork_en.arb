@@ -52,7 +52,6 @@
   "portalShort": "School portal",
   "portalInBrowser": "Schulportal in the browser",
   "settings": "Settings",
-  "settingsDetail": "Account, notifications, appearance, privacy",
   "invalidUrl": "That doesn't look like a web address.",
   "mensaDialogTitle": "Canteen order page",
   "mensaDialogText": "Address of the page where you order meals – ideally the login page. The app opens it itself and stays logged in there; a week in the address (…/2025/35/) is replaced with the current order week.",

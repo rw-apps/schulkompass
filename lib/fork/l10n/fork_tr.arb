@@ -52,7 +52,6 @@
   "portalShort": "Okul portalı",
   "portalInBrowser": "Tarayıcıda Schulportal",
   "settings": "Ayarlar",
-  "settingsDetail": "Hesap, bildirimler, görünüm, gizlilik",
   "invalidUrl": "Bu bir web adresine benzemiyor.",
   "mensaDialogTitle": "Yemekhane sipariş sayfası",
   "mensaDialogText": "Yemek siparişi verdiğiniz sayfanın adresi – tercihen giriş sayfası. Uygulama sayfayı kendisi açar ve orada oturumu açık tutar; adresteki hafta (…/2025/35/) güncel sipariş haftasıyla değiştirilir.",

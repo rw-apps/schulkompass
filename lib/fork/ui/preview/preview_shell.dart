@@ -496,19 +496,8 @@ class _PreviewShellState extends State<PreviewShell> {
           label: t.learningPlatform,
           onTap: () => _goOld(SettingsDeepLinks.moodle),
         ),
-      MoreEntry(
-        icon: Icons.open_in_browser,
-        label: t.portalInBrowser,
-        onTap: () => openLanisDefinition.action?.call(context),
-      ),
-      MoreEntry(
-        icon: Icons.settings_outlined,
-        label: t.settings,
-        detail: t.settingsDetail,
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const ForkSettingsPage()),
-        ),
-      ),
+      // Schulportal im Browser und Einstellungen stehen seit 9553 in der
+      // Kopfzeile (MorePage.onPortal/onSettings, Wunsch 09.12.26).
     ];
   }
 
@@ -555,6 +544,10 @@ class _PreviewShellState extends State<PreviewShell> {
         child: ListenableBuilder(
           listenable: Listenable.merge([paymentRevision, mailRevision]),
           builder: (c, _) => MorePage(
+            onPortal: () => openLanisDefinition.action?.call(c),
+            onSettings: () => Navigator.of(c).push(
+              MaterialPageRoute<void>(builder: (_) => const ForkSettingsPage()),
+            ),
             entries: _liveEntries(c, LiveData.of(c)),
             sections: _schoolSections(c, LiveData.of(c)),
           ),
