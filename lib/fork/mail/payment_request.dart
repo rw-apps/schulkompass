@@ -383,20 +383,28 @@ bool paymentSenderAuthentic(
       .where((h) => h.name.toLowerCase() == 'authentication-results')
       .firstOrNull;
   if (top == null) return false;
-  final v = top.value.toLowerCase();
-  final dmarc = RegExp(
-    r'(?:^|[;\s])dmarc=pass\b[^;]*?header\.from=([a-z0-9.-]+)',
-  ).firstMatch(v);
-  // Dazu die Unterschrift genau dieser Domain (DKIM) in derselben Zeile.
-  // Ursache: DMARC besteht auch über SPF allein, und die Domain versendet
-  // über einen gemeinsam genutzten Hoster (Nachprüfung 9556). Beleg: Die
-  // echten Zahlungsmails tragen „dkim=pass … header.d=<Domain>“ (Kopfzeilen
-  // einer echten Mail, 09.12.26, nicht im Repo). Grenze: Bricht eine
+  // Kommentare in Klammern entfernen, an „;“ teilen: Nur Angaben, die
+  // selbst mit „dmarc=pass“ bzw. „dkim=pass“ beginnen, zählen, und die
+  // Domain muss als ganzes Wort folgen (Nachprüfung 9556: sonst passte
+  // Text aus einem Kommentar oder „…de_x“). Mehrere DKIM-Unterschriften:
+  // eine passende genügt.
+  final clauses = top.value
+      .toLowerCase()
+      .replaceAll(RegExp(r'\([^)]*\)'), ' ')
+      .split(';')
+      .map((c) => c.trim());
+  bool has(String method, String key) => clauses.any(
+    (c) =>
+        RegExp('^$method=pass\\b').hasMatch(c) &&
+        RegExp('(?:^|\\s)$key=${RegExp.escape(domain)}(?=\\s|\$)').hasMatch(c),
+  );
+  // Dazu die Unterschrift genau dieser Domain (DKIM). Ursache: DMARC
+  // besteht auch über SPF allein, und die Domain versendet über einen
+  // gemeinsam genutzten Hoster (Nachprüfung 9556). Beleg: Die echten
+  // Zahlungsmails tragen „dkim=pass … header.d=Domain“ (Kopfzeilen einer
+  // echten Mail, 09.12.26, nicht im Repo). Grenze: Bricht eine
   // Weiterleitung die Unterschrift, erscheint die Warnung.
-  final dkim = RegExp(
-    r'(?:^|[;\s])dkim=pass\b[^;]*?header\.d=([a-z0-9.-]+)',
-  ).firstMatch(v);
-  return dmarc?.group(1) == domain && dkim?.group(1) == domain;
+  return has('dmarc', 'header\\.from') && has('dkim', 'header\\.d');
 }
 
 PaymentRequest? parsePaymentRequest(String subject, String body) {
@@ -1062,9 +1070,6 @@ class PaymentRegister {
       // Absender geprüft (paymentSenderAuthentic); null = noch offen, dann
       // bleibt ein früheres Ergebnis.
       's': ?(trusted ?? old?['s']),
-      // Eingetragen mit Absenderprüfung (seit 9556); fehlt bei Einträgen von
-      // vorher (PaymentReceipts.markGone unterscheidet daran).
-      'g': ?(old == null || old['g'] == true ? true : null),
     };
     if (old != null && !full && oldFull) {
       v['l'] = old['l'];

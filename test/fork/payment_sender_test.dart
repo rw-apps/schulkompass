@@ -53,6 +53,48 @@ void main() {
     );
   });
 
+  test('Angaben nur am Anfang eines Abschnitts, Domain als ganzes Wort, '
+      'eine passende Unterschrift genügt (Nachprüfung 9556)', () {
+    List<({String name, String value})> one(String v) => [
+      (name: 'Authentication-Results', value: v),
+    ];
+    // Zweite Unterschrift des Hosters vorn: trotzdem echt.
+    expect(
+      paymentSenderAuthentic(
+        from,
+        one(
+          'dkim=pass header.d=hoster.example; dkim=pass '
+          'header.d=schulmanager-mail1.de;dmarc=pass '
+          'header.from=schulmanager-mail1.de',
+        ),
+      ),
+      isTrue,
+    );
+    // Vorgetäuscht im Kommentar eines anderen Abschnitts.
+    expect(
+      paymentSenderAuthentic(
+        from,
+        one(
+          'spf=pass (x dkim=pass header.d=schulmanager-mail1.de) '
+          'smtp.mailfrom=x.example; dkim=none;dmarc=pass '
+          'header.from=schulmanager-mail1.de',
+        ),
+      ),
+      isFalse,
+    );
+    // Domain mit Anhängsel.
+    expect(
+      paymentSenderAuthentic(
+        from,
+        one(
+          'dkim=pass header.d=schulmanager-mail1.de_x;dmarc=pass '
+          'header.from=schulmanager-mail1.de',
+        ),
+      ),
+      isFalse,
+    );
+  });
+
   test('ohne DKIM der Domain nicht echt, auch bei DMARC pass', () {
     expect(
       paymentSenderAuthentic(from, [

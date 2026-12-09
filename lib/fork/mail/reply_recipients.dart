@@ -127,9 +127,20 @@ String? replyElsewhere(
   final replyKeys = {for (final r in d.replyTo) r.key};
   final home = dom(from.address);
   final mine = dom(own);
+  // Eigene Domain, genau eine Ebene darüber (mindestens zwei Ebenen, sonst
+  // gälte „co.uk“ oder „de“) oder darunter. Nicht beliebig weit hinauf
+  // (Nachprüfung 9556). Grenze: Teilen sich viele Schulen eine Domain (Land,
+  // Träger), fehlt der Hinweis für Antworten innerhalb dieser Domain; die
+  // App meldet sich nur mit Schul- und Firmenkonten an (organizations),
+  // Freemail-Domains kommen als eigenes Postfach nicht vor.
+  final parent = mine.contains('.')
+      ? mine.substring(mine.indexOf('.') + 1)
+      : '';
   bool ownSchool(String x) =>
       x.isNotEmpty &&
-      (x == mine || mine.endsWith('.$x') || x.endsWith('.$mine'));
+      (x == mine ||
+          (x == parent && parent.contains('.')) ||
+          x.endsWith('.$mine'));
   for (final r in chosen) {
     final x = dom(r.address);
     if (replyKeys.contains(r.key) && x != home && !ownSchool(x)) {

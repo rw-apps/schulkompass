@@ -818,6 +818,28 @@ void main() {
         replyTo: const [same],
       );
       expect(replyElsewhere(sm, [same], own: own), isNull);
+      // Nicht beliebig weit hinauf: eine bloße Endung zählt nicht.
+      const tld = MailRecipient('x', 'a@example');
+      expect(
+        replyElsewhere(
+          MailDetail(
+            id: 'm',
+            subject: 's',
+            from: 'v',
+            to: const [],
+            cc: const [],
+            received: null,
+            body: '',
+            read: true,
+            attachments: const [],
+            fromRecipient: const MailRecipient('v', 'v@schule.example'),
+            replyTo: const [tld],
+          ),
+          [tld],
+          own: own,
+        ),
+        'v@schule.example',
+      );
     });
 
     test('eigene Mail (Gesendet): an die ursprünglichen Empfänger, direkt', () {

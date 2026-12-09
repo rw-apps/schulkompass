@@ -125,13 +125,15 @@ Future<void> _relaunch({DemoChoice? demo}) async {
   // update_check.dart, Prüfbefund 19.11.26.
   UpdateCheck.instance.reset();
   if (demo == null) leaveDemo();
-  // „Im App-Wechsler verbergen“ der echten bzw. der Demo-Einstellung neu
-  // anwenden (App._privacyApplied; Nachprüfung 9556: sonst blieb ein in
-  // der Demo geänderter Schalter bis zum Neustart wirksam).
-  App._privacyApplied = false;
   final overrides = demo == null
       ? await bootstrapLanisClient()
       : await bootstrapDemoClient(demo);
+  // „Im App-Wechsler verbergen“ der echten bzw. der Demo-Einstellung neu
+  // anwenden (App._privacyApplied; Nachprüfung 9556: sonst blieb ein in
+  // der Demo geänderter Schalter bis zum Neustart wirksam). Erst direkt vor
+  // dem Neuaufbau: Baut die alte App vorher noch einmal, setzte sie das
+  // Flag sonst mit der alten Einstellung zurück.
+  App._privacyApplied = false;
   _run(overrides);
 }
 
