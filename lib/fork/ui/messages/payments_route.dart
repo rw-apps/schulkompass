@@ -332,15 +332,19 @@ List<PaymentEntry> livePaymentEntries(
       // Sonst vertrat eine spätere, ungruppierte Kopie (zweite Adresse, von
       // der Schule erneut geschickt) – Gruppe und Bestätigung fielen weg,
       // und die Übersicht zählte anders als „Heute“ (Nachprüfung 09.12.26).
+      // Innerhalb desselben Rangs eine Mail, die kein Altfall ist – wie
+      // possiblyOpenPayments, das Altfälle nie vertreten lässt.
       prefer: (r) {
         final k = PaymentMarks.key(r.address, r.id);
-        return paidOn(r) != null
+        final rank = paidOn(r) != null
             ? 3
             : confirmedOn(r) != null
             ? 2
             : match.groups.containsKey(k)
             ? 1
             : 0;
+        final fresh = !paymentIsLegacy(r.due, r.received, since[r.address]);
+        return rank * 2 + (fresh ? 1 : 0);
       },
       // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
       // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter
