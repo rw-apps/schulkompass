@@ -11,7 +11,8 @@ import 'package:lanis/fork/ui/messages/payments_page.dart';
 import 'package:lanis/fork/ui/messages/payments_route.dart';
 import 'package:liblanis/liblanis.dart';
 
-import 'mail_data_test.dart' show FakeAdapter, memSettings, tokenPath;
+import 'mail_data_test.dart'
+    show FakeAdapter, memSettings, schoolHeaders, schoolSender, tokenPath;
 
 // Erfundene Namen, Beträge, Adressen.
 final de = forkL10nFor('de');
@@ -470,6 +471,7 @@ void main() {
         'a@example.org',
         id,
         linked: true,
+        trusted: true,
         items: [PaymentItem('Posten $id', cents)],
         cents: cents,
         due: DateTime(2026, 12, 12),
@@ -481,6 +483,7 @@ void main() {
       'a@example.org',
       'e1',
       linked: true,
+      trusted: true,
       cents: 1200,
       received: DateTime(2026, 12, 2),
       now: now,
@@ -492,18 +495,43 @@ void main() {
     final s = memSettings();
     final r = PaymentReceipts(s);
     final now = DateTime(2026, 12, 5);
-    r.put('a', 'e0', linked: false, cents: 1, received: now, now: now);
-    r.put('a', 'e1', linked: true, cents: 1, received: null, now: now);
+    r.put(
+      'a',
+      'e0',
+      linked: false,
+      trusted: true,
+      cents: 1,
+      received: now,
+      now: now,
+    );
+    r.put(
+      'a',
+      'e1',
+      linked: true,
+      trusted: true,
+      cents: 1,
+      received: null,
+      now: now,
+    );
     r.put(
       'a',
       'e2',
       linked: true,
+      trusted: true,
       cents: 1,
       received: DateTime(2025, 1, 1),
       now: now,
     );
     expect(r.entries(now: now), isEmpty);
-    r.put('a', 'e3', linked: true, cents: 1200, received: now, now: now);
+    r.put(
+      'a',
+      'e3',
+      linked: true,
+      trusted: true,
+      cents: 1200,
+      received: now,
+      now: now,
+    );
     expect(r.entries(now: now).single.cents, 1200);
     final store = MailStore(s, secrets: MemorySecretStore());
     await store.link(1, 'a@example.org', 'rt');
@@ -511,6 +539,7 @@ void main() {
       'a@example.org',
       'e4',
       linked: true,
+      trusted: true,
       cents: 5,
       received: now,
       now: now,
@@ -528,6 +557,7 @@ void main() {
       'a',
       'e1',
       linked: true,
+      trusted: true,
       cents: 1200,
       received: now,
       messageId: mid,
@@ -538,6 +568,7 @@ void main() {
       'a',
       'e1-kopie',
       linked: true,
+      trusted: true,
       cents: 1200,
       received: now,
       messageId: mid,
@@ -553,6 +584,7 @@ void main() {
       'b',
       'e1',
       linked: true,
+      trusted: true,
       cents: 1200,
       received: now,
       messageId: mid,
@@ -560,8 +592,24 @@ void main() {
     );
     expect(r.entries(now: now).length, 2);
     // Ohne Message-ID kein Abgleich.
-    r.put('a', 'e3', linked: true, cents: 1200, received: now, now: now);
-    r.put('a', 'e4', linked: true, cents: 1200, received: now, now: now);
+    r.put(
+      'a',
+      'e3',
+      linked: true,
+      trusted: true,
+      cents: 1200,
+      received: now,
+      now: now,
+    );
+    r.put(
+      'a',
+      'e4',
+      linked: true,
+      trusted: true,
+      cents: 1200,
+      received: now,
+      now: now,
+    );
     expect(r.entries(now: now).length, 4);
   });
 
@@ -573,8 +621,8 @@ void main() {
     // Stand vor dem Abgleich: Original und Kopie, beide ohne 'm'.
     s.setString(
       paymentReceiptsKey,
-      '{"a|e1":{"c":1200,"r":"2026-12-04"},'
-      '"a|e1k":{"c":1200,"r":"2026-12-04"}}',
+      '{"a|e1":{"c":1200,"r":"2026-12-04","s":true},'
+      '"a|e1k":{"c":1200,"r":"2026-12-04","s":true}}',
     );
     final r = PaymentReceipts(s);
     expect(r.entries(now: now).length, 2);
@@ -583,6 +631,7 @@ void main() {
         'a',
         id,
         linked: true,
+        trusted: true,
         cents: 1200,
         received: DateTime(2026, 12, 4),
         messageId: mid,
@@ -595,6 +644,7 @@ void main() {
       'a',
       'e2',
       linked: true,
+      trusted: true,
       cents: 850,
       received: now,
       messageId: mid,
@@ -631,6 +681,7 @@ void main() {
         'a@example.org',
         id,
         linked: true,
+        trusted: true,
         items: [PaymentItem(label, cents)],
         cents: cents,
         due: DateTime(2026, 12, 7),
@@ -653,9 +704,7 @@ void main() {
             'subject': 'Überweisung eingegangen',
             'isRead': false,
             'receivedDateTime': '2026-12-04T08:00:00Z',
-            'from': {
-              'emailAddress': {'name': 'Musterschule'},
-            },
+            'from': schoolSender,
             'bodyPreview': receiptText,
           },
           {
@@ -663,9 +712,7 @@ void main() {
             'subject': 'Überweisung eingegangen',
             'isRead': false,
             'receivedDateTime': '2026-12-04T09:00:00Z',
-            'from': {
-              'emailAddress': {'name': 'Musterschule'},
-            },
+            'from': schoolSender,
             'bodyPreview': receiptText.replaceAll('12,00', '99,00'),
           },
           {
@@ -673,9 +720,7 @@ void main() {
             'subject': 'Zahlungserinnerung',
             'isRead': false,
             'receivedDateTime': '2026-12-04T10:00:00Z',
-            'from': {
-              'emailAddress': {'name': 'Musterschule'},
-            },
+            'from': schoolSender,
             'bodyPreview':
                 'Zahlungsaufforderung. ${request('Kopiergeld', '5,00')}',
           },

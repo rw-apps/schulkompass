@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/foundation.dart';
 
 import '../l10n/l10n.dart';
@@ -86,6 +87,9 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
           // Schüleradresse (linked false): auch in der Benachrichtigung
           // „E-Mail von …“ statt „Zahlung: …“ (MailStore.takesPayments).
           if (!linked) continue;
+          // Nur aus zugelassener Absender-Domain (paymentSenderAllowed);
+          // echt erst nach verifyPaymentSenders unten.
+          if (!paymentSenderAllowed(m.fromAddress)) continue;
           if (parsePaymentPreview(m.subject, m.preview) case final p?) {
             pays[m.id] = p;
             reg.put(
@@ -98,6 +102,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
               received: m.received,
               subject: m.subject,
               messageId: m.messageId,
+              trusted: null,
             );
           } else if (parsePaymentReceipt(m.subject, m.preview) case final c?) {
             receiptIds[m.id] = c;
@@ -108,10 +113,19 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
               cents: c,
               received: m.received,
               messageId: m.messageId,
+              trusted: null,
             );
           }
         }
         await sync;
+        // Absender der neuen Zahlungsmails prüfen, bevor die Meldung sie
+        // als „Zahlung“ nennt; nicht bestätigte bleiben „E-Mail von …“.
+        await verifyPaymentSenders(store, graph, a.address);
+        final trustedPays = {
+          for (final e in reg.entries(now: now, withRemoved: true))
+            if (e.address == a.address) e.id,
+        };
+        pays.removeWhere((id, _) => !trustedPays.contains(id));
         final all = reg.entries(now: now);
         // Mit ausgeblendeten: Die erste Aufforderung ist oft schon gelöscht,
         // wenn die Erinnerung kommt.
@@ -355,7 +369,57 @@ Future<bool> syncPayments(
     _syncRequests(store, graph, address),
     _syncReceipts(store, graph, address),
   ]);
-  return ok.every((x) => x);
+  final checked = await verifyPaymentSenders(store, graph, address);
+  return ok.every((x) => x) && checked;
+}
+
+/// Absender der noch ungeprüften Zahlungsmails und Bestätigungen dieser
+/// Adresse prüfen (MailGraph.paymentSenderVerified,
+/// paymentSenderAuthentic) und das Ergebnis eintragen. Erst danach zählen
+/// sie (PaymentRegister.entries, PaymentReceipts.entries). Ursache
+/// (Sicherheitsprüfung 09.12.26, Entscheidung Reinhard): Eine fremde Mail
+/// im Stil der Vorlage mit eigener IBAN wurde sonst zur Zahlungskarte.
+/// Je Mail eine Abfrage, nur einmal (das Ergebnis bleibt); höchstens
+/// [maxChecks] je Lauf, vier gleichzeitig. Eine gelöschte Mail (404) gilt
+/// als nicht bestätigt und bleibt verborgen. false, wenn eine Abfrage
+/// scheiterte (dann später noch einmal).
+Future<bool> verifyPaymentSenders(
+  MailStore store,
+  MailGraph graph,
+  String address, {
+  int maxChecks = 40,
+}) async {
+  final reg = PaymentRegister(store.settings);
+  final receipts = PaymentReceipts(store.settings);
+  final todo = [
+    for (final id in reg.unverifiedIds(address)) (id, true),
+    for (final id in receipts.unverifiedIds(address)) (id, false),
+  ].take(maxChecks).toList();
+  var ok = true;
+  for (var i = 0; i < todo.length; i += 4) {
+    await Future.wait([
+      for (final (id, request) in todo.skip(i).take(4))
+        graph
+            .paymentSenderVerified(address, id)
+            .timeout(const Duration(seconds: 10))
+            .then(
+              (v) => request
+                  ? reg.setTrusted(address, id, v)
+                  : receipts.setTrusted(address, id, v),
+              onError: (Object e) {
+                // Mail gelöscht: nicht mehr fragen, bleibt verborgen.
+                if (e is DioException && e.response?.statusCode == 404) {
+                  request
+                      ? reg.setTrusted(address, id, false)
+                      : receipts.setTrusted(address, id, false);
+                  return;
+                }
+                ok = false;
+              },
+            ),
+    ]);
+  }
+  return ok;
 }
 
 Future<bool> _syncRequests(
@@ -370,6 +434,7 @@ Future<bool> _syncRequests(
       reg.remove(address, id);
     }
     for (final m in r.found) {
+      if (!paymentSenderAllowed(m.fromAddress)) continue;
       final p = parsePaymentPreview(m.subject, m.preview);
       if (p == null) continue;
       reg.put(
@@ -382,6 +447,7 @@ Future<bool> _syncRequests(
         received: m.received,
         subject: m.subject,
         messageId: m.messageId,
+        trusted: null,
       );
     }
     return true;
@@ -408,6 +474,7 @@ Future<bool> _syncReceipts(
     if (!r.complete) return false;
     final receipts = PaymentReceipts(store.settings);
     for (final m in r.found) {
+      if (!paymentSenderAllowed(m.fromAddress)) continue;
       final c = parsePaymentReceipt(m.subject, m.preview);
       if (c == null) continue;
       receipts.put(
@@ -417,6 +484,7 @@ Future<bool> _syncReceipts(
         cents: c,
         received: m.received,
         messageId: m.messageId,
+        trusted: null,
       );
     }
     return true;

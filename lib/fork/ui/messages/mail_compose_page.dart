@@ -417,6 +417,14 @@ class _MailComposePageState extends ConsumerState<MailComposePage>
                       ),
                     const SizedBox(height: Sp.m),
                     _recipientRow(k, t, cc: false),
+                    if (widget.original case final o?)
+                      if (replyElsewhere(o, _chosen(_to)) case final from?) ...[
+                        const SizedBox(height: Sp.s),
+                        _ReplyWarning(
+                          title: t.replyElsewhereTitle,
+                          text: t.replyElsewhere(from),
+                        ),
+                      ],
                     if (_cc.isNotEmpty) ...[
                       const SizedBox(height: Sp.s),
                       _recipientRow(k, t, cc: true),
@@ -590,7 +598,13 @@ class _MailComposePageState extends ConsumerState<MailComposePage>
       text: chosen.isEmpty
           ? t.mailAddRecipientPlaceholder
           : chosen.map((r) => r.label).join(', '),
-      sub: l.isEmpty ? null : t.mailRecipientsSummary(chosen.length, l.length),
+      // Eine einzige Person: ihre Adresse statt „1 von 1“ (Absenderprüfung
+      // 09.12.26 – den Namen kann jeder frei setzen).
+      sub: l.isEmpty
+          ? null
+          : chosen.length == 1 && l.length == 1
+          ? chosen.single.address
+          : t.mailRecipientsSummary(chosen.length, l.length),
       muted: chosen.isEmpty,
       onTap: _sending ? null : () => _pick(cc: cc, adding: l.isEmpty),
     );
@@ -674,4 +688,48 @@ class _Dot extends StatelessWidget {
     height: Sz.dot,
     decoration: BoxDecoration(color: color, shape: BoxShape.circle),
   );
+}
+
+/// Hinweis „Andere Antwortadresse“ (replyElsewhere, Entwurf haertung,
+/// Abnahme 09.12.26).
+class _ReplyWarning extends StatelessWidget {
+  const _ReplyWarning({required this.title, required this.text});
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final tone = k.p.change;
+    return Container(
+      padding: const EdgeInsets.all(Sp.m),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(Rad.signal),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: Sp.xxs, right: Sp.s),
+            child: Icon(
+              Icons.alternate_email,
+              size: Sz.iconSmall,
+              color: tone.ink,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: k.boxStrong(tone)),
+                const SizedBox(height: Sp.xxs),
+                Text(text, style: k.boxText(tone)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -28,6 +28,26 @@ TypedSettings memSettings() {
 }
 
 /// Antwortet je Pfad mit vorgegebenem JSON; merkt sich die Anfragen.
+/// Absender einer echten Zahlungsmail (Schulmanager) und die Kopfzeile, mit
+/// der Microsoft sie als echt vermerkt (paymentSenderAuthentic).
+const schoolSender = {
+  'emailAddress': {
+    'name': 'Musterschule via Schulmanager Online',
+    'address': 'mail@schulmanager-mail1.de',
+  },
+};
+const schoolHeaders = [
+  {'name': 'Received', 'value': 'from x by y'},
+  {
+    'name': 'Authentication-Results',
+    'value':
+        'spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=schulmanager-mail1.de; '
+        'dkim=pass (signature was verified) header.d=schulmanager-mail1.de;'
+        'dmarc=pass action=none header.from=schulmanager-mail1.de;'
+        'compauth=pass reason=100',
+  },
+];
+
 class FakeAdapter implements HttpClientAdapter {
   FakeAdapter(this.routes);
   final Map<String, Object Function(RequestOptions)> routes;
@@ -42,6 +62,22 @@ class FakeAdapter implements HttpClientAdapter {
     calls.add(o);
     final key = '${o.method} ${o.uri.path}';
     final h = routes[key];
+    // Absenderprüfung der Zahlungsmails (MailGraph.paymentSenderVerified):
+    // ohne eigene Route der echte Schulmanager.
+    if (h == null &&
+        o.method == 'GET' &&
+        o.uri.queryParameters[r'$select'] == 'from,internetMessageHeaders') {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'from': schoolSender,
+          'internetMessageHeaders': schoolHeaders,
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
     if (h == null) {
       return ResponseBody.fromString(
         '{"error":{"code":"nf"}}',
@@ -735,6 +771,34 @@ void main() {
       expect(r.to[1].selected, isFalse);
       expect(r.to[1].likelyList, isTrue);
       expect(r.cc.single.selected, isFalse);
+    });
+
+    test('Antwortadresse einer anderen Domain wird erkannt '
+        '(Sicherheitsprüfung 09.12.26)', () {
+      MailDetail d(List<MailRecipient> replyTo) => MailDetail(
+        id: 'm',
+        subject: 's',
+        from: 'Verwaltung',
+        to: const [],
+        cc: const [],
+        received: null,
+        body: '',
+        read: true,
+        attachments: const [],
+        fromRecipient: const MailRecipient(
+          'Verwaltung',
+          'verwaltung@schule.example',
+        ),
+        replyTo: replyTo,
+      );
+      const other = MailRecipient(
+        'Sekretariat',
+        'sekretariat@schul-post.example',
+      );
+      const same = MailRecipient('Sekretariat', 'sekretariat@schule.example');
+      expect(replyElsewhere(d([other]), [other]), 'verwaltung@schule.example');
+      expect(replyElsewhere(d([same]), [same]), isNull);
+      expect(replyElsewhere(d([]), [other]), isNull);
     });
 
     test('eigene Mail (Gesendet): an die ursprünglichen Empfänger, direkt', () {

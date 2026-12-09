@@ -25,6 +25,9 @@ import 'package:lanis/fork_identity.dart';
 // Cookies, Seitendaten und Downloads fremder Anbieter selbst; das ist eine
 // neue Verarbeitung, und Abschnitt 10 sagt dafür eine neue Zustimmung zu
 // (Nachprüfung 09.12.26). Alle stimmen einmal neu zu.
+// 09.12.26 (9556): Absenderprüfung der Zahlungsmails – liest Kopfzeilen
+// derselben Mails beim selben Empfänger (Microsoft), speichert nur „geprüft“
+// je Eintrag; kein neuer Empfänger, kein neues Datum.
 // Datum hier und in PRIVACY.md („Stand“) gleich halten.
 const privacyPolicyPublishedAt = '2026-12-09';
 

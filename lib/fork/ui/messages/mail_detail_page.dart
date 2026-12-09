@@ -78,8 +78,13 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
   /// ist.
   Future<void> _register(MailGraph g, MailDetail d) async {
     final reg = PaymentRegister(g.store.settings);
-    final pay = _payment(d);
-    final receipt = pay == null ? parsePaymentReceipt(d.subject, d.body) : null;
+    // Nur aus zugelassener Absender-Domain; ob echt, entscheidet die
+    // Kopfzeile dieser Mail (_trusted) – ohne eigene Abfrage.
+    final allowed = paymentSenderAllowed(d.fromRecipient?.address);
+    final pay = allowed ? _payment(d) : null;
+    final receipt = pay == null && allowed
+        ? parsePaymentReceipt(d.subject, d.body)
+        : null;
     final known = reg.entries().any(
       (e) => e.address == widget.address && e.id == widget.id,
     );
@@ -108,6 +113,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         received: d.received,
         subject: d.subject,
         messageId: d.messageId,
+        trusted: _trusted(d),
       );
     }
     // Eingangsbestätigung (payment_request.dart PaymentReceipts); nicht aus
@@ -121,9 +127,16 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         cents: receipt,
         received: d.received,
         messageId: d.messageId,
+        trusted: _trusted(d),
       );
     }
   }
+
+  /// Absender nachweislich der Schulmanager (paymentSenderAuthentic,
+  /// Absenderprüfung 09.12.26): Nur dann Zahlungskarte, Kopierknöpfe und
+  /// GiroCode; sonst eine Warnung statt der Karte.
+  static bool _trusted(MailDetail d) =>
+      paymentSenderAuthentic(d.fromRecipient?.address, d.headers);
 
   Future<MailDetail> _load() async {
     final g = mailGraphOf(ref);
@@ -470,6 +483,11 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                 ),
                 const SizedBox(height: Sp.s),
                 if (d.from.isNotEmpty) Text(t.mailFrom(d.from), style: k.body),
+                // Adresse immer unter dem Namen (Absenderprüfung 09.12.26):
+                // Den Namen kann jeder Absender frei setzen.
+                if (d.fromRecipient case final f?
+                    when f.address.isNotEmpty && f.address != d.from)
+                  SelectableText(f.address, style: k.meta),
                 if (d.to.isNotEmpty)
                   Text(t.mailTo(d.to.join(', ')), style: k.meta),
                 if (d.cc.isNotEmpty)
@@ -480,41 +498,60 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                     '${formatTime(d.received!)}',
                     style: k.meta,
                   ),
-                if (_payment(d) case final pay?) ...[
+                if (_payment(d) != null && !_trusted(d)) ...[
                   const SizedBox(height: Sp.l),
-                  PaymentCard(
-                    items: pay.items,
-                    totalCents: pay.totalCents,
-                    due: pay.due,
-                    details: pay.details,
-                    paidOn: _marks.paidOn(widget.address, widget.id),
-                    confirmedOn: paymentConfirmation(
-                      mailStoreOf(ref),
-                      widget.address,
-                      widget.id,
-                    ).confirmedOn,
-                    similarPaidOn: similarPaidOn(
-                      mailStoreOf(ref),
-                      address: widget.address,
-                      id: widget.id,
-                      cents: pay.totalCents,
-                      firstLabel: pay.items.isEmpty
-                          ? ''
-                          : pay.items.first.label,
-                      due: pay.due,
-                      received: d.received,
-                    ),
-                    onPaid: _setPaid,
-                    onGiroCode: switch (_giroImage(d)) {
-                      final a? => () => showGiroCodeSheet(
-                        context,
-                        onShow: () => unawaited(_giroShow(a)),
-                        onShare: () => unawaited(_giroShare(a)),
-                      ),
-                      null => null,
-                    },
-                  ),
+                  _SenderWarning(k: k, t: t),
                 ],
+                if (_trusted(d))
+                  if (_payment(d) case final pay?) ...[
+                    const SizedBox(height: Sp.l),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: Sz.iconSmall,
+                          color: k.p.muted,
+                        ),
+                        const SizedBox(width: Sp.xs),
+                        Expanded(
+                          child: Text(t.paySenderVerified, style: k.meta),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Sp.s),
+                    PaymentCard(
+                      items: pay.items,
+                      totalCents: pay.totalCents,
+                      due: pay.due,
+                      details: pay.details,
+                      paidOn: _marks.paidOn(widget.address, widget.id),
+                      confirmedOn: paymentConfirmation(
+                        mailStoreOf(ref),
+                        widget.address,
+                        widget.id,
+                      ).confirmedOn,
+                      similarPaidOn: similarPaidOn(
+                        mailStoreOf(ref),
+                        address: widget.address,
+                        id: widget.id,
+                        cents: pay.totalCents,
+                        firstLabel: pay.items.isEmpty
+                            ? ''
+                            : pay.items.first.label,
+                        due: pay.due,
+                        received: d.received,
+                      ),
+                      onPaid: _setPaid,
+                      onGiroCode: switch (_giroImage(d)) {
+                        final a? => () => showGiroCodeSheet(
+                          context,
+                          onShow: () => unawaited(_giroShow(a)),
+                          onShare: () => unawaited(_giroShare(a)),
+                        ),
+                        null => null,
+                      },
+                    ),
+                  ],
                 if (d.attachments.isNotEmpty) const SizedBox(height: Sp.l),
                 for (final a in d.attachments)
                   Padding(
@@ -612,5 +649,49 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
       return '${f.format(b / (1024 * 1024))} MB';
     }
     return '${(b / 1024).ceil().clamp(1, 1024)} KB';
+  }
+}
+
+/// Warnung statt Zahlungskarte (Entwurf absender, Abnahme 09.12.26): Die
+/// Mail sieht aus wie eine Zahlungsaufforderung, ihr Absender ist aber
+/// nicht nachweislich der Schulmanager (paymentSenderAuthentic).
+class _SenderWarning extends StatelessWidget {
+  const _SenderWarning({required this.k, required this.t});
+  final Kit k;
+  final ForkL10n t;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = k.p.cancel;
+    return Container(
+      padding: const EdgeInsets.all(Sp.m),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(Rad.signal),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: Sp.xxs, right: Sp.s),
+            child: Icon(
+              Icons.gpp_maybe_outlined,
+              size: Sz.iconSmall,
+              color: tone.ink,
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(t.paySenderUnverifiedTitle, style: k.boxStrong(tone)),
+                const SizedBox(height: Sp.xxs),
+                Text(t.paySenderUnverified, style: k.boxText(tone)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

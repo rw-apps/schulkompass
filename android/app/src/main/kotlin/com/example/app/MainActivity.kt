@@ -37,6 +37,22 @@ class MainActivity: FlutterActivity() {
             }
         }
 
+        // „Im App-Wechsler verbergen“ (screen_privacy.dart, Abnahme
+        // 09.12.26): FLAG_SECURE lässt die Vorschau leer und sperrt
+        // Bildschirmfotos.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WINDOW_CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method != "secure") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            if (call.argument<Boolean>("on") == true) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            result.success(null)
+        }
+
         // Geräte-Anmeldung vor sensiblen Schritten (Sicherheitsprüfung
         // 03.11.26: Geräteübertragung gab alle Passwörter ohne erneute
         // Bestätigung heraus). KeyguardManager statt local_auth: kein neues
@@ -107,5 +123,6 @@ class MainActivity: FlutterActivity() {
     companion object {
         private const val STORAGE_CHANNEL = "io.github.lanis-mobile/storage"
         private const val DEVICE_AUTH_CHANNEL = "schulportal/device_auth"
+        private const val WINDOW_CHANNEL = "schulportal/window"
     }
 }

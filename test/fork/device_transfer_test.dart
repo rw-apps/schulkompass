@@ -70,7 +70,7 @@ void main() {
     final k = await newTransferKey();
     final pub = (await k.extractPublicKey()).bytes;
     expect(await checkCode(pub), await checkCode(pub));
-    expect(await checkCode(pub), matches(RegExp(r'^\d{3} \d{3}$')));
+    expect(await checkCode(pub), matches(RegExp(r'^\d{4} \d{4}$')));
     expect(parseOffer('SPT1K:kurz'), isNull);
     expect(parseOffer('https://example.org'), isNull);
   });

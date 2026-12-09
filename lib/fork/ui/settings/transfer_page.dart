@@ -119,9 +119,6 @@ class _TransferPageState extends ConsumerState<TransferPage> {
       _snack(t.transferNoMatch);
       return;
     }
-    final hosts = transferMensaHosts(data, [
-      for (final a in matched) transferAccountKey(a.schoolID, a.username),
-    ]);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -137,7 +134,6 @@ class _TransferPageState extends ConsumerState<TransferPage> {
                   .join(', '),
             ),
             if (skipped > 0) t.transferSkipped(skipped),
-            if (hosts.isNotEmpty) t.transferMensaHosts(hosts.join(', ')),
           ].join('\n\n'),
         ),
         actions: [
@@ -153,7 +149,56 @@ class _TransferPageState extends ConsumerState<TransferPage> {
       ),
     );
     if (ok != true) return;
-    applyTransferValues(ref.read(lanisDatabaseProvider), data, matched);
+    final db = ref.read(lanisDatabaseProvider);
+    // Neue Essensseite einzeln bestätigen (Entwurf haertung, Abnahme
+    // 09.12.26; transferMensaChanges).
+    var skipMensa = false;
+    for (final ch in transferMensaChanges(db, data, matched)) {
+      if (!mounted) return;
+      final take = await showDialog<bool>(
+        context: context,
+        builder: (c) {
+          final k = Kit.of(c);
+          return AlertDialog(
+            title: Text(t.transferMensaTitle),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ch.account.schoolName.isEmpty
+                      ? '${ch.account.schoolID}'
+                      : ch.account.schoolName,
+                  style: k.body,
+                ),
+                if (ch.before.isNotEmpty) ...[
+                  const SizedBox(height: Sp.s),
+                  Text(t.transferMensaBefore, style: k.meta),
+                  Text(ch.before.join(', '), style: k.body),
+                ],
+                const SizedBox(height: Sp.xs),
+                Text(t.transferMensaNew, style: k.meta),
+                Text(ch.after.join(', '), style: k.boxStrong(k.p.change)),
+                const SizedBox(height: Sp.s),
+                Text(t.transferMensaOnlyOwn, style: k.meta),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: Text(t.transferMensaKeep),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: Text(t.transferApply),
+              ),
+            ],
+          );
+        },
+      );
+      if (take != true) skipMensa = true;
+    }
+    applyTransferValues(db, data, matched, skipMensa: skipMensa);
     settingsRevision.value++;
     _snack(t.transferDone);
   }

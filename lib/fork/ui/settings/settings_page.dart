@@ -48,6 +48,7 @@ import '../../widget/home_widget_sync.dart'
 import 'notify_settings_page.dart';
 import 'settings_widgets.dart';
 import 'widget_kids_sheet.dart';
+import '../../security/screen_privacy.dart';
 import 'device_transfer_page.dart' show DeviceReceivePage, DeviceSendPage;
 import 'share_app_page.dart';
 import 'transfer_page.dart';
@@ -925,6 +926,20 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                 label: t.widgetSetting,
                 detail: kids.length > 1 ? widgetKids : null,
                 onTap: () => _pickWidgetKids(shared, kids),
+              ),
+            // „Im App-Wechsler verbergen“ (screen_privacy.dart, Entwurf
+            // haertung, Abnahme 09.12.26). Nur Android (FLAG_SECURE).
+            if (Platform.isAndroid)
+              SettingsSwitchRow(
+                icon: Icons.visibility_off_outlined,
+                label: t.hideInSwitcher,
+                detail: t.hideInSwitcherDetail,
+                value: hideInSwitcher(shared),
+                onChanged: (v) {
+                  shared.setBool(hideInSwitcherKey, v);
+                  applyHideInSwitcher(shared);
+                  setState(() {});
+                },
               ),
           ],
         ),

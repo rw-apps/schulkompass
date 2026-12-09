@@ -317,6 +317,21 @@ class MailGraph {
     return parseMailPage(j).items;
   }
 
+  /// Absender einer Zahlungsmail prüfen (paymentSenderAuthentic): nur
+  /// Absender und Kopfzeilen, ohne Text. Wirft bei Fehlern (der Aufrufer
+  /// lässt die Mail dann ungeprüft und versucht es später).
+  Future<bool> paymentSenderVerified(String address, String id) async {
+    final m = await _json(
+      address,
+      '/me/messages/$id',
+      query: {r'$select': 'from,internetMessageHeaders'},
+    );
+    return paymentSenderAuthentic(
+      MailRecipient.fromJson(m['from'])?.address,
+      parseMessageHeaders(m['internetMessageHeaders']),
+    );
+  }
+
   /// Eine Mail mit Text (als reiner Text angefordert: kein HTML, keine
   /// nachgeladenen Bilder, also auch keine Zählpixel) und Anhangsliste.
   Future<MailDetail> message(String address, String id) async {
@@ -327,7 +342,7 @@ class MailGraph {
         r'$select':
             'id,subject,from,replyTo,toRecipients,ccRecipients,'
             'receivedDateTime,body,isRead,hasAttachments,webLink,'
-            'parentFolderId,internetMessageId',
+            'parentFolderId,internetMessageId,internetMessageHeaders',
       },
       headers: const {'Prefer': 'outlook.body-content-type="text"'},
     );
@@ -673,7 +688,12 @@ class MailSummary {
     required this.attachments,
     this.preview = '',
     this.messageId = '',
+    this.fromAddress = '',
   });
+
+  /// Adresse des Absenders (nicht der frei wählbare Name [sender]) – für
+  /// die Absenderprüfung der Zahlungsmails (paymentSenderAllowed).
+  final String fromAddress;
 
   /// Kennung der Mail selbst (Graph internetMessageId, Kopfzeile
   /// Message-ID): bleibt bei einer Kopie in einen anderen Ordner gleich,
@@ -736,8 +756,17 @@ MailPage parseMailPage(Map<String, dynamic> j) => MailPage([
         attachments: m['hasAttachments'] == true,
         preview: (m['bodyPreview'] as String?) ?? '',
         messageId: (m['internetMessageId'] as String?) ?? '',
+        fromAddress: MailRecipient.fromJson(m['from'])?.address ?? '',
       ),
 ], j['@odata.nextLink'] as String?);
+
+/// Kopfzeilen aus Graph internetMessageHeaders, in der Reihenfolge der Mail.
+List<({String name, String value})> parseMessageHeaders(Object? l) => [
+  if (l is List)
+    for (final h in l.whereType<Map>())
+      if (h['name'] is String)
+        (name: h['name'] as String, value: (h['value'] as String?) ?? ''),
+];
 
 class MailAttachment {
   const MailAttachment({
@@ -816,7 +845,12 @@ class MailDetail {
     this.inlineImages = const [],
     this.folderId,
     this.messageId = '',
+    this.headers = const [],
   });
+
+  /// Kopfzeilen der Mail (internetMessageHeaders) – für die Absenderprüfung
+  /// (paymentSenderAuthentic).
+  final List<({String name, String value})> headers;
 
   /// Wie [MailSummary.messageId].
   final String messageId;
@@ -878,6 +912,7 @@ MailDetail parseMailDetail(
     webLink: m['webLink'] as String?,
     folderId: m['parentFolderId'] as String?,
     messageId: (m['internetMessageId'] as String?) ?? '',
+    headers: parseMessageHeaders(m['internetMessageHeaders']),
     fromRecipient: MailRecipient.fromJson(m['from']),
     replyTo: MailRecipient.listFromJson(m['replyTo']),
     toRecipients: MailRecipient.listFromJson(m['toRecipients']),

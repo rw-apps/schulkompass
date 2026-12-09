@@ -5,7 +5,7 @@ import 'package:lanis/fork/absences.dart';
 import 'package:lanis/fork/homework_ledger.dart';
 import 'package:lanis/fork/settings_transfer.dart';
 import 'package:lanis/fork/ui/live/live_data.dart'
-    show lessonTimesCatalogSetting;
+    show lessonTimesCatalogSetting, mensaUrlSetting;
 import 'package:liblanis/liblanis.dart';
 
 import '../helpers/test_app.dart';
@@ -169,5 +169,50 @@ void main() {
       [a],
     );
     expect(db.getAccountSetting(id, lessonTimesCatalogSetting), isNull);
+  });
+
+  test('Andere Essensseite aus der Datei: erkannt und beim Behalten '
+      'übersprungen (Sicherheitsprüfung 09.12.26)', () async {
+    final db = LanisDatabase.open();
+    addTearDown(db.dispose);
+    final id = await db.addAccount(
+      schoolId: 1234,
+      schoolName: 'Muster-Gymnasium',
+      username: 'max.muster',
+      password: 'x',
+    );
+    final a = AccountSummary(
+      localId: id,
+      schoolID: 1234,
+      username: 'max.muster',
+      schoolName: 'Muster-Gymnasium',
+      creationDate: DateTime(2026),
+    );
+    const key = 'fork/$mensaUrlSetting';
+    db.setAccountSetting(id, key, enc('https://bestellung.caterer.example/'));
+    Map<String, Map<String, String>> file(String url) => {
+      '1234:max.muster': {key: enc(url)},
+    };
+    // Gleiche Seite: keine Rückfrage.
+    expect(
+      transferMensaChanges(db, file('https://bestellung.caterer.example/x'), [
+        a,
+      ]),
+      isEmpty,
+    );
+    final ch = transferMensaChanges(
+      db,
+      file('https://essen-bestellen.example/'),
+      [a],
+    );
+    expect(ch.single.before, ['bestellung.caterer.example']);
+    expect(ch.single.after, ['essen-bestellen.example']);
+    applyTransferValues(db, file('https://essen-bestellen.example/'), [
+      a,
+    ], skipMensa: true);
+    expect(
+      dec(db.getAccountSetting(id, key)!),
+      'https://bestellung.caterer.example/',
+    );
   });
 }

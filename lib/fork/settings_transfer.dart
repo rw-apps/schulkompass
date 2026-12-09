@@ -240,8 +240,9 @@ String mergeValue(
 List<AccountSummary> applyTransferValues(
   LanisDatabase db,
   Map<String, Map<String, String>> data,
-  List<AccountSummary> accounts,
-) {
+  List<AccountSummary> accounts, {
+  bool skipMensa = false,
+}) {
   final out = <AccountSummary>[];
   for (final a in accounts) {
     final incoming = data[transferAccountKey(a.schoolID, a.username)];
@@ -249,6 +250,12 @@ List<AccountSummary> applyTransferValues(
     final times = incoming.containsKey('stundenplan.php/$lessonTimesSetting');
     for (final e in incoming.entries) {
       if (!transferKeys.contains(e.key)) continue;
+      // „Behalten“ bei einer anderen Essensseite (transferMensaChanges).
+      if (skipMensa &&
+          (e.key == 'fork/$mensaUrlSetting' ||
+              e.key == 'fork/$mensaUrlsSetting')) {
+        continue;
+      }
       // Merker nur mit Zeiten: Allein übernommen, gälten alte Zeiten des
       // Zielkontos als geprüft (Prüfbefund 12.11.26).
       if (e.key == lessonTimesCatalogSetting && !times) continue;
@@ -350,3 +357,38 @@ List<String> transferMensaHosts(
   }
   return out.toList()..sort();
 }
+
+/// Bestellseiten, die eine Eingaben-Datei NEU setzen würde: je Konto die
+/// Hosts aus der Datei, die es dort noch nicht gibt, mit den bisherigen.
+/// Ursache (Sicherheitsprüfung 09.12.26, Entwurf haertung): Eine im Chat
+/// geteilte „Einrichtungsdatei“ konnte „Essen“ auf eine nachgemachte
+/// Anmeldeseite lenken; der Hinweis im Dialog ging leicht unter. Jetzt
+/// fragt die App einzeln (transfer_page.dart) und kann die Essensseite
+/// behalten (applyTransferValues skipMensa).
+List<({AccountSummary account, List<String> before, List<String> after})>
+transferMensaChanges(
+  LanisDatabase db,
+  Map<String, Map<String, String>> data,
+  List<AccountSummary> accounts,
+) => [
+  for (final a in accounts)
+    if (transferAccountKey(a.schoolID, a.username) case final key)
+      if (transferMensaHosts(data, [key]) case final incoming
+          when incoming.isNotEmpty)
+        if (transferMensaHosts(
+              {
+                key: {
+                  for (final k in [
+                    'fork/$mensaUrlSetting',
+                    'fork/$mensaUrlsSetting',
+                  ])
+                    k: ?db.getAccountSetting(a.localId, k),
+                },
+              },
+              [key],
+            )
+            case final current)
+          if (incoming.where((h) => !current.contains(h)).toList()
+              case final added when added.isNotEmpty)
+            (account: a, before: current, after: added),
+];

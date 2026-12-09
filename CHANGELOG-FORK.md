@@ -1,5 +1,15 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9556** – Absenderprüfung für Zahlungen, mehr Schutz
+
+- Zahlungsmails: Zahlungskarte, Kopierknöpfe, GiroCode, die Zeile auf „Heute“ und die Meldung „Zahlung“ gibt es nur noch für Mails, die nachweislich vom Schulmanager kommen (Microsoft hat den Absender geprüft). Sieht eine Mail nur so aus, zeigt die App eine Warnung statt der Karte. Eingangsbestätigungen zählen ebenso nur mit geprüftem Absender. Unter dem Namen steht in jeder Mail die Absenderadresse.
+- Antworten: Geht die Antwort an eine andere Domain als die des Absenders, weist die App darauf hin; bei einem Empfänger steht seine Adresse da.
+- Essen: Über der Bestellseite steht eine Leiste wie bei den Angeboten der Schule – zurück, vor, Adresse mit Schloss, neu laden.
+- Eingaben per Datei: Setzt die Datei eine andere Bestellseite für „Essen“, fragt die App einzeln nach und kann die bisherige behalten.
+- Neuer Schalter „Im App-Wechsler verbergen“ unter Darstellung (Android): leere Vorschau, keine Bildschirmfotos.
+- Geräteübertragung: Der Prüfcode hat 8 statt 6 Ziffern. Beide Geräte brauchen dafür diese Version.
+- Kürzerer Hinweis in der Zahlungskarte.
+
 **4.1.0+9555** – Nachprüfung: Zahlungen, Angebote, Bedienungshilfen
 
 - Zahlungen: Eine Erinnerung der Schule, die nach der Frist mit einer ganz neuen Frist kommt, zählt jetzt als dieselbe Zahlung, sofern die Schule dazwischen keinen Eingang bestätigt hat (vorher zwei Zahlungen und nach der Überweisung „1 von 2“). Dieselbe Mail an zwei Adressen eines Kindes zählt einmal, auch wenn bei einer Kopie die Frist noch fehlt. „Heute“ und die Übersicht zählen bei gemeinsamer und eigener Adresse gleich. Scheitert die Suche, versucht es die App bei der Rückkehr erneut; das Trennen einer Adresse verschiebt den Tag des Verbindens nicht mehr. Alte Zahlungen von vor dem Verbinden gelten auch in einer Gruppe gleich hoher Zahlungen als erledigt und stehen im Archiv; eine Bestätigung zählt dann für die neue Zahlung – auf „Heute“, in der Übersicht und in der Fristmeldung gleich.

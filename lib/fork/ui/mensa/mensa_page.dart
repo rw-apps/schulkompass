@@ -73,6 +73,32 @@ class _MensaPageState extends ConsumerState<MensaPage> {
   late final Uri _home = Uri.parse(widget.url);
   late final WebViewController _c;
   int _progress = 0;
+
+  /// Leiste unter der Kopfzeile wie bei den Angeboten der Schule (Entwurf
+  /// haertung, Abnahme 09.12.26): zurück, vor, Adresse mit Schloss, neu
+  /// laden. Ursache (Sicherheitsprüfung 09.12.26): Die Seite zeigte keine
+  /// Adresse; eine per Datei untergeschobene Bestellseite hätte unbemerkt
+  /// nach dem Caterer-Zugang fragen können.
+  String? _host;
+  bool _secure = false;
+  bool _canBack = false;
+  bool _canForward = false;
+
+  Future<void> _updateNav(String? url) async {
+    final u = url == null ? null : Uri.tryParse(url);
+    final back = await _c.canGoBack().catchError((_) => false);
+    final forward = await _c.canGoForward().catchError((_) => false);
+    if (!mounted) return;
+    setState(() {
+      if (u != null && u.host.isNotEmpty) {
+        _host = u.host;
+        _secure = u.scheme == 'https';
+      }
+      _canBack = back;
+      _canForward = forward;
+    });
+  }
+
   bool _failed = false;
   String? _otherName;
 
@@ -139,7 +165,8 @@ class _MensaPageState extends ConsumerState<MensaPage> {
           // Abgeschnittene Gerichte aufheben (mensa_unclip.dart). Fehler
           // (Seite schon verlassen) sind folgenlos: dann bleibt sie, wie
           // der Caterer sie liefert.
-          onPageFinished: (_) {
+          onPageFinished: (url) {
+            _updateNav(url);
             _c.runJavaScript(mensaUnclipJs).catchError((_) {});
             _c.runJavaScript(mensaLoginCaptureJs).catchError((_) {});
             _autoLogin();
@@ -416,11 +443,6 @@ class _MensaPageState extends ConsumerState<MensaPage> {
         ),
         actions: [
           IconButton(
-            tooltip: t.reload,
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _c.reload(),
-          ),
-          IconButton(
             tooltip: t.openInBrowser,
             icon: const Icon(Icons.open_in_browser),
             onPressed: () async {
@@ -446,6 +468,50 @@ class _MensaPageState extends ConsumerState<MensaPage> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Sp.page - Sp.m),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: t.portalPageBack,
+                  onPressed: _canBack ? () => _c.goBack() : null,
+                  icon: const Icon(Icons.chevron_left),
+                  color: k.p.ink,
+                  disabledColor: k.p.faint,
+                ),
+                IconButton(
+                  tooltip: t.portalPageForward,
+                  onPressed: _canForward ? () => _c.goForward() : null,
+                  icon: const Icon(Icons.chevron_right),
+                  color: k.p.ink,
+                  disabledColor: k.p.faint,
+                ),
+                const SizedBox(width: Sp.xs),
+                if (_host != null && _secure) ...[
+                  Icon(
+                    Icons.lock_outline,
+                    size: Sz.iconSmall,
+                    color: k.p.muted,
+                  ),
+                  const SizedBox(width: Sp.xs),
+                ],
+                Expanded(
+                  child: Text(
+                    _host ?? Uri.tryParse(_start)?.host ?? '',
+                    style: k.meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  tooltip: t.reload,
+                  onPressed: () => _c.reload(),
+                  icon: const Icon(Icons.refresh),
+                  color: k.p.ink,
+                ),
+              ],
+            ),
+          ),
           if (other != null && !_hidden)
             Material(
               color: k.p.change.bg,

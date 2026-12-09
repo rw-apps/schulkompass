@@ -332,6 +332,58 @@ String _endText(String s) {
   return (m == null ? s : s.substring(0, m.start)).trim();
 }
 
+// ---- Absenderprüfung ------------------------------------------------------
+
+/// Domains, von denen Zahlungsaufforderungen und Eingangsbestätigungen
+/// kommen dürfen (Entscheidung 09.12.26): der Versand des Schulmanagers.
+/// Genaue Liste, kein Muster – eine ähnlich klingende Domain kann jeder
+/// anmelden. Ursache (Sicherheitsprüfung 09.12.26): Vorher wurde jede Mail
+/// im Stil der Vorlage zur Zahlungskarte mit Kopierknöpfen und GiroCode;
+/// eine fremde Mail mit eigener IBAN hätte Eltern zur Überweisung an
+/// Fremde verleiten können. Grenze: Wechselt der Schulmanager die Domain,
+/// erscheint jede Zahlungsmail mit Warnung, bis sie hier steht.
+const paymentSenderDomains = {'schulmanager-mail1.de'};
+
+/// Domain der Absenderadresse, kleingeschrieben; null ohne @.
+String? senderDomain(String? address) {
+  final a = address?.trim().toLowerCase() ?? '';
+  final at = a.lastIndexOf('@');
+  if (at < 0 || at == a.length - 1) return null;
+  return a.substring(at + 1);
+}
+
+/// Absenderadresse aus einer zugelassenen Domain ([paymentSenderDomains]) –
+/// die erste, billige Prüfung (ohne Abfrage). Die Adresse allein lässt sich
+/// fälschen; echt ist sie erst mit [paymentSenderAuthentic].
+bool paymentSenderAllowed(String? address) =>
+    paymentSenderDomains.contains(senderDomain(address));
+
+/// Die Mail kam nachweislich von der zugelassenen Domain ihres Absenders:
+/// Microsoft hat beim Empfang DMARC bestanden vermerkt
+/// (Kopfzeile Authentication-Results, „dmarc=pass … header.from=Domain“).
+/// Nur die OBERSTE Kopfzeile zählt: Sie setzt der empfangende Server
+/// (Exchange Online) als letzter; tiefere kann der Absender selbst
+/// mitschicken. [headers]: Graph internetMessageHeaders (Name, Wert) in
+/// der Reihenfolge der Mail. Grenze: Läuft die Post der Schule über einen
+/// vorgeschalteten Filter, der eine eigene Kopfzeile oben setzt, zählt
+/// dessen Urteil.
+bool paymentSenderAuthentic(
+  String? address,
+  List<({String name, String value})> headers,
+) {
+  final domain = senderDomain(address);
+  if (domain == null || !paymentSenderDomains.contains(domain)) return false;
+  final top = headers
+      .where((h) => h.name.toLowerCase() == 'authentication-results')
+      .firstOrNull;
+  if (top == null) return false;
+  final v = top.value.toLowerCase();
+  final m = RegExp(
+    r'(?:^|[;\s])dmarc=pass\b[^;]*?header\.from=([a-z0-9.-]+)',
+  ).firstMatch(v);
+  return m != null && m.group(1) == domain;
+}
+
 PaymentRequest? parsePaymentRequest(String subject, String body) {
   if (!_mentions(subject, body)) return null;
   final flat = _flat(body);
@@ -764,34 +816,43 @@ class PaymentRegister {
   ///
   /// [withRemoved]: auch ausgeblendete Einträge (Mail weg, aber als bezahlt
   /// markiert; [remove]) – nur für den Erinnerungs-Hinweis.
-  List<RegisteredPayment> entries({DateTime? now, bool withRemoved = false}) =>
-      _borrowDue([
-        for (final e in _all().entries)
-          if (withRemoved || e.value['x'] != true)
-            if (!_tooOld(e.value, now ?? DateTime.now()))
-              if (e.key.indexOf('|') case final i when i > 0)
-                if (e.value['c'] case final int cents)
-                  RegisteredPayment(
-                    address: e.key.substring(0, i),
-                    id: e.key.substring(i + 1),
-                    firstLabel: switch (e.value['l']) {
-                      final String l => l,
-                      _ => '',
-                    },
-                    count: switch (e.value['n']) {
-                      final int n => n,
-                      _ => 0,
-                    },
-                    cents: cents,
-                    due: _parseDay(e.value['d']),
-                    received: _parseDay(e.value['r']),
-                    reminder: e.value['e'] == true,
-                    copyOf: switch (e.value['m']) {
-                      final String m when m.isNotEmpty => m,
-                      _ => null,
-                    },
-                  ),
-      ]);
+  ///
+  /// Nur Mails mit geprüftem Absender ('s' true, [setTrusted],
+  /// paymentSenderAuthentic) – ungeprüfte und abgelehnte zählen nirgends
+  /// (Heute, Übersicht, Zuordnung, Meldung). [unverified]: auch ungeprüfte
+  /// (für die Prüfung selbst, [unverifiedIds]).
+  List<RegisteredPayment> entries({
+    DateTime? now,
+    bool withRemoved = false,
+    bool unverified = false,
+  }) => _borrowDue([
+    for (final e in _all().entries)
+      if (withRemoved || e.value['x'] != true)
+        if (e.value['s'] == true || (unverified && e.value['s'] == null))
+          if (!_tooOld(e.value, now ?? DateTime.now()))
+            if (e.key.indexOf('|') case final i when i > 0)
+              if (e.value['c'] case final int cents)
+                RegisteredPayment(
+                  address: e.key.substring(0, i),
+                  id: e.key.substring(i + 1),
+                  firstLabel: switch (e.value['l']) {
+                    final String l => l,
+                    _ => '',
+                  },
+                  count: switch (e.value['n']) {
+                    final int n => n,
+                    _ => 0,
+                  },
+                  cents: cents,
+                  due: _parseDay(e.value['d']),
+                  received: _parseDay(e.value['r']),
+                  reminder: e.value['e'] == true,
+                  copyOf: switch (e.value['m']) {
+                    final String m when m.isNotEmpty => m,
+                    _ => null,
+                  },
+                ),
+  ]);
 
   /// Einträge ohne Frist übernehmen die Frist einer Kopie derselben Mail:
   /// gleiches Kürzel der Message-ID ([RegisteredPayment.copyOf]), sonst –
@@ -849,6 +910,32 @@ class PaymentRegister {
     ];
   }
 
+  /// Ergebnis der Absenderprüfung eintragen (verifyPaymentSenders,
+  /// Mailansicht). Meldet nur bei Änderung.
+  void setTrusted(String address, String id, bool trusted) {
+    final m = _all();
+    final k = PaymentMarks.key(address, id);
+    final e = m[k];
+    if (e == null || e['s'] == trusted) return;
+    m[k] = {...e, 's': trusted};
+    settings.setString(paymentRegisterKey, jsonEncode(m));
+    paymentRevision.value++;
+  }
+
+  /// Ergebnis der Absenderprüfung; null = ungeprüft oder unbekannt.
+  bool? trustOf(String address, String id) =>
+      switch (_all()[PaymentMarks.key(address, id)]?['s']) {
+        final bool b => b,
+        _ => null,
+      };
+
+  /// Mails dieser Adresse, deren Absender noch nicht geprüft ist.
+  List<String> unverifiedIds(String address) => [
+    for (final e in _all().entries)
+      if (e.key.startsWith('$address|') && e.value['s'] == null)
+        e.key.substring(address.length + 1),
+  ];
+
   static DateTime? _parseDay(Object? v) =>
       v is String ? DateTime.tryParse(v) : null;
 
@@ -888,6 +975,7 @@ class PaymentRegister {
     String messageId = '',
     bool full = false,
     DateTime? now,
+    required bool? trusted,
   }) {
     if (!linked) return;
     final n = now ?? DateTime.now();
@@ -912,6 +1000,9 @@ class PaymentRegister {
           : null),
       // Kürzel der Message-ID; ein Aufruf ohne (Mailansicht) behält das alte.
       'm': ?(digest ?? old?['m']),
+      // Absender geprüft (paymentSenderAuthentic); null = noch offen, dann
+      // bleibt ein früheres Ergebnis.
+      's': ?(trusted ?? old?['s']),
     };
     if (old != null && !full && oldFull) {
       v['l'] = old['l'];
@@ -1088,6 +1179,9 @@ class PaymentReceipts {
     return own;
   }
 
+  /// Nur Bestätigungen mit geprüftem Absender ('s' true, wie
+  /// [PaymentRegister.entries]): Eine gefälschte Bestätigung ließe sonst
+  /// eine echte offene Zahlung als bezahlt erscheinen.
   List<PaymentReceipt> entries({DateTime? now}) {
     final limit = _limit(now ?? DateTime.now());
     // Je Adresse, Kürzel und Betrag nur die erste – Sicherung, falls
@@ -1098,17 +1192,20 @@ class PaymentReceipts {
     return [
       for (final e in _all().entries)
         if (e.key.indexOf('|') case final i when i > 0)
-          if (e.value['c'] case final int cents)
-            if (PaymentRegister._parseDay(e.value['r']) case final r?)
-              if (!r.isBefore(limit))
-                if (e.value['m'] is! String ||
-                    seen.add('${e.key.substring(0, i)}|${e.value['m']}|$cents'))
-                  PaymentReceipt(
-                    address: e.key.substring(0, i),
-                    id: e.key.substring(i + 1),
-                    cents: cents,
-                    received: r,
-                  ),
+          if (e.value['s'] == true)
+            if (e.value['c'] case final int cents)
+              if (PaymentRegister._parseDay(e.value['r']) case final r?)
+                if (!r.isBefore(limit))
+                  if (e.value['m'] is! String ||
+                      seen.add(
+                        '${e.key.substring(0, i)}|${e.value['m']}|$cents',
+                      ))
+                    PaymentReceipt(
+                      address: e.key.substring(0, i),
+                      id: e.key.substring(i + 1),
+                      cents: cents,
+                      received: r,
+                    ),
     ];
   }
 
@@ -1125,13 +1222,19 @@ class PaymentReceipts {
     required DateTime? received,
     String messageId = '',
     DateTime? now,
+    required bool? trusted,
   }) {
     if (!linked || received == null) return;
     final limit = _limit(now ?? DateTime.now());
     final m = _all();
     final key = PaymentMarks.key(address, id);
     final d = digest(messageId);
-    final v = {'c': cents, 'r': _day(received.toLocal()), 'm': ?d};
+    final v = {
+      'c': cents,
+      'r': _day(received.toLocal()),
+      'm': ?d,
+      's': ?(trusted ?? m[key]?['s']),
+    };
     final before = jsonEncode(m);
     m.removeWhere(
       (_, e) => PaymentRegister._parseDay(e['r'])?.isBefore(limit) ?? true,
@@ -1161,6 +1264,28 @@ class PaymentReceipts {
     settings.setString(paymentReceiptsKey, m.isEmpty ? null : jsonEncode(m));
     paymentRevision.value++;
   }
+
+  void setTrusted(String address, String id, bool trusted) {
+    final m = _all();
+    final k = PaymentMarks.key(address, id);
+    final e = m[k];
+    if (e == null || e['s'] == trusted) return;
+    m[k] = {...e, 's': trusted};
+    settings.setString(paymentReceiptsKey, jsonEncode(m));
+    paymentRevision.value++;
+  }
+
+  List<String> unverifiedIds(String address) => [
+    for (final e in _all().entries)
+      if (e.key.startsWith('$address|') && e.value['s'] == null)
+        e.key.substring(address.length + 1),
+  ];
+
+  bool? trustOf(String address, String id) =>
+      switch (_all()[PaymentMarks.key(address, id)]?['s']) {
+        final bool b => b,
+        _ => null,
+      };
 
   void dropAddress(String address) {
     final m = _all();

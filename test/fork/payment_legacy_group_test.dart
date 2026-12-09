@@ -49,6 +49,7 @@ void put(
     a,
     id,
     linked: true,
+    trusted: true,
     items: [PaymentItem(label, c)],
     cents: c,
     due: due,
@@ -66,9 +67,16 @@ void rcpt(
   DateTime rec,
   DateTime now,
 ) {
-  PaymentReceipts(
-    s,
-  ).put(a, id, linked: true, cents: c, received: rec, messageId: id, now: now);
+  PaymentReceipts(s).put(
+    a,
+    id,
+    linked: true,
+    trusted: true,
+    cents: c,
+    received: rec,
+    messageId: id,
+    now: now,
+  );
 }
 
 void main() {

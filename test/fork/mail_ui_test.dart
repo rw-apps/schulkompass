@@ -16,7 +16,8 @@ import 'package:lanis/fork/ui/messages/live_messages_page.dart';
 import 'package:lanis/fork/ui/settings/mail_test_page.dart';
 import 'package:liblanis/liblanis.dart';
 
-import 'mail_data_test.dart' show FakeAdapter, memSettings, tokenPath;
+import 'mail_data_test.dart'
+    show FakeAdapter, memSettings, schoolHeaders, schoolSender, tokenPath;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'payment_test.dart' as pay show lined;
@@ -422,6 +423,54 @@ void main() {
     expect(ad.calls.length, before);
   });
 
+  testWidgets('Gefälschter Absender: Warnung statt Karte, nichts gespeichert '
+      '(Absenderprüfung 09.12.26)', (t) async {
+    final preview = pay.lined.replaceAll(RegExp(r'\s+'), ' ');
+    // Absenderadresse wie der Schulmanager, aber DMARC nicht bestanden.
+    final summary = {
+      ..._mail(
+        'z1',
+        'Musterschule: Zahlungsaufforderung',
+        '2026-10-20T08:00:00Z',
+      ),
+      'from': schoolSender,
+      'bodyPreview': preview.substring(0, 255),
+    };
+    const spoofed = [
+      {
+        'name': 'Authentication-Results',
+        'value':
+            'spf=fail smtp.mailfrom=schulmanager-mail1.de; dkim=none; '
+            'dmarc=fail action=none header.from=schulmanager-mail1.de',
+      },
+      // Vom Absender mitgeschickt – zählt nicht, nur die oberste.
+      {
+        'name': 'Authentication-Results',
+        'value': 'dmarc=pass header.from=schulmanager-mail1.de',
+      },
+    ];
+    ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) => {
+      'value': [summary],
+    };
+    ad.routes['GET /v1.0/me/messages/z1'] = (o) => {
+      ...summary,
+      'internetMessageHeaders': spoofed,
+      'body': {'contentType': 'text', 'content': pay.lined},
+    };
+    ad.routes['PATCH /v1.0/me/messages/z1'] = (o) => {'id': 'z1'};
+    await pump(t);
+    await settle(t);
+    // Nach der Prüfung: gewöhnliche Mailzeile.
+    expect(find.text('Musterschule: Zahlungsaufforderung'), findsOneWidget);
+    await t.tap(find.text('Musterschule: Zahlungsaufforderung'));
+    await settle(t);
+    expect(find.text('Absender nicht bestätigt'), findsOneWidget);
+    expect(find.text('mail@schulmanager-mail1.de'), findsOneWidget);
+    expect(find.byTooltip('IBAN kopieren'), findsNothing);
+    expect(find.text('Als bezahlt markieren'), findsNothing);
+    expect(PaymentRegister(settings).entries(), isEmpty);
+  });
+
   testWidgets('Zahlungsaufforderung: Liste, Karte, kopieren, bezahlt', (
     t,
   ) async {
@@ -434,6 +483,7 @@ void main() {
             'Musterschule: Zahlungsaufforderung',
             '2026-10-20T08:00:00Z',
           ),
+          'from': schoolSender,
           'bodyPreview': preview.substring(0, 255),
         },
       ],
@@ -445,6 +495,8 @@ void main() {
         '2026-10-20T08:00:00Z',
       ),
       'body': {'contentType': 'text', 'content': pay.lined},
+      'from': schoolSender,
+      'internetMessageHeaders': schoolHeaders,
     };
     ad.routes['GET /v1.0/me/messages/z1/attachments'] = (o) => {
       'value': [
@@ -478,7 +530,10 @@ void main() {
     final due = DateFormat('ccc d.M.', 'de').format(DateTime(2099, 1, 15));
     expect(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'), findsOneWidget);
     // Absender bleibt (Schutz vor fremden Mails mit eigener IBAN).
-    expect(find.text('Sekretariat · bis $due'), findsOneWidget);
+    expect(
+      find.text('Musterschule via Schulmanager Online · bis $due'),
+      findsOneWidget,
+    );
 
     // Kein Reiter „Nachrichten | Zahlungen“ mehr (Abnahme 09.12.26): die
     // Übersicht liegt unter „Mehr“ und hinter der Zeile auf „Heute“.
@@ -534,7 +589,10 @@ void main() {
     expect(find.text('Doch nicht bezahlt'), findsOneWidget);
     await t.binding.handlePopRoute();
     await settle(t);
-    expect(find.text('Sekretariat · Als bezahlt markiert'), findsOneWidget);
+    expect(
+      find.text('Musterschule via Schulmanager Online · Als bezahlt markiert'),
+      findsOneWidget,
+    );
     expect(t.takeException(), isNull);
   });
 
@@ -641,6 +699,7 @@ void main() {
       'eltern.a@example.org',
       'z0',
       linked: true,
+      trusted: true,
       items: const [PaymentItem('Skifahrt Klasse 8', 28000)],
       cents: 28000,
       due: DateTime(2099, 1, 15),
@@ -655,6 +714,7 @@ void main() {
         'Erinnerung: Zahlungsaufforderung',
         '2026-10-20T08:00:00Z',
       ),
+      'from': schoolSender,
       'bodyPreview': preview.substring(0, 255),
     };
     ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) => {
@@ -663,10 +723,17 @@ void main() {
     ad.routes['GET /v1.0/me/messages/z1'] = (o) => {
       ...summary,
       'body': {'contentType': 'text', 'content': pay.lined},
+      'from': schoolSender,
+      'internetMessageHeaders': schoolHeaders,
     };
     ad.routes['PATCH /v1.0/me/messages/z1'] = (o) => {'id': 'z1'};
     await pump(t);
-    expect(find.text('Sekretariat · Gleiche Zahlung markiert'), findsOneWidget);
+    expect(
+      find.text(
+        'Musterschule via Schulmanager Online · Gleiche Zahlung markiert',
+      ),
+      findsOneWidget,
+    );
     await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));
     await settle(t);
     expect(
@@ -694,6 +761,7 @@ void main() {
       'value': [
         {
           ..._mail('z5', 'Zahlungsaufforderung', '2026-10-12T10:00:00Z'),
+          'from': schoolSender,
           'bodyPreview': preview.substring(0, 255),
         },
       ],
@@ -723,6 +791,7 @@ void main() {
         'Musterschule: Zahlungsaufforderung',
         '2026-10-20T08:00:00Z',
       ),
+      'from': schoolSender,
       'bodyPreview': preview.substring(0, 255),
     };
     ad.routes['GET /v1.0/me/mailFolders/inbox/messages'] = (o) => {
@@ -733,6 +802,8 @@ void main() {
       ...summary,
       'parentFolderId': 'DEL',
       'body': {'contentType': 'text', 'content': pay.lined},
+      'from': schoolSender,
+      'internetMessageHeaders': schoolHeaders,
     };
     ad.routes['GET /v1.0/me/mailFolders/deleteditems'] = (o) => {'id': 'DEL'};
     ad.routes['GET /v1.0/me/mailFolders/sentitems'] = (o) => {'id': 'SENT'};

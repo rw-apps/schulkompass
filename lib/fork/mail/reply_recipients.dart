@@ -99,3 +99,28 @@ String replySubject(String subject) {
 /// keine Leerzeichen); die genaue Prüfung macht Microsoft beim Senden.
 bool plausibleAddress(String s) =>
     RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(s.trim());
+
+/// Absender der Mail, wenn eine gewählte Antwortadresse aus „Antwort an“
+/// zu einer ANDEREN Domain gehört als der Absender – sonst null.
+/// Ursache (Sicherheitsprüfung 09.12.26, Entwurf haertung): Eine gefälschte
+/// Mail mit Namen „Sekretariat“ und fremder Antwortadresse leitete die
+/// Antwort mit Kinderdaten oder Krankmeldung an Fremde. Grenze: Antwortet
+/// die Schule bewusst über eine zweite Domain (Schulträger), erscheint der
+/// Hinweis ebenso – er sperrt nichts.
+String? replyElsewhere(MailDetail d, Iterable<MailRecipient> chosen) {
+  final from = d.fromRecipient;
+  if (from == null) return null;
+  String dom(String a) {
+    final i = a.lastIndexOf('@');
+    return i < 0 ? '' : a.substring(i + 1).trim().toLowerCase();
+  }
+
+  final replyKeys = {for (final r in d.replyTo) r.key};
+  final home = dom(from.address);
+  for (final r in chosen) {
+    if (replyKeys.contains(r.key) && dom(r.address) != home) {
+      return from.address;
+    }
+  }
+  return null;
+}

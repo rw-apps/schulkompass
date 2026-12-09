@@ -2066,14 +2066,6 @@
   "transferNoLockTitle": "Keine Displaysperre",
   "transferNoLockText": "Dieses Gerät hat keine PIN, kein Muster und keinen Fingerabdruck. Jeder, der es in der Hand hat, könnte alle Zugänge übertragen. Trotzdem senden?",
   "transferNoLockGo": "Trotzdem senden",
-  "transferMensaHosts": "Bestellseiten für „Essen“ aus der Datei: {hosts}. Nur übernehmen, wenn du diese Seiten kennst.",
-  "@transferMensaHosts": {
-    "placeholders": {
-      "hosts": {
-        "type": "String"
-      }
-    }
-  },
   "severalKidsTitle": "Mehrere Kinder im Elternkonto",
   "severalKidsText": "Heute, Stundenplan und Benachrichtigungen zeigen derzeit nur {first}. Für {others} bitte vorerst das Schulportal nutzen.",
   "@severalKidsText": {
@@ -2394,7 +2386,10 @@
   "payGiroCode": "GiroCode verwenden",
   "payMarkPaid": "Als bezahlt markieren",
   "payStillOpen": "Doch nicht bezahlt",
-  "payHint": "Die App überweist nicht selbst: IBAN, Verwendungszweck und Betrag kopieren und in der Banking-App einfügen – das klappt mit jeder Bank.",
+  "payHint": "Kopieren und in der Banking-App einfügen.",
+  "paySenderVerified": "Absender geprüft: Schulmanager",
+  "paySenderUnverifiedTitle": "Absender nicht bestätigt",
+  "paySenderUnverified": "Kam nicht nachweislich vom Schulmanager. Vor dem Überweisen bei der Schule nachfragen.",
   "payDetailsMissing": "Kontoangaben ließen sich nicht sicher lesen – bitte aus dem Text unten übernehmen.",
   "payGiroTitle": "GiroCode verwenden",
   "payGiroText": "Im Code stehen Empfänger, IBAN, Betrag und Verwendungszweck – die Banking-App füllt damit die Überweisung aus.",
@@ -2601,5 +2596,23 @@
   "@slotLesson": {"placeholders": {"n": {"type": "int"}}},
   "@slotLessons": {"placeholders": {"a": {"type": "int"}, "b": {"type": "int"}}},
   "@slotBlock": {"placeholders": {"n": {"type": "int"}}},
-  "@slotBlocks": {"placeholders": {"a": {"type": "int"}, "b": {"type": "int"}}}
+  "@slotBlocks": {"placeholders": {"a": {"type": "int"}, "b": {"type": "int"}}},
+  "replyElsewhereTitle": "Andere Antwortadresse",
+  "replyElsewhere": "Die Mail kam von {address}. Stimmt die Adresse?",
+  "@replyElsewhere": {"placeholders": {"address": {"type": "String"}}},
+  "transferMensaTitle": "Andere Essensseite?",
+  "transferMensaBefore": "Bisher",
+  "transferMensaNew": "Neu",
+  "transferMensaOnlyOwn": "Nur übernehmen, wenn die Datei von dir ist.",
+  "transferMensaKeep": "Behalten",
+  "transferMensaHosts": "Bestellseiten für „Essen“ aus der Datei: {hosts}. Nur übernehmen, wenn du diese Seiten kennst.",
+  "@transferMensaHosts": {
+    "placeholders": {
+      "hosts": {
+        "type": "String"
+      }
+    }
+  },
+  "hideInSwitcher": "Im App-Wechsler verbergen",
+  "hideInSwitcherDetail": "Leere Vorschau, keine Bildschirmfotos"
 }

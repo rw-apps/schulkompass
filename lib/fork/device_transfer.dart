@@ -68,12 +68,22 @@ Uint8List? parseOffer(String code) {
   }
 }
 
-/// Prüfcode zum Vergleichen auf beiden Geräten („482 913“).
+/// Prüfcode zum Vergleichen auf beiden Geräten („4829 1350“). 8 Ziffern
+/// statt 6 (Sicherheitsprüfung 09.12.26): Wer den ersten QR-Code live
+/// ersetzt, müsste einen Schlüssel finden, der denselben Code ergibt – bei
+/// 10⁶ Möglichkeiten gelang das in Sekunden, bei 10⁸ dauert es hundertmal
+/// länger. Grenze: Ein Gerät mit älterer Version zeigt 6 Ziffern; dann
+/// stimmen die Codes nicht überein, und man bricht ab.
 Future<String> checkCode(List<int> publicKey) async {
   final h = await Sha256().hash(publicKey);
-  final n = ((h.bytes[0] << 16) | (h.bytes[1] << 8) | h.bytes[2]) % 1000000;
-  final s = n.toString().padLeft(6, '0');
-  return '${s.substring(0, 3)} ${s.substring(3)}';
+  final n =
+      ((h.bytes[0] << 24) |
+          (h.bytes[1] << 16) |
+          (h.bytes[2] << 8) |
+          h.bytes[3]) %
+      100000000;
+  final s = n.toString().padLeft(8, '0');
+  return '${s.substring(0, 4)} ${s.substring(4)}';
 }
 
 Future<SecretKey> _key(

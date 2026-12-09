@@ -8,6 +8,7 @@ import '../../mail/mail_access.dart';
 import '../../mail/mail_feed.dart';
 import '../../mail/payment_request.dart';
 import '../../mail/mail_graph.dart';
+import '../../mail/mail_notify.dart' show verifyPaymentSenders;
 import '../../mail/mail_store.dart';
 import '../kit.dart';
 import '../live/family.dart';
@@ -124,14 +125,19 @@ class _FolderLoader extends FeedLoader<_Entry> {
   /// Posteingang ohne Zusatzabfrage; kommt die Ordnerabfrage nicht binnen
   /// [pageTimeout], wird nichts eingetragen (der Hintergrund holt es nach).
   Future<void> _register(List<MailSummary> items) async {
+    // Nur aus zugelassener Absender-Domain (paymentSenderAllowed); echt
+    // erst nach verifyPaymentSenders unten.
     final found = [
       for (final m in items)
-        if (parsePaymentPreview(m.subject, m.preview) case final pay?) (m, pay),
+        if (paymentSenderAllowed(m.fromAddress))
+          if (parsePaymentPreview(m.subject, m.preview) case final pay?)
+            (m, pay),
     ];
     // Eingangsbestätigungen ebenso (payment_request.dart PaymentReceipts).
     final receipts = [
       for (final m in items)
-        if (parsePaymentReceipt(m.subject, m.preview) case final c?) (m, c),
+        if (paymentSenderAllowed(m.fromAddress))
+          if (parsePaymentReceipt(m.subject, m.preview) case final c?) (m, c),
     ];
     if (found.isEmpty && receipts.isEmpty) return;
     if (source.folderId != inboxAlias) {
@@ -155,6 +161,7 @@ class _FolderLoader extends FeedLoader<_Entry> {
         received: m.received,
         subject: m.subject,
         messageId: m.messageId,
+        trusted: null,
       );
     }
     final store = PaymentReceipts(graph.store.settings);
@@ -166,8 +173,10 @@ class _FolderLoader extends FeedLoader<_Entry> {
         cents: c,
         received: m.received,
         messageId: m.messageId,
+        trusted: null,
       );
     }
+    await verifyPaymentSenders(graph.store, graph, source.address);
   }
 
   @override
@@ -673,7 +682,17 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     ),
     // Schüleradresse: keine Zahlungszeile (MailAccount.student; PRIVACY.md
     // Abschnitt 4 – Zahlungen nur aus Elternadressen).
-    _MailEntry(:final source, :final mail) => switch (_isStudent(source.address)
+    // Zahlungszeile nur aus zugelassener Absender-Domain und nicht als
+    // gefälscht erkannt (paymentSenderAllowed, Absenderprüfung 09.12.26);
+    // sonst eine gewöhnliche Mailzeile.
+    _MailEntry(:final source, :final mail) => switch (_isStudent(
+              source.address,
+            ) ||
+            !paymentSenderAllowed(mail.fromAddress) ||
+            PaymentRegister(
+                  _graph.store.settings,
+                ).trustOf(source.address, mail.id) ==
+                false
         ? null
         : parsePaymentPreview(mail.subject, mail.preview)) {
       // Zahlungsaufforderung (Entwurf zahlung-liste, Abnahme 03.12.26):
@@ -744,7 +763,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     Map<String, ({String? kids, int color})> owners,
     PaymentMatch match,
   ) {
-    final cents = _isStudent(source.address)
+    final cents =
+        _isStudent(source.address) ||
+            !paymentSenderAllowed(mail.fromAddress) ||
+            PaymentReceipts(
+                  _graph.store.settings,
+                ).trustOf(source.address, mail.id) ==
+                false
         ? null
         : parsePaymentReceipt(mail.subject, mail.preview);
     final targets = cents == null

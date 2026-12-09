@@ -2,6 +2,8 @@ import '../../data_storage.dart' show offersStorage;
 import '../storage/storage_page.dart';
 import '../nav.dart' show pushInTab;
 import 'package:flutter/material.dart';
+import 'package:lanis/fork/security/screen_privacy.dart'
+    show applyHideInSwitcher;
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -94,6 +96,17 @@ class _PreviewShellState extends State<PreviewShell> {
     // Fork (26.10.26): neue Fehler melden, falls zugestimmt
     // (report_relay.dart). Nach dem ersten Bild, damit der Start nicht
     // wartet; ohne Dienst oder Zustimmung tut es nichts.
+    // „Im App-Wechsler verbergen“ beim Start anwenden (screen_privacy.dart).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      try {
+        applyHideInSwitcher(
+          ProviderScope.containerOf(
+            context,
+          ).read(sharedOverAccountSettingsProvider),
+        );
+      } catch (_) {}
+    });
     if (widget.liveData) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
