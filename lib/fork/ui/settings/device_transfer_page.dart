@@ -524,7 +524,10 @@ class _DeviceReceivePageState extends ConsumerState<DeviceReceivePage> {
       ]);
     }
     return SettingsScaffold(
-      title: widget.firstSetup ? t.devFromOther : t.devFetch,
+      // Kurzer Titel (Nachprüfung 09.12.26): Die Zeilentexte aus den
+      // Einstellungen schrumpften als Titel auf 13–18 pt, kleiner als der
+      // Fließtext.
+      title: widget.firstSetup ? t.devFromOther : t.devFetchTitle,
       children: children,
     );
   }
@@ -753,6 +756,6 @@ class _DeviceSendPageState extends ConsumerState<DeviceSendPage> {
         Text(_error!, style: k.body.copyWith(color: k.p.cancel.ink)),
       ]);
     }
-    return SettingsScaffold(title: t.devIsOld, children: children);
+    return SettingsScaffold(title: t.devSendTitle, children: children);
   }
 }

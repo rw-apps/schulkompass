@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (09.12.26): Fotos und Videos, die die Kamera für ein Hochladen in
+     einem Angebot der Schule aufnimmt (flutter_inappwebview,
+     InAppWebViewChromeClient.getCapturedFile → getExternalFilesDir(null)).
+     Nur dieser Ordner der App, nicht wie die Vorlage des Plugins der ganze
+     gemeinsame Speicher (external-path "."). -->
+<paths>
+    <external-files-path name="capture" path="." />
+</paths>

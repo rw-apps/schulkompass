@@ -280,7 +280,12 @@ class SettingsSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final off = onChanged == null;
-    return SettingsRow(
+    // Schalter mit Namen für TalkBack (Nachprüfung 09.12.26): Sonst stand ein
+    // eigener Knoten „Aus, Schalter“ ohne Bezeichnung neben der Zeile. Ohne
+    // Info-Knopf eine Ansage für die ganze Zeile (MergeSemantics); mit
+    // Info-Knopf bliebe der sonst nicht einzeln erreichbar, dann trägt der
+    // Schalter die Bezeichnung selbst.
+    final row = SettingsRow(
       label: label,
       icon: icon,
       lead: lead,
@@ -288,8 +293,14 @@ class SettingsSwitchRow extends StatelessWidget {
       ink: off ? k.p.muted : null,
       onTap: off ? null : () => onChanged!(!value),
       onInfo: onInfo,
-      trailing: Switch(value: value, onChanged: onChanged),
+      trailing: onInfo == null
+          ? Switch(value: value, onChanged: onChanged)
+          : Semantics(
+              label: label,
+              child: Switch(value: value, onChanged: onChanged),
+            ),
     );
+    return onInfo == null ? MergeSemantics(child: row) : row;
   }
 }
 

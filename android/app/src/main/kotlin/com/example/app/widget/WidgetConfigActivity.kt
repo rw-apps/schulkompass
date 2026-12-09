@@ -37,7 +37,17 @@ class WidgetConfigActivity : Activity() {
         super.onCreate(savedInstanceState)
         widgetId = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        // Nur für ein Widget dieser App (Sicherheitsprüfung 09.12.26): Die
+        // Activity ist exportiert (das System startet sie beim Hinzufügen),
+        // eine fremde App hätte sie sonst mit beliebiger Nummer öffnen, die
+        // Kindernamen sehen und die Auswahl ändern können. Grenze: Die
+        // Nummern sind fortlaufend und leicht zu erraten; mit der Nummer
+        // eines echten Widgets dieser App kommt eine fremde App weiter
+        // durch, sieht die Kindernamen und kann die Auswahl ändern – nur
+        // nicht mehr mit beliebigen Nummern ohne Widget.
+        val info = if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) null
+            else AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)
+        if (info?.provider?.packageName != packageName) {
             finish()
             return
         }

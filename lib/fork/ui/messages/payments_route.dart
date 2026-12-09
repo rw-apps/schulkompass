@@ -287,7 +287,15 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
     legacy: (r) => paymentIsLegacy(r.due, r.received, since[r.address]),
   ).where((r) => addresses.contains(r.address));
   return [
-    for (final r in distinctPayments(open, (_) => false))
+    // owner wie in der Übersicht (livePaymentEntries): Ursache
+    // (Nachprüfung 09.12.26, Sonde S2): Ohne fielen eine eigene Adresse
+    // von Kind 1 und eine gemeinsame von Kind 1 und 2 zusammen – „Heute“
+    // zeigte eine Zahlung, die Übersicht zwei.
+    for (final r in distinctPayments(
+      open,
+      (_) => false,
+      owner: (r) => keys[r.address] ?? r.address,
+    ))
       OpenPayment(
         title: r.firstLabel,
         cents: r.cents,
@@ -387,9 +395,6 @@ List<PaymentEntry> livePaymentEntries(
 Future<void> openPayments(BuildContext context, List<FamilyMember> members) =>
     pushInTab<void>(context, (_) => LivePayments(members: members));
 
-/// Adressen, deren Zahlungen in diesem App-Lauf schon gesucht wurden.
-final _syncedThisRun = <String>{};
-
 /// Zahlungen jeder Elternadresse einmal je App-Lauf suchen und eintragen
 /// (mail_notify.dart syncPayments), sobald „Heute“ oder die Übersicht
 /// öffnet (live_today_page.dart, [LivePayments]). Ursache
@@ -402,16 +407,17 @@ final _syncedThisRun = <String>{};
 void syncPaymentsOnce(MailGraph g) {
   for (final a in g.store.accounts()) {
     if (a.needsLogin || !g.store.takesPayments(a.address)) continue;
-    if (!_syncedThisRun.add(a.address)) continue;
+    if (!paymentsSyncedThisRun.add(a.address)) continue;
     // Gescheitert (kein Netz gleich nach dem Start, Anmeldung abgelaufen):
-    // beim nächsten Anlass – Übersicht, erneutes „Heute“ – noch einmal
+    // beim nächsten Anlass – Übersicht, Rückkehr in die App auf „Heute“
+    // (live_today_page.dart, AppLifecycleListener) – noch einmal
     // (Nachprüfung 09.12.26).
     syncPayments(g.store, g, a.address).then(
       (ok) {
-        if (!ok) _syncedThisRun.remove(a.address);
+        if (!ok) paymentsSyncedThisRun.remove(a.address);
       },
       onError: (Object _) {
-        _syncedThisRun.remove(a.address);
+        paymentsSyncedThisRun.remove(a.address);
       },
     );
   }
@@ -451,8 +457,15 @@ class _LivePaymentsListState extends State<LivePayments> {
   Widget build(BuildContext context) {
     final t = context.t;
     final store = mailStoreIn(context);
+    // Familie aus dem Baum bevorzugen: Beim Kaltstart aus einer
+    // Sammelmeldung (preview_shell.dart) enthält [members] womöglich nur das
+    // aktive Konto, und die Namen der Geschwister fehlten an ihren Zeilen
+    // (Nachprüfung 09.12.26). Fester Wert nur, wo kein FamilyData darüber
+    // liegt (Tests, Vorschau).
+    final family = FamilyData.of(context);
+    final members = family.isNotEmpty ? family : widget.members;
     return PaymentsPage(
-      entries: livePaymentEntries(t, store, widget.members),
+      entries: livePaymentEntries(t, store, members),
       now: DateTime.now(),
       onOpen: (e) => pushInTab<bool>(
         context,

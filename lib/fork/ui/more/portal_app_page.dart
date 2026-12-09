@@ -13,6 +13,7 @@ import 'package:lanis/utils/safe_launch.dart';
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
 import '../../school_apps.dart';
+import '../../web_data.dart';
 import '../../web_owner.dart';
 import '../mensa/meal_order.dart' show MealOrderRunner;
 import '../file_open.dart';
@@ -90,16 +91,19 @@ const portalDownloadMaxBytes = 100 * 1024 * 1024;
 /// 09.12.26).
 const portalInlineMaxBytes = 25 * 1024 * 1024;
 
-/// Dateiname eines Downloads: Vorschlag der Seite, sonst aus
-/// Content-Disposition (filename* vor filename), sonst letzter Pfadteil.
+/// Dateiname eines Downloads: aus Content-Disposition (filename* vor
+/// filename), sonst Vorschlag der Ansicht, sonst letzter Pfadteil.
+/// Content-Disposition zuerst (Nachprüfung 09.12.26): Android liefert als
+/// Vorschlag immer URLUtil.guessFileName, das filename* nicht kennt –
+/// Umlaut-Namen wurden zu „download.pdf“.
 String downloadFileName({
   String? suggested,
   String? contentDisposition,
   required Uri url,
 }) {
-  String? name = suggested;
+  String? name;
   final cd = contentDisposition;
-  if ((name == null || name.isEmpty) && cd != null) {
+  if (cd != null) {
     final star = RegExp(
       r"filename\*\s*=\s*([^']*)'[^']*'([^;]+)",
       caseSensitive: false,
@@ -114,11 +118,52 @@ String downloadFileName({
       caseSensitive: false,
     ).firstMatch(cd)?.group(1)?.trim();
   }
+  if (name == null || name.isEmpty) name = suggested;
   if ((name == null || name.isEmpty) &&
       (url.scheme == 'http' || url.scheme == 'https')) {
     name = url.pathSegments.where((p) => p.isNotEmpty).lastOrNull;
   }
   return safeFileName(name ?? '', fallback: 'download');
+}
+
+/// Cookies für einen Download-Schritt nach [hop]: Host gleich der Domain
+/// des Cookies oder deren Unterdomain (mit Punktgrenze), Secure nur über
+/// https, Pfad als Präfix. Ursache (Nachprüfung 09.12.26): iOS liefert bei
+/// getCookies alles, dessen Domain ein Suffix des Hosts ist
+/// (MyCookieManager.swift: hasSuffix ohne Punktgrenze, ohne Secure und
+/// Pfad) – evilbettermarks.example bekäme die Cookies von
+/// bettermarks.example. Android filtert schon selbst (CookieManager) und
+/// liefert keine Domain; ohne Domain bleibt ein Cookie daher stehen.
+List<Cookie> downloadCookies(Uri hop, List<Cookie> all) {
+  final host = hop.host.toLowerCase();
+  final path = hop.path.isEmpty ? '/' : hop.path;
+  return [
+    for (final c in all)
+      if (_cookieDomainOk(host, c.domain) &&
+          (c.isSecure != true || hop.scheme == 'https') &&
+          _cookiePathOk(path, c.path))
+        c,
+  ];
+}
+
+// Mit führendem Punkt ein Domain-Cookie (auch Unterdomains), ohne ein
+// Host-Cookie (nur genau dieser Host) – so liefert iOS HTTPCookie.domain
+// (Nachprüfung 9555).
+bool _cookieDomainOk(String host, String? domain) {
+  if (domain == null || domain.isEmpty) return true;
+  final d = domain.toLowerCase();
+  if (!d.startsWith('.')) return host == d;
+  final base = d.substring(1);
+  return host == base || host.endsWith(d);
+}
+
+bool _cookiePathOk(String path, String? cookiePath) {
+  if (cookiePath == null || cookiePath.isEmpty || cookiePath == '/') {
+    return true;
+  }
+  if (path == cookiePath) return true;
+  final p = cookiePath.endsWith('/') ? cookiePath : '$cookiePath/';
+  return path.startsWith(p);
 }
 
 /// Downloads, die die App nie lädt: Android-Installationsdateien (eine
@@ -175,6 +220,16 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   /// Beginn des letzten Downloads: iOS meldet danach „Frame load
   /// interrupted“ (WebKit 102) als Fehler der Hauptseite – kein Fehler.
   DateTime? _downloadAt;
+
+  /// Laufender Download; beim Verlassen abgebrochen (Nachprüfung 09.12.26:
+  /// bis 100 MB liefen sonst nach Kindwechsel weiter).
+  CancelToken? _downloadCancel;
+
+  @override
+  void dispose() {
+    _downloadCancel?.cancel();
+    super.dispose();
+  }
 
   /// Zuletzt gestartete Hauptadresse (onLoadStart) – nur deren HTTP-Fehler
   /// zählen.
@@ -264,6 +319,15 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     super.deactivate();
   }
 
+  // Umgehängt statt entfernt (deactivate, dann activate im selben Bild):
+  // wieder lebendig, sonst bliebe die Seite tot (Nachprüfung 09.12.26).
+  // Bei popUntil folgt kein activate.
+  @override
+  void activate() {
+    super.activate();
+    _leaving = false;
+  }
+
   Future<void> _start() async {
     final c = _c;
     if (c == null) return;
@@ -279,9 +343,14 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
       await claimPortalWeb(
         ref.read(sharedOverAccountSettingsProvider),
         '${widget.session.account.localId}',
-        clearAll: () async => cookies.deleteAllCookies(),
+        clearAll: clearEmbeddedWebData,
         busy: () => MealOrderRunner.running > 0,
       );
+      // claimPortalWeb wartet bis zu 60 s auf eine Essensbestellung; danach
+      // ist die Seite womöglich verlassen, und ref.read unten würfe – ein
+      // falscher Eintrag „PortalAppLogin“ im Fehlerprotokoll (Nachprüfung
+      // 09.12.26).
+      if (!mounted || _leaving) return;
       // Portal-Sitzung immer frisch: Ob die Anmeldeadresse eine bestehende
       // Sitzung ersetzt, ist nicht belegt (Prüfbefund 14.11.26).
       await cookies.deleteCookie(
@@ -347,6 +416,22 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     }
   }
 
+  DateTime? _unpromptedAt;
+  static const _unpromptedGap = Duration(seconds: 10);
+
+  /// iOS: Ein neues Fenster kommt nur nach Antippen
+  /// (javaScriptCanOpenWindowsAutomatically false); die folgende
+  /// Navigation meldet das Plugin aber als OTHER ohne Geste. Kurz danach
+  /// gilt sie daher als angetippt (Nachprüfung 9555: sonst schluckte die
+  /// Drossel den zweiten Tipp auf einen target=_blank-Link nach außen).
+  DateTime? _gestureUntil;
+
+  bool _prompted(NavigationAction a) =>
+      a.hasGesture == true ||
+      a.isRedirect == true ||
+      a.navigationType == NavigationType.LINK_ACTIVATED ||
+      (_gestureUntil?.isAfter(DateTime.now()) ?? false);
+
   Future<NavigationActionPolicy> _navigate(NavigationAction a) async {
     final u = a.request.url;
     if (u == null || _leaving) return NavigationActionPolicy.CANCEL;
@@ -355,6 +440,22 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
       mainFrame: a.isForMainFrame,
       foreignInBrowser: widget.foreignInBrowser,
     );
+    // Ohne Antippen keine fremde App starten (Nachprüfung 09.12.26): Seit
+    // fremde Seiten im Hauptrahmen bleiben, könnte jede per Skript tel:,
+    // mailto: oder http:// auslösen, auch in Schleife. Ein Antippen
+    // (hasGesture, LINK_ACTIVATED) oder eine Weiterleitung des Servers
+    // (isRedirect – etwa videokonferenz.php → Konferenzserver im Browser)
+    // geht immer; alles andere höchstens einmal je [_unpromptedGap].
+    // Grenze: iOS meldet Weiterleitung und Skript gleich (OTHER) – dort
+    // greift nur die Drossel.
+    if (nav != PortalNav.stay && nav != PortalNav.block && !_prompted(a)) {
+      final last = _unpromptedAt;
+      final now = DateTime.now();
+      if (last != null && now.difference(last) < _unpromptedGap) {
+        return NavigationActionPolicy.CANCEL;
+      }
+      _unpromptedAt = now;
+    }
     switch (nav) {
       case PortalNav.stay:
         return NavigationActionPolicy.ALLOW;
@@ -405,9 +506,15 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   /// blob: liest die Hauptseite – eine blob:-Datei aus einem fremden
   /// eingebetteten Rahmen scheitert („ließ sich nicht laden“).
   Future<void> _download(DownloadStartRequest r) async {
-    if (_downloading || _leaving) return;
-    _downloadAt = DateTime.now();
+    if (_leaving) return;
     final t = context.t;
+    // Ein Download zur Zeit; der zweite nicht stumm verwerfen (Nachprüfung
+    // 09.12.26).
+    if (_downloading) {
+      _snack(t.portalDownloadBusy);
+      return;
+    }
+    _downloadAt = DateTime.now();
     final url = r.url;
     final name = downloadFileName(
       suggested: r.suggestedFilename,
@@ -464,17 +571,23 @@ return await new Promise((ok, no) => {
             validateStatus: (c) => c != null && c < 400,
           ),
         );
-        final cancel = CancelToken();
+        final cancel = _downloadCancel = CancelToken();
         try {
           var hop = url;
           for (var i = 0; ; i++) {
-            if (i > 5 || (hop.scheme != 'https' && hop.scheme != 'http')) {
+            // Weiterleitungen nur auf https (Nachprüfung 09.12.26): sonst
+            // ginge etwa die Portal-Sitzung unverschlüsselt hinaus.
+            if (i > 5 ||
+                (hop.scheme != 'https' && (i > 0 || hop.scheme != 'http'))) {
               throw StateError('redirect');
             }
-            // Je Schritt nur die Cookies dieser Adresse.
-            final cookies = await CookieManager.instance().getCookies(
-              url: hop,
-              webViewController: _c,
+            // Je Schritt nur die Cookies dieser Adresse (downloadCookies).
+            final cookies = downloadCookies(
+              hop,
+              await CookieManager.instance().getCookies(
+                url: hop,
+                webViewController: _c,
+              ),
             );
             final res = await dio.download(
               hop.toString(),
@@ -490,19 +603,30 @@ return await new Promise((ok, no) => {
                         .map((c) => '${c.name}=${c.value}')
                         .join('; '),
                   'User-Agent': ?r.userAgent,
-                  // Nur der Ursprung, nicht die ganze Adresse der Seite.
-                  if (current != null && current.hasScheme)
+                  // Nur der Ursprung, nicht die ganze Adresse der Seite;
+                  // about:blank hat keinen (origin würfe; Nachprüfung
+                  // 09.12.26).
+                  if (current != null &&
+                      (current.scheme == 'https' || current.scheme == 'http'))
                     'Referer': '${current.origin}/',
                 },
               ),
             );
             final code = res.statusCode ?? 0;
             final loc = res.headers.value('location');
-            if (code < 300 || code >= 400 || loc == null) break;
-            hop = WebUri.uri(hop.resolve(loc));
+            if (code >= 300 && code < 400 && loc != null) {
+              hop = WebUri.uri(hop.resolve(loc));
+              continue;
+            }
+            // Nur 2xx ist eine Datei; ein 3xx ohne Ziel wäre sonst der
+            // Rumpf der Weiterleitung als „Datei bereit“ (Nachprüfung
+            // 09.12.26).
+            if (code < 200 || code >= 300) throw StateError('status');
+            break;
           }
         } finally {
           dio.close();
+          if (identical(_downloadCancel, cancel)) _downloadCancel = null;
         }
       } else {
         throw StateError('scheme');
@@ -525,6 +649,8 @@ return await new Promise((ok, no) => {
         ),
       );
     } catch (e) {
+      // Abgebrochen, weil die Seite geht (dispose): still.
+      if (!mounted || _leaving) return;
       _report('PortalAppDownload');
       _snack(t.portalDownloadFailed);
     } finally {
@@ -757,6 +883,12 @@ return await new Promise((ok, no) => {
       javaScriptCanOpenWindowsAutomatically: false,
       // Anmeldung beim Anbieter läuft teils in eingebetteten Rahmen.
       thirdPartyCookiesEnabled: true,
+      // Härtung (Nachprüfung 09.12.26): keine file://-Adressen, und die
+      // interne Brücke des Plugins nur im Hauptrahmen – sonst könnte jeder
+      // fremde Rahmen sie ansprechen. callAsyncJavaScript (blob:-Download)
+      // läuft im Hauptrahmen.
+      allowFileAccess: false,
+      javaScriptBridgeForMainFrameOnly: true,
     ),
     onWebViewCreated: (c) {
       _c = c;
@@ -804,15 +936,31 @@ return await new Promise((ok, no) => {
     },
     // Neues Fenster in derselben Ansicht, mit Zurück. Ursache: Ohne
     // zweite Ansicht verwürfe die Seite den Link stumm.
-    // Grenze: Ein Fenster, das per window.opener/postMessage zurückmeldet
+    // Grenzen: Ein Fenster, das per window.opener/postMessage zurückmeldet
     // (manche Anmelde-Popups), funktioniert so nicht – am Gerät je
-    // Anbieter prüfen.
+    // Anbieter prüfen. Android nimmt die Adresse aus dem angetippten
+    // Element (getHitTestResult): Ein Knopf mit onclick=window.open(…)
+    // liefert keine, dann öffnet sich nichts (Nachprüfung 09.12.26).
+    // iOS lädt bei false selbst in dieselbe Ansicht (defaultBehaviour des
+    // Plugins, über shouldOverrideUrlLoading); ein eigenes loadUrl lüde
+    // doppelt und verbrauchte Einmal-Tickets – dort nichts tun.
     onCreateWindow: (c, a) async {
+      if (Platform.isIOS) {
+        _gestureUntil = DateTime.now().add(const Duration(seconds: 2));
+        return false;
+      }
       final u = a.request.url;
       // Android meldet, ob angetippt wurde; ohne Antippen nichts öffnen.
       if (a.hasGesture == false) return false;
       if (u != null && !_leaving) {
-        final nav = portalNavigation(u, mainFrame: true);
+        // foreignInBrowser wie bei jeder Navigation (Nachprüfung 09.12.26):
+        // Sonst lud ein target=_blank-Link direkt auf den Konferenzserver
+        // eingebettet, ohne Kamera und Mikrofon.
+        final nav = portalNavigation(
+          u,
+          mainFrame: true,
+          foreignInBrowser: widget.foreignInBrowser,
+        );
         if (nav == PortalNav.stay) {
           await c.loadUrl(urlRequest: URLRequest(url: u));
         } else {
@@ -872,9 +1020,9 @@ enum PortalNav {
 /// (Nachprüfung 14.11.26: solche Links liefen ins Leere), unverschlüsselte
 /// Seiten aus dem Hauptrahmen an den Browser – beides nur aus dem
 /// Hauptrahmen, ein eingebetteter Rahmen soll weder Browser noch
-/// Telefon-App ohne Antippen öffnen (Prüfbefund 14.11.26). about:, blob:
-/// und data: bleiben (leere Rahmen, von der Seite erzeugte Inhalte;
-/// Dateien fängt der Download ab). Grenze: sms:, intent:// und andere
+/// Telefon-App ohne Antippen öffnen (Prüfbefund 14.11.26). about: und
+/// blob: bleiben (leere Rahmen, von der Seite erzeugte Inhalte; Dateien
+/// fängt der Download ab), data: nur in eingebetteten Rahmen. Grenze: sms:, intent:// und andere
 /// Schemata bleiben gesperrt – safeLaunchUrl öffnet nur Web, E-Mail und
 /// Telefon (lib/utils/safe_launch.dart), intent:// könnte beliebige Apps
 /// starten.
@@ -889,9 +1037,19 @@ PortalNav portalNavigation(
 }) {
   final portal = u.scheme == 'https' && _isPortal(u);
   if (portal) {
+    // Ungültige Prozent-Kodierung lässt queryParameters werfen – dann roh
+    // prüfen statt die Sperre zu verlieren; logout.php auch mit
+    // angehängtem Pfad (Nachprüfung 09.12.26).
+    bool logoutParam;
+    try {
+      logoutParam = u.queryParameters.containsKey('logout');
+    } on FormatException {
+      logoutParam = u.query.toLowerCase().contains('logout');
+    }
     final logout =
-        u.queryParameters.containsKey('logout') ||
-        u.path == '/login/logout.php';
+        logoutParam ||
+        u.path == '/login/logout.php' ||
+        u.path.startsWith('/login/logout.php/');
     return logout ? PortalNav.block : PortalNav.stay;
   }
   if (u.scheme == 'https') {
@@ -901,8 +1059,21 @@ PortalNav portalNavigation(
     if (foreignInBrowser && mainFrame) return PortalNav.leave;
     return PortalNav.stay;
   }
-  if (u.scheme == 'about' || u.scheme == 'blob' || u.scheme == 'data') {
-    return PortalNav.stay;
+  if (u.scheme == 'about' || u.scheme == 'blob') return PortalNav.stay;
+  // data: nur in eingebetteten Rahmen (Nachprüfung 09.12.26): Android lädt
+  // eine erlaubte Navigation neu (Plugin), Chromiums Sperre für
+  // seitengesteuerte data:-Seiten im Hauptrahmen griff so nicht – eine
+  // nachgebaute Anmeldeseite stünde ohne Host und Schloss unter dem
+  // Namen des Angebots. Dateien kommen über onDownloadStarting.
+  // Andere data:-Typen (Exporte per location.href = 'data:…') bleiben: Die
+  // Ansicht kann sie nicht darstellen und gibt sie an onDownloadStarting
+  // (Nachprüfung 9555: sonst fiel der Download still aus).
+  if (u.scheme == 'data') {
+    if (!mainFrame) return PortalNav.stay;
+    final mime = (u.data?.mimeType ?? '').toLowerCase();
+    final markup =
+        mime.contains('html') || mime.contains('xml') || mime.contains('svg');
+    return markup ? PortalNav.block : PortalNav.stay;
   }
   if (!mainFrame) return PortalNav.block;
   if (u.scheme == 'mailto' || u.scheme == 'tel') return PortalNav.device;

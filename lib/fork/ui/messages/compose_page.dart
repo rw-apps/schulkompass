@@ -532,7 +532,7 @@ class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
                   color: k.p.ink,
                 ),
                 label: Text(
-                  _showOthers ? t.fewerTeachers : t.moreTeachers(_hidden),
+                  _showOthers ? t.fewerTeachers : t.moreTeachersToggle(_hidden),
                   style: k.link,
                 ),
               ),

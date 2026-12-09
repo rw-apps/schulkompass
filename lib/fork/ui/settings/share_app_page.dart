@@ -7,7 +7,8 @@ import 'package:lanis/fork_identity.dart';
 import '../../l10n/l10n.dart';
 import '../kit.dart';
 
-/// „App weitergeben“ (Wunsch 08.11.26): QR-Code und Link zur neuesten APK,
+/// „App installieren“ (Wunsch 08.11.26; seit 09.12.26 aus der Zeile „App
+/// auf ein anderes Handy bringen“ unter „Anderes Gerät“): QR-Code und Link zur neuesten APK,
 /// dazu Teilen mit Kurzanleitung. Ursache: Bisher ging das nur über die
 /// Release-Seite im Browser; wer die App weitergeben wollte, musste den
 /// Link selbst heraussuchen und erklären, welche Datei die richtige ist.

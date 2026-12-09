@@ -956,6 +956,10 @@ class _NavItem extends StatelessWidget {
       selected: selected,
       button: true,
       label: semanticLabel ?? label,
+      // excludeSemantics verwirft die Tipp-Aktion der InkWell darunter;
+      // onTap hier hält den Knopf für Schalterbedienung und Voice Access
+      // antippbar (Nachprüfung 09.12.26, wie combined_messages.dart).
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(Rad.navItem),

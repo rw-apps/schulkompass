@@ -56,10 +56,8 @@ import 'transfer_page.dart';
 ///
 /// Ursache: Die Lanis-Einstellungen sahen anders aus als der Rest und
 /// enthielten für Eltern Überflüssiges (Farbschemata, Moodle, Mitwirkende,
-/// Stundenplan-Anpassung). Geblieben ist: Konto, Benachrichtigungen,
-/// Darstellung, Daten, Über die App, Fehlersuche. Grenze: Der Debug-Export
-/// öffnet weiter die bisherige Seite – er ist ein Werkzeug für Rückfragen,
-/// kein Alltagsteil.
+/// Stundenplan-Anpassung). Abschnitte seit 09.12.26 (Abnahme): Kinder,
+/// Anderes Gerät, Benachrichtigungen, Darstellung, Über die App.
 class ForkSettingsPage extends ConsumerStatefulWidget {
   const ForkSettingsPage({super.key});
 
@@ -279,6 +277,7 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
     // Vor dem Blatt lesen (Nachprüfung 09.12.26): Das Blatt liegt im
     // Root-Navigator und kann die Seite überleben; ref danach wäre entsorgt.
     final shared = ref.read(sharedOverAccountSettingsProvider);
+    final db = ref.read(lanisDatabaseProvider);
     final action = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -291,181 +290,187 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
           builder: (sheet, setSheet) {
             final k = Kit.of(sheet);
             final t = sheet.t;
+            // Scrollbar (Nachprüfung 09.12.26): Bei großer Schrift (×1,5 auf
+            // 360 dp, mit Foto-Zeile) lief das Blatt unten über, „Abmelden“
+            // lag unerreichbar außerhalb – wie WidgetKidsSheet.
             return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(0, 0, 0, Sp.l),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: Sp.l),
-                      child: Row(
-                        children: [
-                          _avatar(
-                            k,
-                            FamilyMember(
-                              accountId: m.accountId,
-                              snapshot: s,
-                              colorIndex: color,
-                            ),
-                            Sz.avatar,
-                          ),
-                          const SizedBox(width: Sp.m),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(kidLabel(s), style: k.sheetTitle),
-                                Text(
-                                  [
-                                    ?_typeOf(t, s.session.accountTypeOrNull),
-                                    shortSchoolName(s.schoolName),
-                                  ].join(' · '),
-                                  style: k.cardMeta,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (kids.length > 1) ...[
-                      const SizedBox(height: Sp.l),
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 0, 0, Sp.l),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: Sp.l),
-                        child: Text(t.kidColor, style: k.planMeta(k.p.muted)),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Sp.l - Sp.xs,
-                          Sp.xs,
-                          Sp.l,
-                          Sp.xs,
-                        ),
                         child: Row(
                           children: [
-                            for (var c = 0; c < kidColorCount; c++)
-                              Semantics(
-                                selected: c == color,
-                                button: true,
-                                label: t.kidColorPick('${c + 1}'),
-                                child: InkWell(
-                                  customBorder: const CircleBorder(),
-                                  // Belegte Farbe: beide Kinder tauschen.
-                                  onTap: () {
-                                    final db = ref.read(lanisDatabaseProvider);
-                                    final next = pickKidColor(
-                                      {
-                                        for (final x in kids)
-                                          x.accountId:
-                                              x.accountId == m.accountId
-                                              ? color
-                                              : x.colorIndex,
-                                      },
-                                      m.accountId,
-                                      c,
-                                    );
-                                    for (final e in next.entries) {
-                                      storeKidColor(
-                                        TypedSettings.account(db, e.key),
-                                        e.value,
-                                      );
-                                    }
-                                    settingsRevision.value++;
-                                    setSheet(() => color = c);
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(Sp.xs),
-                                    child: Container(
-                                      width: Sz.buttonSmall,
-                                      height: Sz.buttonSmall,
-                                      decoration: BoxDecoration(
-                                        color: k.kid(c).accent,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: c == color
-                                          ? Icon(Icons.check, color: k.p.card)
-                                          : null,
-                                    ),
-                                  ),
-                                ),
+                            _avatar(
+                              k,
+                              FamilyMember(
+                                accountId: m.accountId,
+                                snapshot: s,
+                                colorIndex: color,
                               ),
+                              Sz.avatar,
+                            ),
+                            const SizedBox(width: Sp.m),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(kidLabel(s), style: k.sheetTitle),
+                                  Text(
+                                    [
+                                      ?_typeOf(t, s.session.accountTypeOrNull),
+                                      shortSchoolName(s.schoolName),
+                                    ].join(' · '),
+                                    style: k.cardMeta,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
+                      if (kids.length > 1) ...[
+                        const SizedBox(height: Sp.l),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Sp.l),
+                          child: Text(t.kidColor, style: k.planMeta(k.p.muted)),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Sp.l - Sp.xs,
+                            Sp.xs,
+                            Sp.l,
+                            Sp.xs,
+                          ),
+                          child: Row(
+                            children: [
+                              for (var c = 0; c < kidColorCount; c++)
+                                Semantics(
+                                  selected: c == color,
+                                  button: true,
+                                  label: t.kidColorPick('${c + 1}'),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    // Belegte Farbe: beide Kinder tauschen.
+                                    onTap: () {
+                                      final next = pickKidColor(
+                                        {
+                                          for (final x in kids)
+                                            x.accountId:
+                                                x.accountId == m.accountId
+                                                ? color
+                                                : x.colorIndex,
+                                        },
+                                        m.accountId,
+                                        c,
+                                      );
+                                      for (final e in next.entries) {
+                                        storeKidColor(
+                                          TypedSettings.account(db, e.key),
+                                          e.value,
+                                        );
+                                      }
+                                      settingsRevision.value++;
+                                      setSheet(() => color = c);
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(Sp.xs),
+                                      child: Container(
+                                        width: Sz.buttonSmall,
+                                        height: Sz.buttonSmall,
+                                        decoration: BoxDecoration(
+                                          color: k.kid(c).accent,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: c == color
+                                            ? Icon(Icons.check, color: k.p.card)
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: Sp.s),
+                      if (!teacher)
+                        SettingsRow(
+                          icon: Icons.school_outlined,
+                          label: _classLabel(t, s),
+                          detail: _classSource(t, s),
+                          onTap: classTap == null
+                              ? null
+                              : () => Navigator.of(sheet).pop('class'),
+                        ),
+                      if (s.session.userData.isNotEmpty)
+                        SettingsRow(
+                          icon: Icons.badge_outlined,
+                          label: t.userData,
+                          detail: t.userDataDetail,
+                          onTap: () => Navigator.of(sheet).pop('data'),
+                        ),
+                      // Elternadresse (Abnahme 03.12.26): verbundene Adressen
+                      // immer, „verbinden“ erst mit mailPublic (mail_access).
+                      for (final a in mails)
+                        SettingsRow(
+                          icon: Icons.alternate_email,
+                          // Wie in Post und Auswahl nach der Adresse selbst
+                          // (MailAccount.student), nicht nach der Kontoart.
+                          label: a.student
+                              ? t.mailAddressStudent
+                              : t.mailAddress,
+                          detail: a.needsLogin
+                              ? '${a.address} · ${t.mailExpired}'
+                              : a.address,
+                          onTap: () =>
+                              Navigator.of(sheet).pop('mail:${a.address}'),
+                        ),
+                      // Ohne Adresse immer „verbinden“ (Entwurf „ohne
+                      // Statusdienst“, 08.12.26): Ob die Schule die App
+                      // zugelassen hat, sagt Microsoft bei der Anmeldung.
+                      if (mailPublic &&
+                          mails.isEmpty &&
+                          mailShown(s.session.accountTypeOrNull))
+                        SettingsRow(
+                          icon: Icons.alternate_email,
+                          label: isStudentAccount(s.session.accountTypeOrNull)
+                              ? t.mailConnectStudent
+                              : t.mailConnect,
+                          detail: isStudentAccount(s.session.accountTypeOrNull)
+                              ? t.mailConnectStudentDetail
+                              : t.mailConnectDetail,
+                          onTap: () => Navigator.of(sheet).pop('mail-connect'),
+                        ),
+                      // Foto je Kind (Wunsch 09.12.26, vorher eine Einstellung
+                      // für alle unter „Darstellung“); nur Schülerkonten haben
+                      // eines (live_data.dart showPhotoFor).
+                      if (s.session.accountTypeOrNull == AccountType.student)
+                        SettingsSwitchRow(
+                          icon: Icons.portrait_outlined,
+                          label: t.photoKid,
+                          detail: t.photoKidDetail,
+                          value: showPhotoFor(shared, m.accountId),
+                          onChanged: (v) {
+                            shared.setBool(showPhotoKey(m.accountId), v);
+                            settingsRevision.value++;
+                            setSheet(() {});
+                          },
+                        ),
+                      SettingsRow(
+                        icon: Icons.logout,
+                        label: t.logoutRemove,
+                        detail: t.logoutDetail,
+                        ink: k.p.cancel.ink,
+                        chevron: false,
+                        onTap: () => Navigator.of(sheet).pop('logout'),
+                      ),
                     ],
-                    const SizedBox(height: Sp.s),
-                    if (!teacher)
-                      SettingsRow(
-                        icon: Icons.school_outlined,
-                        label: _classLabel(t, s),
-                        detail: _classSource(t, s),
-                        onTap: classTap == null
-                            ? null
-                            : () => Navigator.of(sheet).pop('class'),
-                      ),
-                    if (s.session.userData.isNotEmpty)
-                      SettingsRow(
-                        icon: Icons.badge_outlined,
-                        label: t.userData,
-                        detail: t.userDataDetail,
-                        onTap: () => Navigator.of(sheet).pop('data'),
-                      ),
-                    // Elternadresse (Abnahme 03.12.26): verbundene Adressen
-                    // immer, „verbinden“ erst mit mailPublic (mail_access).
-                    for (final a in mails)
-                      SettingsRow(
-                        icon: Icons.alternate_email,
-                        // Wie in Post und Auswahl nach der Adresse selbst
-                        // (MailAccount.student), nicht nach der Kontoart.
-                        label: a.student ? t.mailAddressStudent : t.mailAddress,
-                        detail: a.needsLogin
-                            ? '${a.address} · ${t.mailExpired}'
-                            : a.address,
-                        onTap: () =>
-                            Navigator.of(sheet).pop('mail:${a.address}'),
-                      ),
-                    // Ohne Adresse immer „verbinden“ (Entwurf „ohne
-                    // Statusdienst“, 08.12.26): Ob die Schule die App
-                    // zugelassen hat, sagt Microsoft bei der Anmeldung.
-                    if (mailPublic &&
-                        mails.isEmpty &&
-                        mailShown(s.session.accountTypeOrNull))
-                      SettingsRow(
-                        icon: Icons.alternate_email,
-                        label: isStudentAccount(s.session.accountTypeOrNull)
-                            ? t.mailConnectStudent
-                            : t.mailConnect,
-                        detail: isStudentAccount(s.session.accountTypeOrNull)
-                            ? t.mailConnectStudentDetail
-                            : t.mailConnectDetail,
-                        onTap: () => Navigator.of(sheet).pop('mail-connect'),
-                      ),
-                    // Foto je Kind (Wunsch 09.12.26, vorher eine Einstellung
-                    // für alle unter „Darstellung“); nur Schülerkonten haben
-                    // eines (live_data.dart showPhotoFor).
-                    if (s.session.accountTypeOrNull == AccountType.student)
-                      SettingsSwitchRow(
-                        icon: Icons.portrait_outlined,
-                        label: t.photoKid,
-                        detail: t.photoKidDetail,
-                        value: showPhotoFor(shared, m.accountId),
-                        onChanged: (v) {
-                          shared.setBool(showPhotoKey(m.accountId), v);
-                          settingsRevision.value++;
-                          setSheet(() {});
-                        },
-                      ),
-                    SettingsRow(
-                      icon: Icons.logout,
-                      label: t.logoutRemove,
-                      detail: t.logoutDetail,
-                      ink: k.p.cancel.ink,
-                      chevron: false,
-                      onTap: () => Navigator.of(sheet).pop('logout'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );
@@ -569,50 +574,55 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
 
   // ---- Sprache ----------------------------------------------------------------
 
-  Future<void> _pickLanguage(String current) => showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    showDragHandle: true,
-    backgroundColor: Kit.of(context).p.card,
-    builder: (sheet) {
-      final k = Kit.of(sheet);
-      final t = sheet.t;
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Sp.l, 0, Sp.l, Sp.s),
-              child: Text(t.language, style: k.sheetTitle),
-            ),
-            // Sprachnamen stehen in ihrer eigenen Sprache (so findet man die
-            // eigene auch in einer fremden Oberfläche); nur „Wie das Gerät“
-            // wird übersetzt.
-            for (final (v, l) in _languages(t))
-              SettingsChoiceRow(
-                label: l,
-                selected: current == v,
-                onTap: () {
-                  ref.read(languageProvider.notifier).set(v);
-                  Navigator.of(sheet).pop();
-                },
+  Future<void> _pickLanguage(String current) {
+    // Vor dem Blatt lesen wie in _openKid: Das Blatt liegt im
+    // Root-Navigator und kann die Seite überleben (Nachprüfung 09.12.26).
+    final language = ref.read(languageProvider.notifier);
+    return showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: Kit.of(context).p.card,
+      builder: (sheet) {
+        final k = Kit.of(sheet);
+        final t = sheet.t;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sp.l, 0, Sp.l, Sp.s),
+                child: Text(t.language, style: k.sheetTitle),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Sp.l, Sp.s, Sp.l, Sp.l),
-              child: Text(t.languageNote, style: k.planMeta(k.p.muted)),
-            ),
-          ],
-        ),
-      );
-    },
-  );
+              // Sprachnamen stehen in ihrer eigenen Sprache (so findet man die
+              // eigene auch in einer fremden Oberfläche); nur „Wie das Gerät“
+              // wird übersetzt.
+              for (final (v, l) in _languages(t))
+                SettingsChoiceRow(
+                  label: l,
+                  selected: current == v,
+                  onTap: () {
+                    language.set(v);
+                    Navigator.of(sheet).pop();
+                  },
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Sp.l, Sp.s, Sp.l, Sp.l),
+                child: Text(t.languageNote, style: k.planMeta(k.p.muted)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   // ---- Startbildschirm-Widget -------------------------------------------------
 
   /// Kinder des Startbildschirm-Widgets wählen (widgetKidsSetting,
-  /// home_widget_sync.dart) – Blatt wie die Sprachwahl, aber mit Mehrfachwahl;
-  /// darunter, wie man das Widget hinzufügt. Ursache (Abnahme 28.10.26,
+  /// home_widget_sync.dart) – Schalter je Kind (WidgetKidsSheet, Abnahme
+  /// 09.12.26); darunter, wie man das Widget hinzufügt. Ursache (Abnahme 28.10.26,
   /// Entwurf 5): Das Widget zeigt alle Kinder der Familie, wer will, blendet
   /// einzelne aus. Grenze: Das letzte gewählte Kind lässt sich nicht
   /// abwählen (ein leeres Widget wäre nutzlos); mit nur einem Konto gibt es

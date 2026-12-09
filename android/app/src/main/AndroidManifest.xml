@@ -10,6 +10,22 @@
         android:enableOnBackInvokedCallback="true"
         android:localeConfig="@xml/locales_config">
 
+        <!-- Fork (09.12.26): Kamera beim Hochladen in einem Angebot der
+             Schule (portal_app_page.dart). Ursache (Nachprüfung 09.12.26):
+             flutter_inappwebview bringt den FileProvider nicht selbst mit;
+             ohne ihn lieferte getOutputUri null, und ein Foto aus der Kamera
+             kam nie an. Name und Autorität wie vom Plugin erwartet
+             (InAppWebViewFileProvider.fileProviderAuthorityExtension). -->
+        <provider
+            android:name="com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFileProvider"
+            android:authorities="${applicationId}.flutter_inappwebview_android.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/inappwebview_capture_paths" />
+        </provider>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

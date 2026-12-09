@@ -4,7 +4,7 @@ import '../l10n/l10n.dart';
 import '../ui/kit.dart';
 
 /// Erklärung der Widget-Symbole (Entwurf 10, Vorschlag 10, Abnahme
-/// 30.10.26) im Blatt „Startbildschirm-Widget“ (settings_page.dart).
+/// 30.10.26) im Blatt „Startbildschirm-Widget“ (widget_kids_sheet.dart).
 ///
 /// Ursache: Das Widget zeigt nur noch Symbole an fester Stelle (Rückmeldung
 /// 30.10.26: „mehr visuell über Icons“); was ein Symbol heißt, soll man an

@@ -178,6 +178,10 @@ class _WayTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: semantics,
+      // excludeSemantics verwirft die Tipp-Aktion der InkWell darunter;
+      // onTap hier hält den Knopf für Schalterbedienung und Voice Access
+      // antippbar (Nachprüfung 09.12.26, wie combined_messages.dart).
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: k.p.card,

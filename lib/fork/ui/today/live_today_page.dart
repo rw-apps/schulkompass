@@ -181,6 +181,7 @@ class LiveTodayPage extends StatefulWidget {
 
 class _LiveTodayPageState extends State<LiveTodayPage> {
   Timer? _tick;
+  AppLifecycleListener? _life;
 
   @override
   void initState() {
@@ -208,10 +209,20 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
     // Übersicht öffnete – erst dort lief die Suche, die die Kopie erkennt.
     // Neue Treffer zeichnen die Karte über paymentRevision neu. Nicht in
     // der Demo (keine Anfrage darf das Gerät verlassen).
+    // Auch bei jeder Rückkehr in die App: Ursache (Nachprüfung 09.12.26) –
+    // scheiterte der erste Lauf (kein Netz beim Start), suchte „Heute“ im
+    // selben Lauf nie wieder, weil die Seite nicht neu eingehängt wird.
+    // Nur Abrufe, keine Sendung; erfolgreiche Adressen überspringt
+    // syncPaymentsOnce.
     if (!demoActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !demoActive) syncPaymentsOnce(mailGraphIn(context));
       });
+      _life = AppLifecycleListener(
+        onResume: () {
+          if (mounted && !demoActive) syncPaymentsOnce(mailGraphIn(context));
+        },
+      );
     }
     // Nur Android: Die Karte bietet eine APK an.
     if (!demoActive && Platform.isAndroid) {
@@ -237,6 +248,7 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
   @override
   void dispose() {
     paymentRevision.removeListener(_onPayments);
+    _life?.dispose();
     _tick?.cancel();
     UpdateCheck.instance.removeListener(_onUpdate);
     super.dispose();

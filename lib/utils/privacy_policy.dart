@@ -21,8 +21,12 @@ import 'package:lanis/fork_identity.dart';
 // Verbindens, nur auf dem Gerät) – kein neuer Empfänger, kein neues Datum.
 // 09.12.26 (9549): Angebote der Schule in der App statt im Browser –
 // dieselben Anbieter wie bisher, nur ein anderes Fenster; kein neues Datum.
+// 09.12.26 (9555, Reinhard): doch neues Datum – die App speichert seit 9549
+// Cookies, Seitendaten und Downloads fremder Anbieter selbst; das ist eine
+// neue Verarbeitung, und Abschnitt 10 sagt dafür eine neue Zustimmung zu
+// (Nachprüfung 09.12.26). Alle stimmen einmal neu zu.
 // Datum hier und in PRIVACY.md („Stand“) gleich halten.
-const privacyPolicyPublishedAt = '2026-12-08';
+const privacyPolicyPublishedAt = '2026-12-09';
 
 /// Canonical privacy policy URL (About + login + gate screen).
 const privacyPolicyUrl = forkPrivacyPolicyUrl;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:crypto/crypto.dart';
 import 'package:liblanis/liblanis.dart';
@@ -15,7 +16,8 @@ import 'package:liblanis/liblanis.dart';
 /// verlängerte die Sperre.
 ///
 /// Jetzt je Konto:
-/// - Abgelehntes Passwort: Kennung (SHA-256, nie das Passwort) merken; mit
+/// - Abgelehntes Passwort: kurze gesalzene Kennung (nie das Passwort,
+///   [_fingerprint]) merken; mit
 ///   DIESEM Passwort keine automatische Anmeldung mehr. Ein neues Passwort
 ///   (andere Kennung) hebt das auf, ebenso eine erfolgreiche Anmeldung.
 ///   Bewusst angetipptes „Erneut versuchen“ ([userInitiated]) darf trotzdem
@@ -28,8 +30,30 @@ import 'package:liblanis/liblanis.dart';
 const _rejectedKey = 'fork-auth/rejected-password';
 const _lockedKey = 'fork-auth/locked-until';
 
-String _fingerprint(String password) =>
-    sha256.convert(utf8.encode(password)).toString();
+/// Kurze, gesalzene Kennung: 16 Bit von SHA-256(Salz + Passwort).
+/// Ursache (Sicherheitsprüfung 09.12.26): Vorher lag der volle, ungesalzene
+/// SHA-256 des abgelehnten (meist alten, oft anderswo weiter genutzten)
+/// Passworts in der Datenbank – mit Zugriff auf das Gerät offline zu
+/// knacken. 16 Bit verraten über das Passwort praktisch nichts (jedes
+/// 65 536. Passwort hätte dieselbe Kennung). Grenze: Ein NEUES Passwort
+/// trifft mit derselben Wahrscheinlichkeit die alte Kennung; dann meldet
+/// sich die App nicht von selbst an, bis man einmal „Erneut versuchen“
+/// tippt ([userInitiated]) – lästig, aber ohne Sperre im Portal.
+String _fingerprint(String password, String salt) =>
+    'v2:$salt:${sha256.convert(utf8.encode('$salt$password')).toString().substring(0, 4)}';
+
+String _newSalt() {
+  final r = Random.secure();
+  return [
+    for (var i = 0; i < 8; i++)
+      r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+}
+
+/// Alte Kennung von vor 9555: voller SHA-256 ohne Salz.
+bool _legacyMatch(String stored, String password) =>
+    stored.length == 64 &&
+    stored == sha256.convert(utf8.encode(password)).toString();
 
 /// Ende einer bekannten Sperre; null = keine.
 DateTime? lockedUntil(TypedSettings s, {DateTime? now}) {
@@ -39,8 +63,27 @@ DateTime? lockedUntil(TypedSettings s, {DateTime? now}) {
 }
 
 /// Wurde genau dieses Passwort schon abgelehnt?
-bool passwordRejected(TypedSettings s, String password) =>
-    s.getString(_rejectedKey) == _fingerprint(password);
+bool passwordRejected(TypedSettings s, String password) {
+  final stored = s.getString(_rejectedKey);
+  if (stored == null) return false;
+  if (_legacyMatch(stored, password)) {
+    // Gleich in die kurze Form umschreiben: Der volle Hash soll nicht
+    // liegen bleiben.
+    s.setString(_rejectedKey, _fingerprint(password, _newSalt()));
+    return true;
+  }
+  if (stored.length == 64) {
+    // Alte Form, anderes Passwort: weg damit statt liegen zu lassen
+    // (Nachprüfung 9555). Folge: Ein noch nicht wieder geprüftes altes,
+    // abgelehntes Passwort darf einmal automatisch versuchen.
+    s.remove(_rejectedKey);
+    return false;
+  }
+  final parts = stored.split(':');
+  return parts.length == 3 &&
+      parts[0] == 'v2' &&
+      stored == _fingerprint(password, parts[1]);
+}
 
 /// Wirft, statt das Portal zu fragen, wenn der Versuch sicher scheitert oder
 /// die Sperre verlängern würde.
@@ -73,7 +116,7 @@ void noteLoginResult(
     s.remove(_rejectedKey);
     s.remove(_lockedKey);
   } else if (error is WrongCredentialsException) {
-    s.setString(_rejectedKey, _fingerprint(password));
+    s.setString(_rejectedKey, _fingerprint(password, _newSalt()));
   } else if (error is LoginTimeoutException) {
     final secs = int.tryParse(error.time.trim()) ?? 60;
     // Etwas Luft, damit der nächste Versuch sicher nach dem Ende liegt.

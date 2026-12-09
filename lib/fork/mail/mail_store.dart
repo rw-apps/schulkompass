@@ -154,6 +154,13 @@ class FolderSource extends MailSource {
 
 const inboxAlias = 'inbox';
 
+/// Adressen, deren Zahlungen in diesem App-Lauf schon gesucht wurden
+/// (payments_route.dart syncPaymentsOnce). Hier statt dort, damit
+/// [MailStore.unlink] sie austragen kann: Ursache (Nachprüfung 09.12.26) –
+/// trennte man eine Adresse und verband sie im selben Lauf neu, wurde nicht
+/// mehr gesucht.
+final paymentsSyncedThisRun = <String>{};
+
 /// Lese- und Schreibzugriff auf Adressen, Auswahl und Token.
 class MailStore {
   MailStore(this.settings, {SecretStore? secrets})
@@ -274,9 +281,19 @@ class MailStore {
       _save(list);
       return;
     }
-    list.removeAt(i);
+    final gone = list.removeAt(i);
     _save(list);
     await _secrets.delete(_tokenKey(address));
+    // Tag des Verbindens an die übrigen Adressen desselben Kindes (gleiche
+    // Konten) weitergeben, bevor er wegfällt (PaymentSince.inherit).
+    String owner(Set<int> ids) => ([...ids]..sort()).join(',');
+    PaymentSince(settings).inherit(address, [
+      for (final a in list)
+        if (!a.student && owner(a.accountIds) == owner(gone.accountIds))
+          a.address,
+    ]);
+    // Neu verbunden im selben App-Lauf: wieder suchen (syncPaymentsOnce).
+    paymentsSyncedThisRun.remove(address);
     PaymentMarks(settings).dropAddress(address);
     PaymentRegister(settings).dropAddress(address);
     PaymentReceipts(settings).dropAddress(address);

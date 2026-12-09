@@ -10,6 +10,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../utils/file_operations.dart';
 import '../fork/ui/mensa/meal_order.dart' show MealOrderRunner;
+import '../fork/web_data.dart';
 import '../fork/web_owner.dart';
 import 'moodle_sso.dart';
 
@@ -87,13 +88,24 @@ class _MoodleWebViewState extends ConsumerState<MoodleWebView> {
 
     // Fork (09.12.26): Kinder trennen wie bei den Angeboten der Schule
     // (lib/fork/web_owner.dart) – im Moodle eingebundene Anbieter (LTI)
-    // nutzen denselben Cookie-Speicher.
-    await claimPortalWeb(
-      ref.read(sharedOverAccountSettingsProvider),
-      '${account.localId}',
-      clearAll: () async => cookieManager.clearCookies(),
-      busy: () => MealOrderRunner.running > 0,
-    );
+    // nutzen denselben Cookie- und Web-Speicher (clearEmbeddedWebData).
+    // Scheitert das Leeren, Fehler zeigen statt ewig laden (Nachprüfung
+    // 09.12.26) – und nicht mit fremder Anmeldung weitermachen.
+    try {
+      await claimPortalWeb(
+        ref.read(sharedOverAccountSettingsProvider),
+        '${account.localId}',
+        clearAll: clearEmbeddedWebData,
+        busy: () => MealOrderRunner.running > 0,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        isLoginError = true;
+        loginError = e.toString();
+      });
+      return;
+    }
     if (!mounted) return;
 
     try {

@@ -24,8 +24,8 @@ import 'settings_widgets.dart';
 import 'licenses_page.dart';
 
 /// „Über die App“ als eigene Seite (Entwurf 20.10.26 „verdichtet“):
-/// Version, Neuigkeiten, Datenschutz, Quellcode und Lizenz, Bibliotheken,
-/// Fehlersuche.
+/// Version, Neuigkeiten, Datenschutz, Lizenzen (eigene Seite seit 09.12.26:
+/// GPL-Hinweis, Quellcode, Lizenztext, Bibliotheken), Fehlersuche.
 ///
 /// Ursache für die Unterseite statt fünf Zeilen auf der Hauptseite: Das
 /// braucht man selten. Quellcode und Lizenz bleiben aber erreichbar –

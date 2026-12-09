@@ -1,5 +1,14 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9555** – Nachprüfung: Zahlungen, Angebote, Bedienungshilfen
+
+- Zahlungen: Eine Erinnerung der Schule, die nach der Frist mit einer ganz neuen Frist kommt, zählt jetzt als dieselbe Zahlung (vorher zwei Zahlungen und nach der Überweisung „1 von 2“). Dieselbe Mail an zwei Adressen eines Kindes zählt einmal, auch wenn bei einer Kopie die Frist noch fehlt. „Heute“ und die Übersicht zählen bei gemeinsamer und eigener Adresse gleich. Scheitert die Suche, versucht es die App bei der Rückkehr erneut; das Trennen einer Adresse verschiebt den Tag des Verbindens nicht mehr. Alte Zahlungen von vor dem Verbinden gelten auch in einer Gruppe gleich hoher Zahlungen als erledigt und stehen im Archiv; eine Bestätigung zählt dann für die neue Zahlung.
+- Angebote der Schule: Beim Wechsel des Kindes leert die App jetzt auch den Seitenspeicher der Anbieter, nicht nur die Cookies. Seiten können Telefon, Mail oder Browser nicht mehr wiederholt ohne Antippen öffnen. Fotos aus der Kamera lassen sich hochladen, sofern die App die Kamera benutzen darf (etwa nach dem QR-Code unter „Anderes Gerät“). Downloads: Dateinamen mit Umlauten bleiben erhalten, Cookies gehen nur an passende Adressen, Weiterleitungen nur verschlüsselt, ein Download bricht beim Verlassen ab.
+- Datenschutzhinweis ergänzt (Stand 09.12.2026): Die eingebetteten Angebote der Schule stehen jetzt auch im Grundsatz, und was die App dabei speichert, ist genauer beschrieben. Die App bittet deshalb einmal neu um Zustimmung.
+- Einstellungen: Das Blatt eines Kindes lässt sich bei großer Schrift scrollen. Wegbeschreibungen nennen „Anderes Gerät“ statt „Daten“. Kürzere Seitentitel.
+- Bedienungshilfen: Schulportal und Einstellungen oben in „Mehr“, die untere Leiste, die Hinweise auf „Heute“ und die Knöpfe der Ersteinrichtung lassen sich mit Schalterbedienung und Voice Access auslösen; Schalter werden mit ihrer Bezeichnung angesagt.
+- Sicherheit: Das Widget-Einstellungsfenster öffnet nur für Widgets dieser App. Von einem abgelehnten Passwort merkt sich die App nur noch eine kurze, gesalzene Kennung; die alte Form wird bei der nächsten Prüfung ersetzt.
+
 **4.1.0+9554** – Einstellungen: anderes Gerät, Lizenzen
 
 - Neuer Abschnitt „Anderes Gerät“ direkt in den Einstellungen: App auf ein anderes Handy bringen (QR-Code oder Link, auch für andere Eltern), Konten von einem anderen Gerät holen oder an eines senden, Eingaben per Datei. Die Unterseite „Zwischen Geräten übertragen“ und „App weitergeben“ in „Über die App“ entfallen.

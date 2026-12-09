@@ -66,7 +66,9 @@ class PaymentEntry {
 
 /// Wie lange eine bestätigte oder markierte Zahlung (Frist, sonst Eingang)
 /// zurückliegen darf, bevor sie ins Archiv wandert (Wunsch 04.12.26).
-/// Zahlungen ohne Bestätigung kommen nie ins Archiv (Abnahme 09.12.26).
+/// Zahlungen ohne Bestätigung kommen nicht ins Archiv (Abnahme 09.12.26) –
+/// außer Altfällen von vor dem Verbinden (paymentIsLegacy, Abnahme
+/// 09.12.26).
 const paymentArchiveAfterDays = 92;
 
 /// Aufteilung der Übersicht (Abnahme 09.12.26, ersetzt „Kommende Fristen /
@@ -83,7 +85,8 @@ const paymentArchiveAfterDays = 92;
 ///   den letzten [paymentArchiveAfterDays] Tagen oder später, neueste
 ///   zuerst. Ursache: Wer nachsehen will, ob die Schule den Eingang
 ///   bestätigt hat, findet es ohne das Archiv aufzuklappen.
-/// - [archive]: erledigt und älter, oder ohne Bezugstag.
+/// - [archive]: erledigt und älter, oder ohne Bezugstag; dazu Altfälle
+///   ([PaymentEntry.legacy]) gleich wie alt und ob bestätigt.
 ///
 /// Ursache für „Ohne Bestätigung“ ganz oben (Entwurf 09.12.26): Vorher stand
 /// eine überfällige Zahlung unter „Letzte 3 Monate“ zwischen bestätigten.
@@ -135,11 +138,13 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
     for (final MapEntry(:key, value: n) in _groupsMissing(all, settled).entries)
       if (n > 0) key,
   };
+  // Altfälle immer ins Archiv, auch aus einer offenen Gruppe (Abnahme
+  // 09.12.26: „Altfälle als erledigt“) – vorher stand ein Altfall mit „vor
+  // dem Verbinden“ unter „Ohne Bestätigung“.
   bool isOpen(PaymentEntry e) {
+    if (e.legacy) return false;
     final g = e.groupKey;
-    return g != null
-        ? openGroups.contains(g)
-        : !settled.contains(e._payment) && !e.legacy;
+    return g != null ? openGroups.contains(g) : !settled.contains(e._payment);
   }
 
   final open = <PaymentEntry>[];
@@ -158,11 +163,13 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
     }
   }
   // Eine erledigte Gruppe steht zusammen im jüngeren Abschnitt ihrer
-  // Mitglieder – sonst zerfiele die Karte „2 von 2 bestätigt“.
+  // Mitglieder – sonst zerfiele die Karte „2 von 2 bestätigt“. Altfälle
+  // bleiben im Archiv (Abnahme 09.12.26).
   final recentGroups = {for (final e in done) ?e.groupKey};
   final moved = [
     for (final e in archive)
-      if (e.groupKey case final g? when recentGroups.contains(g)) e,
+      if (e.groupKey case final g? when recentGroups.contains(g))
+        if (!e.legacy) e,
   ];
   for (final e in moved) {
     archive.remove(e);
@@ -192,21 +199,33 @@ Set<String> _settled(List<PaymentEntry> all) => {
 
 /// Je Gruppe: wie viele Zahlungen noch ohne Bestätigung sind – fehlende
 /// Bestätigungen, höchstens so viele, wie Zahlungen der Gruppe nicht selbst
-/// markiert sind.
+/// markiert sind. Altfälle (paymentIsLegacy) gelten als erledigt (Abnahme
+/// 09.12.26): Sie zählen nicht als fehlend, eine Bestätigung fällt damit
+/// auf die übrigen. Ursache (Nachprüfung 09.12.26, Sonde S1): Altfall
+/// „Kopiergeld 12 €“ und neue „Werkstoff 12 €“ bildeten eine Gruppe, die
+/// neue, fast sicher bezahlte Zahlung blieb nach der Bestätigung auf
+/// „Heute“. Grenze: Galt die Bestätigung doch dem Altfall, steht die neue
+/// Zahlung als bestätigt da – die Übersicht zeigt sie mit der Gruppe.
+/// Wie possiblyOpenPayments (payment_request.dart).
 Map<String, int> _groupsMissing(List<PaymentEntry> all, Set<String> settled) {
-  final groups = <String, (Set<String>, int, int)>{};
+  final groups = <String, (Set<String>, Set<String>, int, int)>{};
   for (final e in all) {
     final g = e.groupKey;
     if (g == null) continue;
-    final (keys, size, conf) =
-        groups[g] ?? (<String>{}, e.groupSize, e.groupConfirmed);
-    if (!settled.contains(e._payment) && !e.legacy) keys.add(e._payment);
-    groups[g] = (keys, size, conf);
+    final (keys, old, size, conf) =
+        groups[g] ?? (<String>{}, <String>{}, e.groupSize, e.groupConfirmed);
+    if (!settled.contains(e._payment)) {
+      (e.legacy ? old : keys).add(e._payment);
+    }
+    groups[g] = (keys, old, size, conf);
   }
   return {
-    for (final MapEntry(key: g, value: (keys, size, conf)) in groups.entries)
+    for (final MapEntry(key: g, value: (keys, old, size, conf))
+        in groups.entries)
       // Ältere Einträge ohne groupSize (Entwürfe): Zeilen zählen.
-      g: ((size > 0 ? size : keys.length) - conf).clamp(0, keys.length).toInt(),
+      g: ((size > 0 ? size : keys.length + old.length) - conf - old.length)
+          .clamp(0, keys.length)
+          .toInt(),
   };
 }
 

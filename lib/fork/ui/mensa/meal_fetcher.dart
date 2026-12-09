@@ -8,6 +8,7 @@ import '../../mensa.dart' show mensaAllows, mensaSameHost;
 import '../../mensa_login.dart';
 import '../../mensa_store.dart'
     show MealCache, mealNavJs, mensaLastOwner, setMensaLastOwner;
+import '../../web_owner.dart' show forgetPortalWebOwner;
 import 'meal_order.dart' show MealOrderRunner;
 import '../../mensa_week.dart';
 import '../today/today_page.dart' show schoolWeek;
@@ -224,6 +225,7 @@ class _MealFetcherState extends State<MealFetcher> {
       _trace('other child logged in: clearing cookies');
       try {
         await WebViewCookieManager().clearCookies();
+        if (MealCache.instance.settings case final s?) forgetPortalWebOwner(s);
       } catch (_) {}
       if (_done || !mounted) return;
     }
@@ -411,6 +413,7 @@ class _MealFetcherState extends State<MealFetcher> {
     _trace('stuck: clearing cookies and cache');
     try {
       await WebViewCookieManager().clearCookies();
+      if (MealCache.instance.settings case final s?) forgetPortalWebOwner(s);
       await _c.clearCache();
     } catch (e) {
       _trace('clear failed ${e.runtimeType}');

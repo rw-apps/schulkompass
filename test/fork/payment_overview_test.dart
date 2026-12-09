@@ -840,52 +840,50 @@ void main() {
       expect(todayPayments(store, 1, now).length, 1);
     });
 
-    test(
-      'gemischte Gruppe: Altfall rückt nicht vor die neue Zahlung',
-      () async {
-        final s = memSettings();
-        final store = MailStore(s, secrets: MemorySecretStore());
-        await store.link(1, 'a@example.org', 'rt');
-        PaymentSince(s).set('a@example.org', DateTime(2026, 12, 1));
-        final now = DateTime(2026, 12, 20, 9);
-        final reg = PaymentRegister(s);
-        reg.put(
-          'a@example.org',
-          'alt',
-          linked: true,
-          items: const [PaymentItem('Kopiergeld', 1200)],
-          cents: 1200,
-          due: DateTime(2026, 9, 1),
-          received: DateTime(2026, 8, 20),
-          now: now,
-        );
-        reg.put(
-          'a@example.org',
-          'neu',
-          linked: true,
-          items: const [PaymentItem('Werkstoff', 1200)],
-          cents: 1200,
-          due: null,
-          received: DateTime(2026, 12, 10),
-          now: now,
-        );
-        PaymentReceipts(s).put(
-          'a@example.org',
-          'r1',
-          linked: true,
-          cents: 1200,
-          received: DateTime(2026, 12, 15),
-          messageId: 'm1',
-          now: now,
-        );
-        final e = livePaymentEntries(de, store, const [], now: now);
-        expect(
-          paymentsNeedingAttention(e),
-          todayPayments(store, 1, now).length,
-        );
-        expect(todayPayments(store, 1, now).map((p) => p.id), ['neu']);
-      },
-    );
+    test('gemischte Gruppe: Altfall gilt als erledigt, die Bestätigung fällt '
+        'auf die neue Zahlung (Abnahme 09.12.26)', () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      PaymentSince(s).set('a@example.org', DateTime(2026, 12, 1));
+      final now = DateTime(2026, 12, 20, 9);
+      final reg = PaymentRegister(s);
+      reg.put(
+        'a@example.org',
+        'alt',
+        linked: true,
+        items: const [PaymentItem('Kopiergeld', 1200)],
+        cents: 1200,
+        due: DateTime(2026, 9, 1),
+        received: DateTime(2026, 8, 20),
+        now: now,
+      );
+      reg.put(
+        'a@example.org',
+        'neu',
+        linked: true,
+        items: const [PaymentItem('Werkstoff', 1200)],
+        cents: 1200,
+        due: null,
+        received: DateTime(2026, 12, 10),
+        now: now,
+      );
+      PaymentReceipts(s).put(
+        'a@example.org',
+        'r1',
+        linked: true,
+        cents: 1200,
+        received: DateTime(2026, 12, 15),
+        messageId: 'm1',
+        now: now,
+      );
+      final e = livePaymentEntries(de, store, const [], now: now);
+      expect(paymentsNeedingAttention(e), 0);
+      expect(todayPayments(store, 1, now), isEmpty);
+      final sp = splitPayments(e, now);
+      expect(sp.open, isEmpty);
+      expect(sp.archive.map((x) => x.id), contains('alt'));
+    });
 
     test(
       'link setzt den Tag, auch beim Wechsel von Schüler- zu Elternadresse',

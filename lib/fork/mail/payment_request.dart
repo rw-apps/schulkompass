@@ -513,6 +513,26 @@ class PaymentSince {
     return {for (final e in m.entries) e.key: ?DateTime.tryParse(e.value)};
   }
 
+  /// Tag von [from] an [to] weitergeben, wo er früher liegt (Trennen einer
+  /// Adresse, MailStore.unlink). Ursache (Nachprüfung 09.12.26, Sonde S5):
+  /// Je Kind gilt der früheste Tag (paymentSinceByAddress); trennte man die
+  /// zuerst verbundene Adresse, rückte der Tag vor, und eine offene Zahlung
+  /// an der zweiten Adresse wurde zum Altfall und fiel von „Heute“.
+  void inherit(String from, Iterable<String> to) {
+    final m = _all();
+    final d = DateTime.tryParse(m[from] ?? '');
+    if (d == null) return;
+    var changed = false;
+    for (final a in to) {
+      final own = DateTime.tryParse(m[a] ?? '');
+      if (own == null || d.isBefore(own)) {
+        m[a] = _day(d);
+        changed = true;
+      }
+    }
+    if (changed) settings.setString(paymentSinceKey, jsonEncode(m));
+  }
+
   void dropAddress(String address) {
     final m = _all();
     if (m.remove(address) == null) return;
@@ -646,7 +666,7 @@ class PaymentRegister {
   /// [withRemoved]: auch ausgeblendete Einträge (Mail weg, aber als bezahlt
   /// markiert; [remove]) – nur für den Erinnerungs-Hinweis.
   List<RegisteredPayment> entries({DateTime? now, bool withRemoved = false}) =>
-      [
+      _borrowDue([
         for (final e in _all().entries)
           if (withRemoved || e.value['x'] != true)
             if (!_tooOld(e.value, now ?? DateTime.now()))
@@ -672,7 +692,63 @@ class PaymentRegister {
                       _ => null,
                     },
                   ),
-      ];
+      ]);
+
+  /// Einträge ohne Frist übernehmen die Frist einer Kopie derselben Mail:
+  /// gleiches Kürzel der Message-ID ([RegisteredPayment.copyOf]), sonst –
+  /// an einer ANDEREN Adresse – gleicher Betrag, gleicher erster Posten,
+  /// gleicher Eingangstag und genau eine bekannte Frist unter diesen.
+  /// Ursache (Nachprüfung 09.12.26, Sonde S4): Dieselbe Mail an a@ (geöffnet,
+  /// Frist bekannt) und b@ (nur gelistet, Vorschau endet vor der Frist)
+  /// hatte zwei Kennungen (paymentIdentity: Frist gegen Eingangstag) – „Heute“
+  /// zeigte zwei Zahlungen, und nach der Bestätigung an a@ blieb b@ stehen.
+  /// Nur beim Lesen, gespeichert bleibt, was die Mail selbst hergab. Grenze:
+  /// Zwei verschiedene, gleich hohe Forderungen mit gleichem Posten am
+  /// selben Tag an zwei Adressen, eine davon wirklich ohne Frist, bekämen
+  /// dieselbe Frist – dann steht bei der zweiten „Frist war …“ statt „ohne
+  /// Frist“, gezählt würde sie je Kind ohnehin getrennt (owner).
+  static List<RegisteredPayment> _borrowDue(List<RegisteredPayment> all) {
+    if (!all.any((r) => r.due == null)) return all;
+    final byCopy = <String, DateTime>{};
+    final bySame = <String, Set<DateTime>>{};
+    final addrOf = <String, Set<String>>{};
+    String same(RegisteredPayment r) =>
+        '${r.cents}|${r.firstLabel}|${r.received}';
+    for (final r in all) {
+      final d = r.due;
+      if (d == null) continue;
+      if (r.copyOf case final m?) byCopy[m] = d;
+      if (r.received != null) {
+        bySame.putIfAbsent(same(r), () => {}).add(d);
+        addrOf.putIfAbsent(same(r), () => {}).add(r.address);
+      }
+    }
+    DateTime? borrowed(RegisteredPayment r) {
+      if (byCopy[r.copyOf] case final d?) return d;
+      if (r.received == null) return null;
+      final ds = bySame[same(r)];
+      final other = addrOf[same(r)]?.any((a) => a != r.address) ?? false;
+      return ds != null && ds.length == 1 && other ? ds.single : null;
+    }
+
+    return [
+      for (final r in all)
+        if (r.due == null && borrowed(r) != null)
+          RegisteredPayment(
+            address: r.address,
+            id: r.id,
+            firstLabel: r.firstLabel,
+            count: r.count,
+            cents: r.cents,
+            due: borrowed(r),
+            received: r.received,
+            reminder: r.reminder,
+            copyOf: r.copyOf,
+          )
+        else
+          r,
+    ];
+  }
 
   static DateTime? _parseDay(Object? v) =>
       v is String ? DateTime.tryParse(v) : null;
@@ -1125,6 +1201,7 @@ PaymentMatch matchPaymentReceipts(
         );
         return c != 0 ? c : a.id.compareTo(b.id);
       });
+    final bucketRecs = recBuckets[e.key] ?? const <PaymentReceipt>[];
     // Zahlungen: Erinnerungen zur Aufforderung legen.
     final payments = <_Payment>[];
     for (final r in reqs) {
@@ -1150,13 +1227,16 @@ PaymentMatch matchPaymentReceipts(
         for (final p in payments.reversed) {
           final f = p.first;
           if (f.firstLabel != r.firstLabel) continue;
-          final near = f.due != null && r.due != null
-              ? _absDays(f.due!, r.due!) <= reminderDays
-              : f.due == null &&
-                    r.due == null &&
-                    f.received != null &&
-                    r.received != null &&
-                    _absDays(f.received!, r.received!) <= reminderDays;
+          // Nachlaufende Erinnerung nur, wenn die Schule dazwischen keinen
+          // Eingang dieses Betrags bestätigt hat. Ursache (Nachprüfung
+          // 9555, Sonde P1): 1. Rate bestätigt, dann „Erinnerung: 2. Rate“
+          // mit gleichem Betrag und Posten – sie hing an Rate 1, galt als
+          // bestätigt und fehlte still auf „Heute“. Nach einer eigenen
+          // Bestätigung mahnt die Schule dieselbe Forderung nicht an.
+          final near =
+              _remindsNear(f, r, reminderDays) ||
+              (_chasesDue(f, r, reminderDays) &&
+                  !_receiptBetween(bucketRecs, f.received, r.received));
           if (near) {
             base = p;
             break;
@@ -1273,13 +1353,48 @@ bool remindsOf(
     if (o.cents != r.cents || o.firstLabel != r.firstLabel) continue;
     final orec = o.received;
     if (orec == null || !orec.isBefore(rec)) continue;
-    if (o.due != null && r.due != null) {
-      if (_absDays(o.due!, r.due!) <= days) return true;
-    } else if (o.due == null && r.due == null) {
-      if (_absDays(orec, rec) <= days) return true;
-    }
+    // Ohne das Wort im Betreff nicht [_chasesDue]: Der nächste Monatsbetrag
+    // kommt oft gut zwei Wochen nach der letzten Frist und hieße sonst
+    // „Zahlungserinnerung“.
+    if (_remindsNear(o, r, days)) return true;
   }
   return false;
+}
+
+/// Fristen höchstens [days] Tage auseinander; ohne Fristen auf beiden
+/// Seiten Eingänge höchstens so weit auseinander.
+bool _remindsNear(RegisteredPayment f, RegisteredPayment r, int days) =>
+    f.due != null && r.due != null
+    ? _absDays(f.due!, r.due!) <= days
+    : f.due == null &&
+          r.due == null &&
+          f.received != null &&
+          r.received != null &&
+          _absDays(f.received!, r.received!) <= days;
+
+/// [r] kam nach [f] und höchstens [days] Tage nach dessen Frist – eine
+/// Erinnerung, die der abgelaufenen Frist nachläuft, auch wenn sie eine
+/// ganz neue Frist setzt. Ursache (Nachprüfung 09.12.26, Sonde S7): Frist
+/// 23.11., Erinnerung am 07.12. mit Frist 21.12. – 28 Tage Fristabstand,
+/// die Erinnerung zählte als zweite Zahlung; nach der Überweisung blieb
+/// „1 von 2“ und die Erinnerung auf „Heute“ (Gefahr des Doppelzahlens).
+/// Nur für Mails mit dem Wort im Betreff ([matchPaymentReceipts]). Grenze:
+/// Trägt die nächste Aufforderung eines Monatsbetrags „Erinnerung“ im
+/// Betreff und kommt binnen [days] Tagen nach der letzten Frist, gälte sie
+/// ebenso als Erinnerung.
+/// Eine Bestätigung kam nach [from] und spätestens am Tag [to] (beides
+/// Kalendertage; null = unbekannt → keine).
+bool _receiptBetween(List<PaymentReceipt> recs, DateTime? from, DateTime? to) {
+  if (from == null || to == null) return false;
+  return recs.any((c) => c.received.isAfter(from) && !c.received.isAfter(to));
+}
+
+bool _chasesDue(RegisteredPayment f, RegisteredPayment r, int days) {
+  final due = f.due, fr = f.received, rr = r.received;
+  if (due == null || fr == null || rr == null || rr.isBefore(fr)) {
+    return false;
+  }
+  return !rr.isBefore(due) && _absDays(due, rr) <= days;
 }
 
 /// Kennung „gleiche Aufforderung“ wie distinctPayments: Konten der Adresse
@@ -1393,6 +1508,7 @@ List<RegisteredPayment> possiblyOpenPayments(
   final limited = <String>{};
   final fromGroups = <RegisteredPayment>{};
   final grouped = <String, (PaymentGroupState, List<RegisteredPayment>)>{};
+  final legacyIn = <String, int>{};
   for (final members in byPayment.values) {
     if (members.any(done)) continue;
     if (members.any((m) => markedIds.contains(identity(m)))) continue;
@@ -1403,7 +1519,16 @@ List<RegisteredPayment> possiblyOpenPayments(
     // zulässt und dafür eine offene Mail verdrängt (Nachprüfung 09.12.26).
     // Für Bestätigungen, Kopien und Marken zählen Altfälle weiter mit.
     final fresh = members.where((m) => !old(m)).toList();
-    if (fresh.isEmpty) continue;
+    if (fresh.isEmpty) {
+      // Altfall in einer Gruppe gilt als erledigt (Abnahme 09.12.26, wie
+      // _groupsMissing in payments_page.dart): zählt nicht als fehlend.
+      final g = members
+          .map((m) => match.groups[PaymentMarks.key(m.address, m.id)])
+          .whereType<PaymentGroupState>()
+          .firstOrNull;
+      if (g != null) legacyIn[g.key] = (legacyIn[g.key] ?? 0) + 1;
+      continue;
+    }
     final rep = fresh.reduce(
       (a, b) =>
           (b.received?.isAfter(a.received ?? DateTime(0)) ?? false) ? b : a,
@@ -1429,7 +1554,10 @@ List<RegisteredPayment> possiblyOpenPayments(
       // Kommende: früheste zuerst; abgelaufene: jüngste zuerst.
       return rank(a) == 0 ? a.due!.compareTo(b.due!) : b.due!.compareTo(a.due!);
     });
-    final allowed = (g.size - g.confirmed).clamp(0, reps.length);
+    final allowed = (g.size - g.confirmed - (legacyIn[g.key] ?? 0)).clamp(
+      0,
+      reps.length,
+    );
     out.addAll(reps.take(allowed));
     fromGroups.addAll(reps.take(allowed));
     for (final r in reps.skip(allowed)) {

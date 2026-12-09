@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:lanis/fork/school_apps.dart';
 import 'package:lanis/fork/ui/file_open.dart';
 import 'package:lanis/fork/ui/more/portal_app_page.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart' show Cookie;
 import 'package:lanis/fork/web_owner.dart';
 import 'package:liblanis/liblanis.dart' show TypedSettings;
 
@@ -26,6 +27,16 @@ void main() {
       nav('https://mo1.schulportal.hessen.de/login/logout.php'),
       PortalNav.block,
     );
+    // Kaputte Kodierung und angehängter Pfad umgehen die Sperre nicht
+    // (Nachprüfung 09.12.26).
+    expect(
+      nav('https://start.schulportal.hessen.de/x?y=%E0%A4%A&logout=all'),
+      PortalNav.block,
+    );
+    expect(
+      nav('https://mo1.schulportal.hessen.de/login/logout.php/x'),
+      PortalNav.block,
+    );
     // Nur https; unverschlüsselt an den Browser.
     expect(nav('http://start.schulportal.hessen.de/'), PortalNav.browser);
   });
@@ -44,6 +55,21 @@ void main() {
     expect(nav('https://schulportal.hessen.de.example/'), PortalNav.stay);
     expect(nav('about:blank', main: false), PortalNav.stay);
     expect(nav('blob:https://lern.example/1'), PortalNav.stay);
+    // data: nur in Rahmen – im Hauptrahmen eine Seite ohne Host.
+    expect(nav('data:text/html,<p>x', main: false), PortalNav.stay);
+    expect(nav('data:text/html,<p>x'), PortalNav.block);
+    expect(nav('data:image/svg+xml,<svg/>'), PortalNav.block);
+    // Andere Typen gehen an den Download.
+    expect(nav('data:text/csv,a;b'), PortalNav.stay);
+    // Fremde Seite aus einem neuen Fenster: Videokonferenz an den Browser.
+    expect(
+      portalNavigation(
+        Uri.parse('https://konferenz.example/raum'),
+        mainFrame: true,
+        foreignInBrowser: true,
+      ),
+      PortalNav.leave,
+    );
     // Unverschlüsselt und Telefon nur aus dem Hauptrahmen.
     expect(nav('http://lern.example/'), PortalNav.browser);
     expect(nav('http://lern.example/', main: false), PortalNav.block);
@@ -189,5 +215,44 @@ void main() {
       poll: const Duration(milliseconds: 5),
     );
     expect(cleared, isTrue);
+  });
+
+  test('Content-Disposition vor dem Vorschlag der Ansicht (Android rät mit '
+      'guessFileName; Nachprüfung 09.12.26)', () {
+    expect(
+      downloadFileName(
+        suggested: 'download.pdf',
+        contentDisposition: "attachment; filename*=UTF-8''%C3%9Cbung.pdf",
+        url: Uri.parse('https://lern.example/f?id=1'),
+      ),
+      'Übung.pdf',
+    );
+  });
+
+  test('Download-Cookies nur für passende Domain, Secure und Pfad', () {
+    Cookie c(String name, {String? domain, bool? secure, String? path}) =>
+        Cookie(
+          name: name,
+          value: 'v',
+          domain: domain,
+          isSecure: secure,
+          path: path,
+        );
+    final all = [
+      c('a', domain: '.lern.example'),
+      c('b', domain: 'lern.example', secure: true),
+      c('c', domain: 'evillern.example'),
+      c('d', domain: 'lern.example', path: '/kurs'),
+      c('e'), // Android: ohne Domain, schon gefiltert
+    ];
+    List<String> names(String url) => [
+      for (final x in downloadCookies(Uri.parse(url), all)) x.name,
+    ];
+    // b und d sind Host-Cookies (ohne Punkt): nur genau lern.example.
+    expect(names('https://www.lern.example/kurs/1'), ['a', 'e']);
+    expect(names('https://lern.example/kurs/1'), ['a', 'b', 'd', 'e']);
+    expect(names('https://lern.example/andere'), ['a', 'b', 'e']);
+    expect(names('http://lern.example/kurs'), ['a', 'd', 'e']);
+    expect(names('https://evillern.example/'), ['c', 'e']);
   });
 }

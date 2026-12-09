@@ -1,5 +1,6 @@
 // Kopfzeile von „Mehr“ (Wunsch 09.12.26): Schulportal mit Wort, Zahnrad.
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/more/more_page.dart';
@@ -27,6 +28,17 @@ void main() {
     await t.tap(find.text('Schulportal'));
     await t.tap(find.byTooltip('Einstellungen'));
     expect(tapped, ['portal', 'settings']);
+    // Bedienungshilfen (Schalterbedienung, Voice Access) lösen über die
+    // Tipp-Aktion aus (Nachprüfung 09.12.26: excludeSemantics verwarf sie).
+    final sem = t.ensureSemantics();
+    final owner = t.binding.pipelineOwner.semanticsOwner!;
+    for (final label in ['Schulportal', 'Einstellungen']) {
+      final node = t.getSemantics(find.bySemanticsLabel(label).first);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      owner.performAction(node.id, SemanticsAction.tap);
+    }
+    expect(tapped, ['portal', 'settings', 'portal', 'settings']);
+    sem.dispose();
     // Ohne Rückrufe (Demo): keine Knöpfe.
     await t.pumpWidget(
       MaterialApp(

@@ -42,3 +42,12 @@ Future<void> claimPortalWeb(
   forgetMensaOwners(settings);
   settings.setString(portalWebOwnerKey, owner);
 }
+
+/// Cookies wurden außerhalb von [claimPortalWeb] geleert (Essensseite,
+/// meal_fetcher.dart, mensa_page.dart): Vermerk löschen. Ursache
+/// (Nachprüfung 09.12.26): Ist der Caterer zugleich ein Angebot der Schule,
+/// meldet sich dort danach Kind B an – öffnete Kind A anschließend die
+/// Angebote, galt der alte Vermerk „A“, es wurde nicht geleert, und A sah
+/// die Sitzung von B. Ohne Vermerk leert das nächste Öffnen einmal.
+void forgetPortalWebOwner(TypedSettings settings) =>
+    settings.setString(portalWebOwnerKey, null);

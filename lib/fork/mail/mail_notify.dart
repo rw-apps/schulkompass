@@ -308,13 +308,13 @@ List<SummaryItem> dueSoonSummaryItems({
 }
 
 /// Zahlungsaufforderungen und Eingangsbestätigungen der Adresse suchen und
-/// eintragen
-/// (Übersicht „Zahlungen“, Zeile auf „Heute“); Treffer im Papierkorb, in
-/// „Gesendet“ oder „Entwürfe“ herausnehmen. Fehler und Zeitlimit
-/// schlucken: Beim nächsten Lauf oder beim Öffnen von „Nachrichten“ kommt
-/// die Liste nach. Grenze: Läuft nur für Konten, deren
-/// Nachrichten-Benachrichtigungen an sind (forkMailSummary bricht sonst
-/// vorher ab); dann füllt sich die Liste nur über „Nachrichten“.
+/// eintragen (Übersicht „Zahlungen“, Zeile auf „Heute“); Treffer im
+/// Papierkorb, in „Gesendet“ oder „Entwürfe“ herausnehmen. Fehler und
+/// Zeitlimit werfen nicht, sondern liefern false – syncPaymentsOnce
+/// (payments_route.dart) versucht es dann beim nächsten Anlass erneut.
+/// Aufgerufen im Hintergrund (nur bei eingeschalteten
+/// Nachrichten-Benachrichtigungen, forkMailSummary) und zudem beim
+/// Öffnen von „Heute“, der Übersicht und bei Rückkehr in die App.
 Future<bool> syncPayments(
   MailStore store,
   MailGraph graph,

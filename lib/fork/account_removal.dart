@@ -8,7 +8,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
 import 'package:liblanis/liblanis.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
-import 'package:webview_flutter/webview_flutter.dart' show WebViewCookieManager;
 
 import 'package:lanis/background_service.dart' show refreshBackgroundService;
 import 'package:lanis/features/auth/auth_controller.dart';
@@ -18,6 +17,8 @@ import 'package:lanis/fork/mail/mail_store.dart' show MailStore;
 import 'package:lanis/fork/mensa.dart' show MensaAddresses;
 import 'package:lanis/fork/mensa_login.dart' show forgetMensaLogin;
 import 'package:lanis/fork/mensa_store.dart' show forgetMealAccount;
+import 'package:lanis/fork/web_data.dart';
+import 'package:lanis/fork/web_owner.dart' show portalWebOwnerKey;
 import 'package:lanis/fork/notify/summary.dart'
     show
         pruneSummarySources,
@@ -145,13 +146,20 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
       .read(authControllerProvider.notifier)
       .removeAccountAndContinue(localId);
   await deleteAccountDocuments(root, localId);
+  // Cookies und Web-Speicher aller eingebetteten Seiten (web_data.dart),
+  // dazu der Vermerk, für wen sie galten (web_owner.dart). Ursache für den
+  // Vermerk (Nachprüfung 09.12.26): Ein später unter derselben Nummer
+  // angelegtes Konto hätte als „dasselbe Kind“ gegolten und nichts geleert.
   try {
-    await WebViewCookieManager().clearCookies();
+    await clearEmbeddedWebData();
+  } catch (_) {}
+  try {
+    ref
+        .read(sharedOverAccountSettingsProvider)
+        .setString(portalWebOwnerKey, null);
   } catch (_) {}
   // Downloads aus Angeboten der Schule (portal_app_page.dart) – sie
-  // gehörten womöglich zu diesem Konto. Den Vermerk, für wen die Cookies
-  // galten (web_owner.dart), braucht es nicht zurückzusetzen: Sie sind
-  // leer, und ein anderes Konto leert beim nächsten Öffnen ohnehin.
+  // gehörten womöglich zu diesem Konto.
   try {
     final dir = Directory(
       p.join((await getTemporaryDirectory()).path, 'angebote'),

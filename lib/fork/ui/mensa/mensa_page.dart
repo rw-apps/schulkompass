@@ -14,6 +14,7 @@ import '../../mensa_login.dart';
 import '../kit.dart';
 import '../../mensa_store.dart';
 import '../../mensa_week.dart';
+import '../../web_owner.dart' show forgetPortalWebOwner;
 import 'meal_fetcher.dart' show jsText, pageHtml;
 import 'mensa_unclip.dart';
 
@@ -389,6 +390,7 @@ class _MensaPageState extends ConsumerState<MensaPage> {
 
   Future<void> _logout() async {
     await WebViewCookieManager().clearCookies();
+    if (MealCache.instance.settings case final s?) forgetPortalWebOwner(s);
     if (!mounted) return;
     _claim();
     _triedLogin = false;

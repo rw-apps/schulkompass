@@ -14,6 +14,40 @@ TypedSettings _mem() {
 void main() {
   final now = DateTime(2026, 10, 19, 8);
 
+  test('Abgelehntes Passwort: nur kurze gesalzene Kennung, alte Form wird '
+      'umgeschrieben (Sicherheitsprüfung 09.12.26)', () {
+    final m = <String, String?>{};
+    final s = TypedSettings(
+      read: (k) => m[k],
+      write: (k, v) => m[k] = v,
+      delete: m.remove,
+    );
+    noteLoginResult(s, 'geheim1', WrongCredentialsException(), now: now);
+    final v = m.values.whereType<String>().single;
+    expect(v, matches(RegExp(r'"v2:[0-9a-f]{16}:[0-9a-f]{4}"')));
+    expect(passwordRejected(s, 'geheim1'), isTrue);
+    expect(passwordRejected(s, 'geheim2'), isFalse);
+    // Vor 9555: voller SHA-256 von 'geheim1'.
+    m.clear();
+    s.setString(
+      'fork-auth/rejected-password',
+      '1bfdbcd27fcaef3d5ac75f5473f6d764d4cfe83160dc067a92a19d55747e88b9',
+    );
+    expect(passwordRejected(s, 'geheim1'), isTrue);
+    expect(
+      s.getString('fork-auth/rejected-password'),
+      matches(RegExp(r'^v2:[0-9a-f]{16}:[0-9a-f]{4}$')),
+    );
+    expect(passwordRejected(s, 'geheim1'), isTrue);
+    // Alte Form, anderes Passwort: wird gelöscht.
+    s.setString(
+      'fork-auth/rejected-password',
+      '1bfdbcd27fcaef3d5ac75f5473f6d764d4cfe83160dc067a92a19d55747e88b9',
+    );
+    expect(passwordRejected(s, 'geheim2'), isFalse);
+    expect(s.getString('fork-auth/rejected-password'), isNull);
+  });
+
   test(
     'Sperre des Portals: bis zum Ende kein Versuch, auch nicht auf Knopfdruck',
     () {

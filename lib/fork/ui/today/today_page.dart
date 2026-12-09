@@ -1063,6 +1063,10 @@ class _HintLine extends StatelessWidget {
     final detail = h.detail;
     return Semantics(
       button: onTap != null,
+      // excludeSemantics verwirft die Tipp-Aktion der InkWell darunter;
+      // onTap hier hält den Knopf für Schalterbedienung und Voice Access
+      // antippbar (Nachprüfung 09.12.26, wie combined_messages.dart).
+      onTap: onTap,
       excludeSemantics: true,
       label: [
         ?h.when,

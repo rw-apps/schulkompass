@@ -183,7 +183,9 @@ class _HeaderRound extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     // Tooltip ohne eigene Ansage: Sonst läse TalkBack den Namen zweimal
-    // (Nachprüfung 09.12.26).
+    // (Nachprüfung 09.12.26). onTap an Semantics: excludeSemantics verwirft
+    // die Tipp-Aktion der InkWell, Schalterbedienung und Voice Access
+    // erreichten den Knopf sonst nicht (zweite Nachprüfung 09.12.26).
     return Tooltip(
       message: hint ?? label,
       excludeFromSemantics: true,
@@ -191,6 +193,7 @@ class _HeaderRound extends StatelessWidget {
         button: true,
         label: label,
         hint: hint,
+        onTap: onTap,
         excludeSemantics: true,
         child: Material(
           color: k.p.card,
@@ -231,7 +234,9 @@ class _HeaderPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     // Tooltip ohne eigene Ansage: Sonst läse TalkBack den Namen zweimal
-    // (Nachprüfung 09.12.26).
+    // (Nachprüfung 09.12.26). onTap an Semantics: excludeSemantics verwirft
+    // die Tipp-Aktion der InkWell, Schalterbedienung und Voice Access
+    // erreichten den Knopf sonst nicht (zweite Nachprüfung 09.12.26).
     return Tooltip(
       message: hint ?? label,
       excludeFromSemantics: true,
@@ -239,6 +244,7 @@ class _HeaderPill extends StatelessWidget {
         button: true,
         label: label,
         hint: hint,
+        onTap: onTap,
         excludeSemantics: true,
         child: Material(
           color: k.p.card,
