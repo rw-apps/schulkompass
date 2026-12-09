@@ -185,29 +185,52 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   bool _canBack = false;
   bool _canForward = false;
   String? _host;
+  bool _secure = true;
 
-  /// Seit wann die Seite des Angebots lädt. Bis [_settle] danach leert
-  /// jedes fertige Laden den Verlauf: Zurück soll nicht in Anmeldung und
-  /// Weiterleitungen führen (Rückmeldung 09.12.26: „ruft Seiten auf, die ich
-  /// zuvor gar nicht geöffnet hatte“). Ein Zeitfenster statt einmal, weil
-  /// manche Anbieter per Skript weiterleiten und jede Station sonst einen
-  /// Eintrag hinterließe. Grenze: Was man in diesen Sekunden selbst
-  /// antippt, fehlt danach im Verlauf.
+  /// Verlaufsstelle der ersten Seite des Angebots: „‹“ führt nicht davor
+  /// (Anmeldung, Weiterleitungen). Gesetzt bei jedem fertigen Laden bis
+  /// [_settle] nach dem Start des Angebots.
+  int? _base;
+
+  /// Seit wann die Seite des Angebots lädt. Bis [_settle] danach legt
+  /// jedes fertige Laden die Grenze für „‹“ neu fest ([_base]): Zurück soll
+  /// nicht in Anmeldung und Weiterleitungen führen (Rückmeldung 09.12.26:
+  /// „ruft Seiten auf, die ich zuvor gar nicht geöffnet hatte“). Ein
+  /// Zeitfenster statt einmal, weil manche Anbieter per Skript weiterleiten
+  /// und jede Station sonst einen Eintrag hinterließe. Eine Grenze statt
+  /// Verlauf leeren: clearHistory gibt es nur unter Android (Nachprüfung
+  /// 09.12.26). Grenze: Was man in diesen Sekunden selbst antippt, ist
+  /// danach mit „‹“ nicht erreichbar.
   DateTime? _targetAt;
   static const _settle = Duration(seconds: 10);
 
   Future<void> _updateNav() async {
     final c = _c;
     if (c == null || !mounted) return;
-    final back = await c.canGoBack();
-    final fwd = await c.canGoForward();
-    final u = await c.getUrl();
-    if (!mounted) return;
-    setState(() {
-      _canBack = back;
-      _canForward = fwd;
-      _host = (u != null && u.host.isNotEmpty) ? u.host : null;
-    });
+    try {
+      final h = await c.getCopyBackForwardList();
+      final fwd = await c.canGoForward();
+      final u = await c.getUrl();
+      if (!mounted) return;
+      final i = h?.currentIndex ?? 0;
+      setState(() {
+        _canBack = i > (_base ?? 0);
+        _canForward = fwd;
+        _host = (u != null && u.host.isNotEmpty) ? u.host : null;
+        _secure = u?.scheme == 'https';
+      });
+    } catch (_) {
+      // Seite schon geschlossen (Controller entsorgt): nichts anzeigen.
+    }
+  }
+
+  Future<void> _markBase() async {
+    try {
+      final h = await _c?.getCopyBackForwardList();
+      if (!mounted) return;
+      _base = h?.currentIndex;
+    } catch (_) {}
+    await _updateNav();
   }
 
   void _report(String what, [Map<String, int> counts = const {}]) =>
@@ -230,6 +253,7 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     // Vor dem ersten Laden: wohin es geht (Leiste über der Seite).
     final u = widget.app.uri;
     _host = (u != null && u.host.isNotEmpty) ? u.host : null;
+    _secure = u?.scheme == 'https';
   }
 
   // Auch beim Schließen von außen (Kindwechsel: popUntil umgeht PopScope)
@@ -248,6 +272,7 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
       _sent = false;
       _inPortal = false;
       _targetAt = null;
+      _base = null;
     });
     try {
       final cookies = CookieManager.instance();
@@ -316,7 +341,7 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     }
     final at = _targetAt;
     if (at != null && DateTime.now().difference(at) < _settle) {
-      _c?.clearHistory().whenComplete(_updateNav);
+      _markBase();
     } else {
       _updateNav();
     }
@@ -668,14 +693,18 @@ return await new Promise((ok, no) => {
         children: [
           IconButton(
             tooltip: t.portalPageBack,
-            onPressed: _canBack && c != null ? () => c.goBack() : null,
+            onPressed: _canBack && c != null && !_failed
+                ? () => c.goBack()
+                : null,
             icon: const Icon(Icons.chevron_left),
             color: k.p.ink,
             disabledColor: k.p.faint,
           ),
           IconButton(
             tooltip: t.portalPageForward,
-            onPressed: _canForward && c != null ? () => c.goForward() : null,
+            onPressed: _canForward && c != null && !_failed
+                ? () => c.goForward()
+                : null,
             icon: const Icon(Icons.chevron_right),
             color: k.p.ink,
             disabledColor: k.p.faint,
@@ -684,7 +713,7 @@ return await new Promise((ok, no) => {
           Expanded(
             child: Row(
               children: [
-                if (_host != null) ...[
+                if (_host != null && _secure) ...[
                   Icon(
                     Icons.lock_outline,
                     size: Sz.iconSmall,
@@ -705,7 +734,8 @@ return await new Promise((ok, no) => {
           ),
           IconButton(
             tooltip: t.portalReload,
-            onPressed: c == null ? null : () => c.reload(),
+            // Beim Fehler neu anmelden statt die letzte Seite neu laden.
+            onPressed: c == null ? null : (_failed ? _start : () => c.reload()),
             icon: const Icon(Icons.refresh),
             color: k.p.ink,
             disabledColor: k.p.faint,

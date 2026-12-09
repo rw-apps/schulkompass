@@ -403,7 +403,17 @@ void syncPaymentsOnce(MailGraph g) {
   for (final a in g.store.accounts()) {
     if (a.needsLogin || !g.store.takesPayments(a.address)) continue;
     if (!_syncedThisRun.add(a.address)) continue;
-    syncPayments(g.store, g, a.address).catchError((Object _) {});
+    // Gescheitert (kein Netz gleich nach dem Start, Anmeldung abgelaufen):
+    // beim nächsten Anlass – Übersicht, erneutes „Heute“ – noch einmal
+    // (Nachprüfung 09.12.26).
+    syncPayments(g.store, g, a.address).then(
+      (ok) {
+        if (!ok) _syncedThisRun.remove(a.address);
+      },
+      onError: (Object _) {
+        _syncedThisRun.remove(a.address);
+      },
+    );
   }
 }
 
