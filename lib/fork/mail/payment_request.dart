@@ -364,9 +364,15 @@ bool paymentSenderAllowed(String? address) =>
 /// Nur die OBERSTE Kopfzeile zählt: Sie setzt der empfangende Server
 /// (Exchange Online) als letzter; tiefere kann der Absender selbst
 /// mitschicken. [headers]: Graph internetMessageHeaders (Name, Wert) in
-/// der Reihenfolge der Mail. Grenze: Läuft die Post der Schule über einen
+/// der Reihenfolge der Mail. Grenzen: Läuft die Post der Schule über einen
 /// vorgeschalteten Filter, der eine eigene Kopfzeile oben setzt, zählt
-/// dessen Urteil.
+/// dessen Urteil. Dass Graph die Kopfzeilen in der Reihenfolge der Mail
+/// liefert, sichert Microsoft nicht schriftlich zu (beobachtet, nicht
+/// belegt). DMARC besteht auch über SPF allein: Die Domain erlaubt den
+/// Versand über einen gemeinsam genutzten Hoster (SPF-Eintrag, Stand
+/// 09.12.26); erlaubt der Hoster einem anderen Kunden diese Absenderdomain,
+/// käme dessen Mail durch. Strenger wäre zusätzlich dkim=pass mit
+/// header.d = Domain – erst an echten Mails bestätigen (Nachprüfung 9556).
 bool paymentSenderAuthentic(
   String? address,
   List<({String name, String value})> headers,
@@ -828,7 +834,7 @@ class PaymentRegister {
   }) => _borrowDue([
     for (final e in _all().entries)
       if (withRemoved || e.value['x'] != true)
-        if (e.value['s'] == true || (unverified && e.value['s'] == null))
+        if (_counts(e.value['s']) || (unverified && e.value['s'] == null))
           if (!_tooOld(e.value, now ?? DateTime.now()))
             if (e.key.indexOf('|') case final i when i > 0)
               if (e.value['c'] case final int cents)
@@ -911,33 +917,75 @@ class PaymentRegister {
   }
 
   /// Ergebnis der Absenderprüfung eintragen (verifyPaymentSenders,
-  /// Mailansicht). Meldet nur bei Änderung.
-  void setTrusted(String address, String id, bool trusted) {
+  /// Mailansicht). Meldet nur bei Änderung; [notify] false für viele auf
+  /// einmal (der Aufrufer meldet einmal am Ende).
+  void setTrusted(
+    String address,
+    String id,
+    bool trusted, {
+    bool notify = true,
+  }) {
     final m = _all();
     final k = PaymentMarks.key(address, id);
     final e = m[k];
     if (e == null || e['s'] == trusted) return;
     m[k] = {...e, 's': trusted};
     settings.setString(paymentRegisterKey, jsonEncode(m));
-    paymentRevision.value++;
+    if (notify) paymentRevision.value++;
+  }
+
+  /// Die Mail ist endgültig gelöscht (404 bei der Prüfung). Als bezahlt
+  /// markiert und ausgeblendet ('x'): bleibt und zählt weiter ('gone') –
+  /// die Marke ist die eigene des Nutzers (Erinnerungs-Hinweis, Altfälle).
+  /// Sonst weg wie beim Öffnen einer gelöschten Mail. Ursache
+  /// (Nachprüfung 9556): Vorher galt sie als gefälscht, „Gleiche Zahlung
+  /// markiert“ fiel weg.
+  void markGone(String address, String id, {bool notify = true}) {
+    final m = _all();
+    final k = PaymentMarks.key(address, id);
+    final e = m[k];
+    if (e == null) return;
+    if (e['x'] == true) {
+      if (e['s'] == 'gone') return;
+      m[k] = {...e, 's': 'gone'};
+    } else {
+      m.remove(k);
+    }
+    settings.setString(paymentRegisterKey, m.isEmpty ? null : jsonEncode(m));
+    if (notify) paymentRevision.value++;
   }
 
   /// Ergebnis der Absenderprüfung; null = ungeprüft oder unbekannt.
   bool? trustOf(String address, String id) =>
-      switch (_all()[PaymentMarks.key(address, id)]?['s']) {
-        final bool b => b,
-        _ => null,
-      };
+      _trust(_all()[PaymentMarks.key(address, id)]?['s']);
 
-  /// Mails dieser Adresse, deren Absender noch nicht geprüft ist.
-  List<String> unverifiedIds(String address) => [
-    for (final e in _all().entries)
-      if (e.key.startsWith('$address|') && e.value['s'] == null)
-        e.key.substring(address.length + 1),
-  ];
+  /// Mails dieser Adresse, deren Absender noch nicht geprüft ist – neueste
+  /// zuerst (Nachprüfung 9556: bei Begrenzung zählen die aktuellen).
+  List<String> unverifiedIds(String address) => _newestFirst(_all(), address);
 
   static DateTime? _parseDay(Object? v) =>
       v is String ? DateTime.tryParse(v) : null;
+
+  /// Zählt ein Eintrag mit diesem Prüfergebnis? true = Absender geprüft,
+  /// 'gone' = Mail endgültig gelöscht, Eintrag von vorher (markGone).
+  static bool _counts(Object? s) => s == true || s == 'gone';
+
+  static bool? _trust(Object? s) => switch (s) {
+    final bool b => b,
+    'gone' => true,
+    _ => null,
+  };
+
+  static List<String> _newestFirst(
+    Map<String, Map<String, dynamic>> all,
+    String address,
+  ) {
+    final l = [
+      for (final e in all.entries)
+        if (e.key.startsWith('$address|') && e.value['s'] == null) e,
+    ]..sort((a, b) => '${b.value['r']}'.compareTo('${a.value['r']}'));
+    return [for (final e in l) e.key.substring(address.length + 1)];
+  }
 
   static bool _tooOld(Map<String, dynamic> e, DateTime now) =>
       _parseDay(
@@ -1192,7 +1240,7 @@ class PaymentReceipts {
     return [
       for (final e in _all().entries)
         if (e.key.indexOf('|') case final i when i > 0)
-          if (e.value['s'] == true)
+          if (PaymentRegister._counts(e.value['s']))
             if (e.value['c'] case final int cents)
               if (PaymentRegister._parseDay(e.value['r']) case final r?)
                 if (!r.isBefore(limit))
@@ -1250,7 +1298,10 @@ class PaymentReceipts {
               e.key != key &&
               e.key.startsWith('$address|') &&
               e.value['m'] == d &&
-              e.value['c'] == cents,
+              e.value['c'] == cents &&
+              // Ein als gefälscht erkanntes „Original“ verdrängt keine
+              // echte Kopie (Nachprüfung 9556).
+              e.value['s'] != false,
         );
     if (copy) {
       // Ein eigener Eintrag aus der Zeit vor dem Abgleich (ohne 'm') fällt
@@ -1265,27 +1316,46 @@ class PaymentReceipts {
     paymentRevision.value++;
   }
 
-  void setTrusted(String address, String id, bool trusted) {
+  void setTrusted(
+    String address,
+    String id,
+    bool trusted, {
+    bool notify = true,
+  }) {
     final m = _all();
     final k = PaymentMarks.key(address, id);
     final e = m[k];
     if (e == null || e['s'] == trusted) return;
     m[k] = {...e, 's': trusted};
     settings.setString(paymentReceiptsKey, jsonEncode(m));
-    paymentRevision.value++;
+    if (notify) paymentRevision.value++;
   }
 
-  List<String> unverifiedIds(String address) => [
-    for (final e in _all().entries)
-      if (e.key.startsWith('$address|') && e.value['s'] == null)
-        e.key.substring(address.length + 1),
-  ];
+  /// Bestätigungsmail endgültig gelöscht (404): Die Bestätigung bleibt und
+  /// zählt ('gone') – wie zugesagt „auch wenn die Mail gelöscht wird“
+  /// (PRIVACY.md). Ursache (Nachprüfung 9556): Vorher galt sie als
+  /// gefälscht, und die bezahlte Zahlung stand wieder offen da
+  /// (Doppelzahl-Gefahr). Grenze: Eine vor 9556 gespeicherte Bestätigung,
+  /// deren Mail schon gelöscht ist, lässt sich nicht mehr prüfen und zählt
+  /// ungeprüft weiter.
+  void markGone(String address, String id, {bool notify = true}) {
+    final m = _all();
+    final k = PaymentMarks.key(address, id);
+    final e = m[k];
+    if (e == null || e['s'] == 'gone') return;
+    m[k] = {...e, 's': 'gone'};
+    settings.setString(paymentReceiptsKey, jsonEncode(m));
+    if (notify) paymentRevision.value++;
+  }
+
+  List<String> unverifiedIds(String address) =>
+      PaymentRegister._newestFirst(_all(), address);
 
   bool? trustOf(String address, String id) =>
-      switch (_all()[PaymentMarks.key(address, id)]?['s']) {
-        final bool b => b,
-        _ => null,
-      };
+      PaymentRegister._trust(_all()[PaymentMarks.key(address, id)]?['s']);
+
+  /// Wie [trustOf], für einen Schlüssel aus [keyFor].
+  bool? trustOfKey(String key) => PaymentRegister._trust(_all()[key]?['s']);
 
   void dropAddress(String address) {
     final m = _all();

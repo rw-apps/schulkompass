@@ -3,7 +3,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/mail/payment_request.dart';
 
-import 'mail_data_test.dart' show memSettings;
+import 'package:dio/dio.dart';
+import 'package:lanis/fork/mail/mail_graph.dart';
+import 'package:lanis/fork/mail/mail_notify.dart';
+import 'package:lanis/fork/mail/mail_store.dart';
+import 'package:liblanis/liblanis.dart' show MemorySecretStore;
+
+import 'mail_data_test.dart' show FakeAdapter, memSettings, tokenPath;
 
 void main() {
   const from = 'mail@schulmanager-mail1.de';
@@ -93,4 +99,102 @@ void main() {
       expect(reg.entries(now: DateTime(2026, 12, 9)), hasLength(2));
     },
   );
+
+  group('verifyPaymentSenders (Nachprüfung 9556)', () {
+    const a = 'a@example.org';
+    final now = DateTime(2026, 12, 9);
+
+    Future<(MailStore, MailGraph, FakeAdapter)> setup(
+      Map<String, Object Function(RequestOptions)> routes,
+    ) async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, a, 'rt');
+      final ad = FakeAdapter({
+        tokenPath: (o) => {'access_token': 'at', 'expires_in': 3600},
+        ...routes,
+      });
+      return (store, MailGraph(store, dio: Dio()..httpClientAdapter = ad), ad);
+    }
+
+    void putReq(MailStore store, String id, {DateTime? received}) =>
+        PaymentRegister(store.settings).put(
+          a,
+          id,
+          linked: true,
+          items: const [PaymentItem('Ausflug', 1500)],
+          cents: 1500,
+          due: DateTime(2026, 12, 20),
+          received: received ?? DateTime(2026, 12, 1),
+          now: now,
+          trusted: null,
+        );
+
+    test('gelöschte Bestätigung zählt weiter, gelöschte Aufforderung fällt '
+        'weg, markierte bleibt', () async {
+      final (store, g, _) = await setup({
+        'GET /v1.0/me/messages/b1': (o) => (404, {'error': {}}),
+        'GET /v1.0/me/messages/z1': (o) => (404, {'error': {}}),
+        'GET /v1.0/me/messages/zx': (o) => (404, {'error': {}}),
+      });
+      PaymentReceipts(store.settings).put(
+        a,
+        'b1',
+        linked: true,
+        cents: 1500,
+        received: DateTime(2026, 12, 3),
+        now: now,
+        trusted: null,
+      );
+      putReq(store, 'z1');
+      putReq(store, 'zx');
+      PaymentMarks(store.settings).mark(a, 'zx', DateTime(2026, 12, 2));
+      PaymentRegister(store.settings).remove(a, 'zx');
+      expect(await verifyPaymentSenders(store, g, a), isTrue);
+      expect(PaymentReceipts(store.settings).entries(now: now), hasLength(1));
+      final all = PaymentRegister(
+        store.settings,
+      ).entries(now: now, withRemoved: true);
+      expect(all.map((e) => e.id), ['zx']);
+    });
+
+    test('Fehler: bleibt ungeprüft und meldet false', () async {
+      final (store, g, _) = await setup({
+        'GET /v1.0/me/messages/z1': (o) => (500, {'error': {}}),
+      });
+      putReq(store, 'z1');
+      expect(await verifyPaymentSenders(store, g, a), isFalse);
+      expect(PaymentRegister(store.settings).unverifiedIds(a), ['z1']);
+    });
+
+    test('Begrenzung: neueste zuerst, Rest meldet false', () async {
+      final (store, g, _) = await setup({});
+      putReq(store, 'alt', received: DateTime(2026, 11, 1));
+      putReq(store, 'neu', received: DateTime(2026, 12, 5));
+      expect(await verifyPaymentSenders(store, g, a, maxChecks: 1), isFalse);
+      expect(PaymentRegister(store.settings).unverifiedIds(a), ['alt']);
+      expect(await verifyPaymentSenders(store, g, a), isTrue);
+      expect(PaymentRegister(store.settings).unverifiedIds(a), isEmpty);
+    });
+
+    test(
+      'Kopie einer als gefälscht erkannten Bestätigung wird gespeichert',
+      () {
+        final r = PaymentReceipts(memSettings());
+        for (final (id, trusted) in [('f', false), ('k', true)]) {
+          r.put(
+            a,
+            id,
+            linked: true,
+            cents: 1500,
+            received: DateTime(2026, 12, 3),
+            messageId: '<gleich@example.org>',
+            now: now,
+            trusted: trusted,
+          );
+        }
+        expect(r.entries(now: now).map((e) => e.id), ['k']);
+      },
+    );
+  });
 }

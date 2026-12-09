@@ -12,7 +12,10 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:lanis/fork/update_check.dart';
 import 'package:lanis/fork/demo/demo_mode.dart';
 import 'package:lanis/fork/l10n/l10n.dart' show ForkL10n;
-import 'package:liblanis/liblanis.dart' show LanisClient;
+import 'package:liblanis/liblanis.dart'
+    show LanisClient, sharedOverAccountSettingsProvider;
+import 'package:lanis/fork/security/screen_privacy.dart'
+    show applyHideInSwitcher;
 import 'package:riverpod/misc.dart' show Override;
 import 'package:lanis/fork/ui/font_step.dart';
 import 'package:lanis/fork/ui/language.dart';
@@ -145,8 +148,20 @@ Future<void> enableTransparentNavigationBar() async {
 class App extends ConsumerWidget {
   const App({super.key});
 
+  static bool _privacyApplied = false;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Fork: „Im App-Wechsler verbergen“ gleich beim ersten Bild, für jeden
+    // Einstieg (Start, Login, Deep-Link) – Nachprüfung 9556: vorher erst in
+    // der PreviewShell. Einmal je Prozess; der Schalter in den
+    // Einstellungen setzt es danach selbst (screen_privacy.dart).
+    if (!_privacyApplied) {
+      _privacyApplied = true;
+      try {
+        applyHideInSwitcher(ref.read(sharedOverAccountSettingsProvider));
+      } catch (_) {}
+    }
     final snapshot = ref.watch(themeSettingsProvider);
     final router = ref.watch(goRouterProvider);
 

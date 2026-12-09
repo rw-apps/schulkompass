@@ -205,11 +205,19 @@ void main() {
       file('https://essen-bestellen.example/'),
       [a],
     );
-    expect(ch.single.before, ['bestellung.caterer.example']);
-    expect(ch.single.after, ['essen-bestellen.example']);
-    applyTransferValues(db, file('https://essen-bestellen.example/'), [
-      a,
-    ], skipMensa: true);
+    expect(ch.single.before, ['https://bestellung.caterer.example']);
+    expect(ch.single.after, ['https://essen-bestellen.example']);
+    // http wird ohnehin zu https (normalizeMensaUrl): gleiche Seite.
+    expect(
+      transferMensaChanges(db, file('http://bestellung.caterer.example/'), [a]),
+      isEmpty,
+    );
+    applyTransferValues(
+      db,
+      file('https://essen-bestellen.example/'),
+      [a],
+      skipMensaFor: {'1234:max.muster'},
+    );
     expect(
       dec(db.getAccountSetting(id, key)!),
       'https://bestellung.caterer.example/',

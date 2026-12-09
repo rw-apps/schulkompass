@@ -152,7 +152,7 @@ class _TransferPageState extends ConsumerState<TransferPage> {
     final db = ref.read(lanisDatabaseProvider);
     // Neue Essensseite einzeln bestätigen (Entwurf haertung, Abnahme
     // 09.12.26; transferMensaChanges).
-    var skipMensa = false;
+    final skipMensaFor = <String>{};
     for (final ch in transferMensaChanges(db, data, matched)) {
       if (!mounted) return;
       final take = await showDialog<bool>(
@@ -196,9 +196,13 @@ class _TransferPageState extends ConsumerState<TransferPage> {
           );
         },
       );
-      if (take != true) skipMensa = true;
+      if (take != true) {
+        skipMensaFor.add(
+          transferAccountKey(ch.account.schoolID, ch.account.username),
+        );
+      }
     }
-    applyTransferValues(db, data, matched, skipMensa: skipMensa);
+    applyTransferValues(db, data, matched, skipMensaFor: skipMensaFor);
     settingsRevision.value++;
     _snack(t.transferDone);
   }

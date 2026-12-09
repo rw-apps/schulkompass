@@ -158,6 +158,9 @@ class _MensaPageState extends ConsumerState<MensaPage> {
           onProgress: (p) {
             if (mounted) setState(() => _progress = p);
           },
+          // Auch bei Seitenwechseln ohne neues Laden (Single-Page-Seiten)
+          // und schon während des Ladens (Nachprüfung 9556).
+          onUrlChange: (c) => _updateNav(c.url),
           onPageStarted: (_) {
             _starts++;
             if (mounted) setState(() => _failed = false);

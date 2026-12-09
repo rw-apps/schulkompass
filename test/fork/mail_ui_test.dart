@@ -749,37 +749,43 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('gewählter Papierkorb: Zahlung steht da, zählt aber nicht', (
-    t,
-  ) async {
-    final preview = pay.lined.replaceAll(RegExp(r'\s+'), ' ');
-    // Der Unterordner aus dem Aufbau gilt hier als Papierkorb.
-    ad.routes['GET /v1.0/me/mailFolders/deleteditems'] = (o) => {'id': 'TRIP'};
-    ad.routes['GET /v1.0/me/mailFolders/sentitems'] = (o) => {'id': 'SENT'};
-    ad.routes['GET /v1.0/me/mailFolders/drafts'] = (o) => {'id': 'DRAFT'};
-    ad.routes['GET /v1.0/me/mailFolders/TRIP/messages'] = (o) => {
-      'value': [
+  testWidgets(
+    'gewählter Papierkorb: Zahlungsmail als gewöhnliche Mail, zählt nicht',
+    (t) async {
+      final preview = pay.lined.replaceAll(RegExp(r'\s+'), ' ');
+      // Der Unterordner aus dem Aufbau gilt hier als Papierkorb.
+      ad.routes['GET /v1.0/me/mailFolders/deleteditems'] = (o) => {
+        'id': 'TRIP',
+      };
+      ad.routes['GET /v1.0/me/mailFolders/sentitems'] = (o) => {'id': 'SENT'};
+      ad.routes['GET /v1.0/me/mailFolders/drafts'] = (o) => {'id': 'DRAFT'};
+      ad.routes['GET /v1.0/me/mailFolders/TRIP/messages'] = (o) => {
+        'value': [
+          {
+            ..._mail('z5', 'Zahlungsaufforderung', '2026-10-12T10:00:00Z'),
+            'from': schoolSender,
+            'bodyPreview': preview.substring(0, 255),
+          },
+        ],
+      };
+      store.setSelection(
+        [1, 2],
         {
-          ..._mail('z5', 'Zahlungsaufforderung', '2026-10-12T10:00:00Z'),
-          'from': schoolSender,
-          'bodyPreview': preview.substring(0, 255),
+          const PortalSource(1),
+          const PortalSource(2),
+          const FolderSource('eltern.a@example.org', inboxAlias),
+          const FolderSource('eltern.a@example.org', 'TRIP'),
         },
-      ],
-    };
-    store.setSelection(
-      [1, 2],
-      {
-        const PortalSource(1),
-        const PortalSource(2),
-        const FolderSource('eltern.a@example.org', inboxAlias),
-        const FolderSource('eltern.a@example.org', 'TRIP'),
-      },
-    );
-    await pump(t);
-    expect(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'), findsOneWidget);
-    expect(PaymentRegister(settings).entries(), isEmpty);
-    expect(t.takeException(), isNull);
-  });
+      );
+      await pump(t);
+      // Seit 9556 als gewöhnliche Mail: Im Papierkorb wird sie nicht
+      // eingetragen und damit nicht geprüft – ungeprüft keine Zahlungszeile.
+      expect(find.text('Zahlungsaufforderung'), findsOneWidget);
+      expect(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'), findsNothing);
+      expect(PaymentRegister(settings).entries(), isEmpty);
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('Zahlung im Papierkorb: beim Öffnen aus der Übersicht', (
     t,

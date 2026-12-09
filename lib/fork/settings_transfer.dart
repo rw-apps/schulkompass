@@ -241,7 +241,7 @@ List<AccountSummary> applyTransferValues(
   LanisDatabase db,
   Map<String, Map<String, String>> data,
   List<AccountSummary> accounts, {
-  bool skipMensa = false,
+  Set<String> skipMensaFor = const {},
 }) {
   final out = <AccountSummary>[];
   for (final a in accounts) {
@@ -250,8 +250,9 @@ List<AccountSummary> applyTransferValues(
     final times = incoming.containsKey('stundenplan.php/$lessonTimesSetting');
     for (final e in incoming.entries) {
       if (!transferKeys.contains(e.key)) continue;
-      // „Behalten“ bei einer anderen Essensseite (transferMensaChanges).
-      if (skipMensa &&
+      // „Behalten“ bei einer anderen Essensseite (transferMensaChanges) –
+      // je Konto (Nachprüfung 9556: vorher galt ein „Behalten“ für alle).
+      if (skipMensaFor.contains(transferAccountKey(a.schoolID, a.username)) &&
           (e.key == 'fork/$mensaUrlSetting' ||
               e.key == 'fork/$mensaUrlsSetting')) {
         continue;
@@ -359,36 +360,67 @@ List<String> transferMensaHosts(
 }
 
 /// Bestellseiten, die eine Eingaben-Datei NEU setzen würde: je Konto die
-/// Hosts aus der Datei, die es dort noch nicht gibt, mit den bisherigen.
-/// Ursache (Sicherheitsprüfung 09.12.26, Entwurf haertung): Eine im Chat
-/// geteilte „Einrichtungsdatei“ konnte „Essen“ auf eine nachgemachte
-/// Anmeldeseite lenken; der Hinweis im Dialog ging leicht unter. Jetzt
-/// fragt die App einzeln (transfer_page.dart) und kann die Essensseite
-/// behalten (applyTransferValues skipMensa).
+/// Seiten (Schema und Host, etwa „https://essen.example“) aus der Datei,
+/// die es dort noch nicht gibt, mit den bisherigen. Ursache
+/// (Sicherheitsprüfung 09.12.26, Entwurf haertung): Eine im Chat geteilte
+/// „Einrichtungsdatei“ konnte „Essen“ auf eine nachgemachte Anmeldeseite
+/// lenken; der Hinweis im Dialog ging leicht unter. Jetzt fragt die App je
+/// Konto (transfer_page.dart) und kann die Essensseite behalten
+/// (applyTransferValues skipMensaFor). http gibt es dabei nicht:
+/// normalizeMensaUrl (school_links.dart) macht jede Adresse zu https.
 List<({AccountSummary account, List<String> before, List<String> after})>
 transferMensaChanges(
   LanisDatabase db,
   Map<String, Map<String, String>> data,
   List<AccountSummary> accounts,
-) => [
-  for (final a in accounts)
-    if (transferAccountKey(a.schoolID, a.username) case final key)
-      if (transferMensaHosts(data, [key]) case final incoming
-          when incoming.isNotEmpty)
-        if (transferMensaHosts(
-              {
-                key: {
-                  for (final k in [
-                    'fork/$mensaUrlSetting',
-                    'fork/$mensaUrlsSetting',
-                  ])
-                    k: ?db.getAccountSetting(a.localId, k),
-                },
-              },
-              [key],
-            )
-            case final current)
-          if (incoming.where((h) => !current.contains(h)).toList()
-              case final added when added.isNotEmpty)
-            (account: a, before: current, after: added),
-];
+) {
+  List<String> sites(Map<String, String> values) {
+    final out = <String>{};
+    void add(String? url) {
+      final n = normalizeMensaUrl(url);
+      final u = n == null ? null : Uri.tryParse(n);
+      if (u != null && u.host.isNotEmpty) {
+        out.add('${u.scheme}://${u.host.toLowerCase()}');
+      }
+    }
+
+    String? plain(String? raw) {
+      if (raw == null) return null;
+      try {
+        final d = LanisDatabase.decodeValue(raw);
+        if (d is String) return d;
+        if (d is Map && !d.containsKey('v')) return raw;
+        if (d != null) return jsonEncode(d);
+      } catch (_) {}
+      return raw;
+    }
+
+    add(plain(values['fork/$mensaUrlSetting']));
+    try {
+      final m = jsonDecode(plain(values['fork/$mensaUrlsSetting']) ?? '');
+      if (m is Map) {
+        for (final u in m.values) {
+          add('$u');
+        }
+      }
+    } catch (_) {}
+    return out.toList()..sort();
+  }
+
+  return [
+    for (final a in accounts)
+      if (data[transferAccountKey(a.schoolID, a.username)] case final v?)
+        if (sites(v) case final incoming when incoming.isNotEmpty)
+          if (sites({
+                for (final k in [
+                  'fork/$mensaUrlSetting',
+                  'fork/$mensaUrlsSetting',
+                ])
+                  k: ?db.getAccountSetting(a.localId, k),
+              })
+              case final current)
+            if (incoming.where((h) => !current.contains(h)).toList()
+                case final added when added.isNotEmpty)
+              (account: a, before: current, after: added),
+  ];
+}

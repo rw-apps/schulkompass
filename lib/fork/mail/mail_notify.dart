@@ -120,12 +120,21 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         await sync;
         // Absender der neuen Zahlungsmails prüfen, bevor die Meldung sie
         // als „Zahlung“ nennt; nicht bestätigte bleiben „E-Mail von …“.
-        await verifyPaymentSenders(store, graph, a.address);
-        final trustedPays = {
-          for (final e in reg.entries(now: now, withRemoved: true))
-            if (e.address == a.address) e.id,
-        };
-        pays.removeWhere((id, _) => !trustedPays.contains(id));
+        // Nur die neuen Mails dieser Meldung (syncPayments hat den Rest
+        // schon geprüft; Zeitbudget, Nachprüfung 9556).
+        await verifyPaymentSenders(
+          store,
+          graph,
+          a.address,
+          onlyIds: {...pays.keys, ...receiptIds.keys},
+          budget: const Duration(seconds: 8),
+        );
+        pays.removeWhere((id, _) => reg.trustOf(a.address, id) != true);
+        // Bestätigungen ebenso (Nachprüfung 9556: sonst „Eingang einer
+        // Zahlung bestätigt“ für eine gefälschte Mail).
+        receiptIds.removeWhere(
+          (id, _) => receipts.trustOf(a.address, id) != true,
+        );
         final all = reg.entries(now: now);
         // Mit ausgeblendeten: Die erste Aufforderung ist oft schon gelöscht,
         // wenn die Erinnerung kommt.
@@ -362,14 +371,23 @@ Future<bool> syncPayments(
   // Version (PaymentSince, Altfälle).
   PaymentSince(store.settings).ensure([address], DateTime.now());
   // Gleichzeitig: Beide zusammen bleiben im Zeitlimit [perAddress] (iOS
-  // gibt dem Hintergrundabruf 30 s).
+  // gibt dem Hintergrundabruf 30 s); danach die Absenderprüfung mit eigenem
+  // Budget (verifyPaymentSenders, keine neue Runde nach 8 s). Grenze: Im
+  // ungünstigsten Fall (Suchen 15 s, letzte Prüfrunde 10 s) wird es knapp;
+  // Android lässt dem Hintergrund Minuten, iOS wird nicht gebaut. Was
+  // übrig bleibt, prüft der nächste Lauf.
   // true nur, wenn beide Suchen durchliefen (payments_route.dart
   // syncPaymentsOnce versucht es sonst später noch einmal).
   final ok = await Future.wait([
     _syncRequests(store, graph, address),
     _syncReceipts(store, graph, address),
   ]);
-  final checked = await verifyPaymentSenders(store, graph, address);
+  final checked = await verifyPaymentSenders(
+    store,
+    graph,
+    address,
+    budget: const Duration(seconds: 8),
+  );
   return ok.every((x) => x) && checked;
 }
 
@@ -379,39 +397,58 @@ Future<bool> syncPayments(
 /// sie (PaymentRegister.entries, PaymentReceipts.entries). Ursache
 /// (Sicherheitsprüfung 09.12.26, Entscheidung Reinhard): Eine fremde Mail
 /// im Stil der Vorlage mit eigener IBAN wurde sonst zur Zahlungskarte.
-/// Je Mail eine Abfrage, nur einmal (das Ergebnis bleibt); höchstens
-/// [maxChecks] je Lauf, vier gleichzeitig. Eine gelöschte Mail (404) gilt
-/// als nicht bestätigt und bleibt verborgen. false, wenn eine Abfrage
-/// scheiterte (dann später noch einmal).
+///
+/// Je Mail eine Abfrage, nur einmal (das Ergebnis bleibt); neueste zuerst,
+/// höchstens [maxChecks] je Lauf, vier gleichzeitig, keine neue Runde nach
+/// [budget] (Hintergrund: iOS gibt dem Abruf 30 s). [onlyIds]: nur diese
+/// Mails (Meldung: die ungelesenen). Endgültig gelöscht (404): markGone –
+/// eine Bestätigung zählt weiter, eine markierte ausgeblendete Zahlung
+/// ebenso, eine andere fällt weg. false, wenn eine Abfrage scheiterte oder
+/// etwas übrig blieb (dann später noch einmal, syncPaymentsOnce). Meldet
+/// paymentRevision einmal am Ende statt je Mail.
 Future<bool> verifyPaymentSenders(
   MailStore store,
   MailGraph graph,
   String address, {
   int maxChecks = 40,
+  Duration budget = const Duration(seconds: 20),
+  Set<String>? onlyIds,
 }) async {
   final reg = PaymentRegister(store.settings);
   final receipts = PaymentReceipts(store.settings);
-  final todo = [
-    for (final id in reg.unverifiedIds(address)) (id, true),
-    for (final id in receipts.unverifiedIds(address)) (id, false),
-  ].take(maxChecks).toList();
-  var ok = true;
+  final all = [
+    for (final id in reg.unverifiedIds(address))
+      if (onlyIds == null || onlyIds.contains(id)) (id, true),
+    for (final id in receipts.unverifiedIds(address))
+      if (onlyIds == null || onlyIds.contains(id)) (id, false),
+  ];
+  final todo = all.take(maxChecks).toList();
+  var ok = todo.length == all.length;
+  var changed = false;
+  final end = DateTime.now().add(budget);
   for (var i = 0; i < todo.length; i += 4) {
+    if (DateTime.now().isAfter(end)) {
+      ok = false;
+      break;
+    }
     await Future.wait([
       for (final (id, request) in todo.skip(i).take(4))
         graph
             .paymentSenderVerified(address, id)
             .timeout(const Duration(seconds: 10))
             .then(
-              (v) => request
-                  ? reg.setTrusted(address, id, v)
-                  : receipts.setTrusted(address, id, v),
+              (v) {
+                changed = true;
+                request
+                    ? reg.setTrusted(address, id, v, notify: false)
+                    : receipts.setTrusted(address, id, v, notify: false);
+              },
               onError: (Object e) {
-                // Mail gelöscht: nicht mehr fragen, bleibt verborgen.
                 if (e is DioException && e.response?.statusCode == 404) {
+                  changed = true;
                   request
-                      ? reg.setTrusted(address, id, false)
-                      : receipts.setTrusted(address, id, false);
+                      ? reg.markGone(address, id, notify: false)
+                      : receipts.markGone(address, id, notify: false);
                   return;
                 }
                 ok = false;
@@ -419,6 +456,7 @@ Future<bool> verifyPaymentSenders(
             ),
     ]);
   }
+  if (changed) paymentRevision.value++;
   return ok;
 }
 

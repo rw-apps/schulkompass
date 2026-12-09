@@ -682,17 +682,18 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     ),
     // Schüleradresse: keine Zahlungszeile (MailAccount.student; PRIVACY.md
     // Abschnitt 4 – Zahlungen nur aus Elternadressen).
-    // Zahlungszeile nur aus zugelassener Absender-Domain und nicht als
-    // gefälscht erkannt (paymentSenderAllowed, Absenderprüfung 09.12.26);
-    // sonst eine gewöhnliche Mailzeile.
+    // Zahlungszeile nur aus zugelassener Absender-Domain mit geprüftem
+    // Absender (paymentSenderAllowed, Absenderprüfung 09.12.26); sonst –
+    // auch solange die Prüfung aussteht (Nachprüfung 9556) – eine
+    // gewöhnliche Mailzeile. Nach der Prüfung baut paymentRevision neu.
     _MailEntry(:final source, :final mail) => switch (_isStudent(
               source.address,
             ) ||
             !paymentSenderAllowed(mail.fromAddress) ||
             PaymentRegister(
                   _graph.store.settings,
-                ).trustOf(source.address, mail.id) ==
-                false
+                ).trustOf(source.address, mail.id) !=
+                true
         ? null
         : parsePaymentPreview(mail.subject, mail.preview)) {
       // Zahlungsaufforderung (Entwurf zahlung-liste, Abnahme 03.12.26):
@@ -763,15 +764,23 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     Map<String, ({String? kids, int color})> owners,
     PaymentMatch match,
   ) {
-    final cents =
-        _isStudent(source.address) ||
-            !paymentSenderAllowed(mail.fromAddress) ||
-            PaymentReceipts(
-                  _graph.store.settings,
-                ).trustOf(source.address, mail.id) ==
-                false
+    final parsed =
+        _isStudent(source.address) || !paymentSenderAllowed(mail.fromAddress)
         ? null
         : parsePaymentReceipt(mail.subject, mail.preview);
+    // Nur mit geprüftem Absender – bei einer Kopie der des gespeicherten
+    // Originals (keyFor), sonst – auch solange die Prüfung aussteht –
+    // eine gewöhnliche Zeile (Nachprüfung 9556).
+    final cents = parsed == null
+        ? null
+        : PaymentReceipts(_graph.store.settings).trustOfKey(
+                PaymentReceipts(
+                  _graph.store.settings,
+                ).keyFor(source.address, mail.id, mail.messageId, parsed),
+              ) ==
+              true
+        ? parsed
+        : null;
     final targets = cents == null
         ? null
         // Kopie einer gespeicherten Bestätigung (gleiche Message-ID): wie
