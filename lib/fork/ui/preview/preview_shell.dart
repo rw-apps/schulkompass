@@ -2,8 +2,6 @@ import '../../data_storage.dart' show offersStorage;
 import '../storage/storage_page.dart';
 import '../nav.dart' show pushInTab;
 import 'package:flutter/material.dart';
-import 'package:lanis/utils/safe_launch.dart';
-import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -396,18 +394,10 @@ class _PreviewShellState extends State<PreviewShell> {
               // Mit dem Kontext der Unterseite öffnen (MoreEntry.open), über
               // pushInTab im Rahmen desselben Kindes.
               open: (ctx) {
-                final u = a.uri;
-                // Absoluter Link der Schule: direkt in den Browser.
-                if (a.absolute) {
-                  if (u != null) {
-                    safeLaunchUrl(
-                      u,
-                      context: ctx,
-                      mode: LaunchMode.externalApplication,
-                    );
-                  }
-                  return;
-                }
+                // Absolute Links der Schule öffnen seit 09.12.26 ebenfalls
+                // angemeldet in der App (PortalAppPage): Auch sie können
+                // über die Anmeldung des Schulportals laufen, die in Chrome
+                // beim falschen Kind landete (Rückmeldung 09.12.26).
                 // Videokonferenz als eigene Ansicht (Entwurf abgenommen
                 // 07.12.26); alles andere als Portalseite in der App.
                 if (a.module == videoModule) {

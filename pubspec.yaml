@@ -20,7 +20,7 @@ publish_to: 'none'
 # Upstream-Ständen denselben Code. 9301 = Upstream-Build 93, Fork-Ausgabe 01.
 # Grenze: Die Test-APK vom 14.10.26 (arm64, --split-per-abi) hatte 2093;
 # 9301 > 2093, das Update darüber klappt also.
-version: 4.1.0+9548
+version: 4.1.0+9549
 
 environment:
   sdk: ^3.10.0
@@ -69,6 +69,13 @@ dependencies:
   device_info_plus: ^13.2.0
   flutter_quill: ^11.5.1
   webview_flutter: ^4.14.1
+  # Fork (09.12.26): eingebettete Angebote der Schule (portal_app_page.dart)
+  # – webview_flutter kann Downloads nicht abfangen und keine Cookies lesen;
+  # Anmeldung beim Anbieter soll beim gewählten Kind bleiben statt in Chrome.
+  # Genau 6.2.0-beta.3 (Feb. 2026): 6.1.5 nutzt im Android-Teil
+  # proguard-android.txt, das AGP 9 (android/settings.gradle) nicht mehr
+  # annimmt; die Beta nimmt proguard-android-optimize.txt.
+  flutter_inappwebview: 6.2.0-beta.3
   flutter_secure_storage: ^10.0.0
   native_dio_adapter: ^1.7.0
   image_picker: ^1.1.2

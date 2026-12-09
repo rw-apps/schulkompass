@@ -1,5 +1,12 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9549** – Angebote der Schule mit dem richtigen Kind
+
+- Angebote unter „Mehr“ wie bettermarks oder Matheretter öffnen sich jetzt in der App statt in Chrome. Die Anmeldung beim Anbieter läuft so über das gewählte Kind; vorher landete man in Chrome oft auf der Anmeldeseite der Schule eines Geschwisters.
+- Downloads aus solchen Angeboten lädt die App selbst und öffnet sie mit einer passenden App (sonst Teilen); „Datei auswählen“ und neue Fenster funktionieren in der Ansicht.
+- Wechselst du das Kind, meldet die App die Angebote ab, damit niemand im Konto des Geschwisters landet. Die Anmeldung beim Caterer erneuert die Essensseite dann selbst, wenn der Zugang hinterlegt ist.
+- Google-Anmeldungen öffnen sich weiter im Browser (Google erlaubt sie nicht in Apps); „Im Browser öffnen“ sagt jetzt dazu, dass man sich dort selbst anmelden muss.
+
 **4.1.0+9548** – Alte Zahlungen beim Verbinden gleich ins Archiv
 
 - Beim ersten Verbinden einer Elternadresse holt die App auch frühere Zahlungsaufforderungen. Was damals schon bestätigt war oder dessen Frist mehr als 4 Wochen zurückliegt (ohne Frist: der Eingang), steht jetzt gleich im Archiv mit „vor dem Verbinden eingegangen“ – nicht auf „Heute“ und nicht unter „Ohne Bestätigung“. Erinnert die Schule danach an eine solche Zahlung, steht sie wieder auf „Heute“.

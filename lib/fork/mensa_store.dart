@@ -378,6 +378,19 @@ Map<String, dynamic> _readLast(TypedSettings? s) {
   }
 }
 
+/// Alle „zuletzt angemeldet“-Einträge vergessen – nach dem Leeren aller
+/// Cookies durch ein Angebot der Schule für ein anderes Kind
+/// (portal_app_page.dart claimPortalWeb). Ursache: Sonst hielte die
+/// Essensseite das alte Kind für angemeldet, obwohl seine Anmeldung beim
+/// Caterer weg ist; ohne Eintrag lädt sie neu und meldet sich bei
+/// hinterlegtem Zugang selbst an (meal_fetcher.dart).
+void forgetMensaOwners(TypedSettings? s) {
+  if (s == null) return;
+  try {
+    s.setString(mensaLastKey, null);
+  } catch (_) {}
+}
+
 /// Kind, das zuletzt auf [host] war; null = unbekannt.
 String? mensaLastOwner(TypedSettings? s, String host) {
   final e = _readLast(s)[mensaSiteKey(host)];

@@ -19,6 +19,8 @@ import 'package:lanis/fork_identity.dart';
 // weniger Empfänger, kein neues Datum (9544/9545 lief nur auf einem
 // Testgerät). 09.12.26 (9548): eine Zeile mehr in der Tabelle (Tag des
 // Verbindens, nur auf dem Gerät) – kein neuer Empfänger, kein neues Datum.
+// 09.12.26 (9549): Angebote der Schule in der App statt im Browser –
+// dieselben Anbieter wie bisher, nur ein anderes Fenster; kein neues Datum.
 // Datum hier und in PRIVACY.md („Stand“) gleich halten.
 const privacyPolicyPublishedAt = '2026-12-08';
 

@@ -177,7 +177,12 @@ class _VideoConferencePageState extends State<VideoConferencePage>
 
   void _portal() => pushInTab<void>(
     context,
-    (_) => PortalAppPage(app: widget.app, session: widget.session),
+    // Konferenzen aus der Portalseite auch im Browser (Kamera, Mikrofon).
+    (_) => PortalAppPage(
+      app: widget.app,
+      session: widget.session,
+      foreignInBrowser: true,
+    ),
     kidChips: true,
   );
 
@@ -204,13 +209,15 @@ class _VideoConferencePageState extends State<VideoConferencePage>
       if (opened || !mounted) return;
     }
     // Weiterleitung nicht erkannt (videoJoinTarget): das Portal in der App
-    // betreten lassen; verlässt es das Portal, übernimmt der Browser.
+    // betreten lassen; verlässt es das Portal, übernimmt der Browser
+    // (PortalAppPage.foreignInBrowser).
     ErrorLog.instance.notice(videoModule, 'VideoJoinFallback', const {});
     pushInTab<void>(
       context,
       (_) => PortalAppPage(
         app: SchoolApp(name: widget.app.name, link: join, folder: ''),
         session: widget.session,
+        foreignInBrowser: true,
       ),
       kidChips: true,
     );

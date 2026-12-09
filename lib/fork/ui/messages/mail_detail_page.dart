@@ -19,6 +19,7 @@ import '../../mail/mail_access.dart';
 import '../../mail/mail_graph.dart';
 import '../../mail/payment_request.dart';
 import '../../mail/reply_recipients.dart';
+import '../file_open.dart';
 import '../kit.dart';
 import 'mail_compose_page.dart';
 import 'payment_card.dart';
@@ -352,21 +353,8 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         '${(await getTemporaryDirectory()).path}/mail/${widget.id.hashCode}',
       );
       await dir.create(recursive: true);
-      // Pfadteile und Steuerzeichen ersetzen, Länge begrenzen (Dateisysteme
-      // erlauben 255 Byte; Umlaute zählen doppelt). Die Endung bleibt, damit
-      // das passende Programm öffnet.
-      var safe = a.name.replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '_');
-      // In Zeichen (Graphemen) gekürzt, damit kein Emoji zerschnitten wird;
-      // 60 Zeichen bleiben auch mit 4-Byte-Zeichen unter 255 Byte.
-      if (safe.characters.length > 60) {
-        final dot = safe.lastIndexOf('.');
-        final ext = dot > 0 && safe.length - dot <= 10
-            ? safe.substring(dot)
-            : '';
-        safe =
-            safe.characters.take(60 - ext.characters.length).toString() + ext;
-      }
-      final f = File('${dir.path}/${safe.isEmpty ? 'anhang' : safe}');
+      // Sicherer Name ohne Pfadteile, Endung bleibt (file_open.dart).
+      final f = File('${dir.path}/${safeFileName(a.name, fallback: 'anhang')}');
       await f.writeAsBytes(bytes, flush: true);
       final r = await OpenFile.open(f.path);
       if (r.type != ResultType.done && mounted) {
