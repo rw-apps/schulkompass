@@ -226,6 +226,11 @@ class _MealFetcherState extends State<MealFetcher> {
       try {
         await WebViewCookieManager().clearCookies();
         if (MealCache.instance.settings case final s?) forgetPortalWebOwner(s);
+        // Die geleerte Sitzung gehört ab jetzt diesem Kind (es meldet sich
+        // mit seinem Zugang an). Ohne das bliebe ein „unbekannt“
+        // (mensaForeignKey, mensa_store.dart) stehen, und das Kind dürfte
+        // nie bestellen (Prüfung Stufe 3, 09.12.26).
+        setMensaLastOwner(MealCache.instance.settings, _home.host, owner);
       } catch (_) {}
       if (_done || !mounted) return;
     }

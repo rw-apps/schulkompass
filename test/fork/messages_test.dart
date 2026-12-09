@@ -40,6 +40,21 @@ class _FakeBackend implements ComposeBackend {
   }
 }
 
+/// Portal nimmt die Nachricht an, antwortet aber nicht mehr.
+class _UnclearBackend extends _FakeBackend {
+  int calls = 0;
+
+  @override
+  Future<bool> send({
+    required List<String> receivers,
+    required String subject,
+    required String text,
+  }) async {
+    calls++;
+    throw SendUnclearException();
+  }
+}
+
 /// Protokolliert die Suchbegriffe und reicht weiter.
 class _ProbeBackend implements ComposeBackend {
   _ProbeBackend(this.inner, this.queries);
@@ -143,6 +158,30 @@ void main() {
     await t.pumpAndSettle();
     expect(b.sent.single.receivers, ['l-1']);
     expect(b.sent.single.subject, 'Frage zur Hausaufgabe');
+  });
+
+  testWidgets('Versand ohne Antwort: Hinweis statt Fehler, kein Neuversuch', (
+    t,
+  ) async {
+    final b = _UnclearBackend();
+    await pump(t, ComposePage(candidates: candidatesFrom(lessons), backend: b));
+    await t.tap(find.text('Anna Alt'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Frage zur Hausaufgabe'));
+    await t.pumpAndSettle();
+    final send = find.text('Senden an Anna Alt');
+    await t.ensureVisible(send);
+    await t.pumpAndSettle();
+    await t.tap(send);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Senden').last);
+    await t.pumpAndSettle();
+    expect(find.text('Ob die Nachricht ankam, ist unklar'), findsOneWidget);
+    expect(b.calls, 1, reason: 'nie automatisch noch einmal senden');
+    await t.tap(find.text('Hier bleiben'));
+    await t.pumpAndSettle();
+    expect(find.text('Ob die Nachricht ankam, ist unklar'), findsNothing);
+    expect(b.calls, 1);
   });
 
   testWidgets('Nachname mit „�“: Suche über Teilstück, Versand an Treffer', (

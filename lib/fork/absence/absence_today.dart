@@ -1,3 +1,4 @@
+import '../kid_name.dart' show shortFirstName;
 import 'absence_form.dart';
 
 /// Meldungen aus „Aktuelle und zukünftige Meldungen“ (abwesenheitsmeldung.php,
@@ -51,15 +52,18 @@ String? absenceEnteredTime(String entered) {
   return m == null ? null : '${m[1]!.padLeft(2, '0')}:${m[2]}';
 }
 
-/// Gehört der Eintrag zu diesem Kind? Das Portal nennt „Vorname Nachname“;
-/// die App kennt vom Kind den Vornamen (ChildToday.firstName). Grenze: Zwei
-/// Kinder gleichen Vornamens in einem Elternkonto ließen sich nicht trennen –
-/// dann gilt der Eintrag für beide.
+/// Gehört der Eintrag zu diesem Kind? Das Portal nennt „Vorname Nachname“
+/// (oder „Nachname, Vorname“); die App kennt vom Kind den ersten Vornamen
+/// (ChildToday.firstName, shortFirstName). Verglichen wird nur der erste
+/// Vorname des Eintrags ([absenceFirstName]). Ursache (Prüfung 09.12.26,
+/// Stufe 3): Vorher zählte jedes Wort – eine Meldung für „Anna Lena …“
+/// galt auch für die Schwester „Lena …“. Grenze: Zwei Kinder gleichen
+/// ersten Vornamens in einem Elternkonto ließen sich nicht trennen – dann
+/// gilt der Eintrag für beide.
 bool absenceIsFor(AbsenceEntry e, String firstName) {
-  final f = firstName.trim().toLowerCase();
+  final f = shortFirstName(firstName).toLowerCase();
   if (f.isEmpty) return false;
-  // Jedes Wort zählt: „Vorname Nachname“ wie auch „Nachname, Vorname“.
-  return e.name.toLowerCase().split(RegExp(r'[\s,]+')).any((w) => w == f);
+  return absenceFirstName(e).toLowerCase() == f;
 }
 
 /// Vorname für die Zeile „Lena – krank“: bei „Nachname, Vorname“ das Wort

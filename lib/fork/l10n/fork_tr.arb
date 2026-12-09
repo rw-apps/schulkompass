@@ -1153,5 +1153,9 @@
   "transferMensaKeep": "Koru",
   "transferMensaHosts": "Dosyadaki yemek sipariş sayfaları: {hosts}. Yalnızca bu sayfaları tanıyorsan uygula.",
   "hideInSwitcher": "Uygulama geçişinde gizle",
-  "hideInSwitcherDetail": "Boş önizleme, ekran görüntüsü yok"
+  "hideInSwitcherDetail": "Boş önizleme, ekran görüntüsü yok",
+  "sendUnclearTitle": "Mesajın ulaşıp ulaşmadığı belirsiz",
+  "sendUnclear": "Portal yanıt vermedi. Tekrar göndermeden önce lütfen listeyi kontrol edin.",
+  "sendUnclearList": "Listeye git",
+  "sendUnclearStay": "Burada kal"
 }

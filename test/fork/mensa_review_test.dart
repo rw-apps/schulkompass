@@ -40,6 +40,22 @@ void main() {
     expect(o, isNotNull);
   });
 
+  test('Nach dem Leeren durch ein Angebot gilt ein Caterer als unbekannt '
+      'belegt, nicht als frei (Prüfung Stufe 3, 09.12.26)', () {
+    final s = mem();
+    setMensaLastOwner(s, 'caterer.example', '1:a');
+    forgetMensaOwners(s);
+    // Sonst übernähme Kind A die Sitzung, die Kind B über die Angebote
+    // geöffnet hat.
+    final o = mensaLastOwner(s, 'caterer.example');
+    expect(o, isNotNull);
+    expect(o, isNot('1:a'));
+    expect(mensaLastOwner(s, 'anderer.example'), isNotNull);
+    // Meldet sich ein Kind an, gehört die Seite ihm.
+    setMensaLastOwner(s, 'caterer.example', '2:b');
+    expect(mensaLastOwner(s, 'caterer.example'), '2:b');
+  });
+
   test('Zugang nur auf demselben Host (bis auf www.)', () {
     expect(
       mensaSameHost('https://www.essen.example/a', 'https://essen.example/b'),

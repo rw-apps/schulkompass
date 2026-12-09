@@ -80,6 +80,34 @@ void main() {
         'fehler|stundenplan.php · UnknownException',
       ]);
     });
+
+    test('Fehler während des Sendens geht beim nächsten Mal raus', () async {
+      final s = _mem()..setBool(autoReportKey, true);
+      ErrorLog.instance.record(
+        'a.php',
+        UnknownException('a'),
+        StackTrace.empty,
+      );
+      Future<bool> slow({
+        required String kind,
+        required String version,
+        required String area,
+        required String text,
+      }) async {
+        sent.add('$kind|$area');
+        // Kommt erst während des Versands hinzu, steht also nicht im Text.
+        ErrorLog.instance.record(
+          'b.php',
+          UnknownException('b'),
+          StackTrace.empty,
+        );
+        return true;
+      }
+
+      expect(await flushErrorReports(s, os: 'test', send: slow), isTrue);
+      expect(await flushErrorReports(s, os: 'test', send: send), isTrue);
+      expect(sent.last, 'fehler|b.php · UnknownException');
+    });
   });
 
   test('Frage auf Heute nur mit Fehler und ohne Entscheidung', () {

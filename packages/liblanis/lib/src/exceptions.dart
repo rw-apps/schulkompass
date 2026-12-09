@@ -59,6 +59,18 @@ class NetworkException extends LanisException {
   String get defaultMessage => 'Network error';
 }
 
+/// Fork (Prüfung Stufe 3, 09.12.26): Eine Nachricht ging ans Portal, die
+/// Antwort blieb aber aus (Empfangs-Zeitlimit, Verbindung nach dem Senden
+/// abgerissen). Ob sie angekommen ist, ist unklar – wie MailSendUnclear bei
+/// Mails. Ursache: Vorher hieß das „nicht gesendet“, man tippte erneut, und
+/// die Lehrkraft bekam die Nachricht doppelt.
+class SendUnclearException extends LanisException {
+  SendUnclearException([super.cause]);
+
+  @override
+  String get defaultMessage => 'Send result unknown';
+}
+
 class UnknownException extends LanisException {
   UnknownException([super.cause]);
 

@@ -1153,5 +1153,9 @@
   "transferMensaKeep": "Keep",
   "transferMensaHosts": "Meal ordering pages from the file: {hosts}. Only apply if you know these pages.",
   "hideInSwitcher": "Hide in app switcher",
-  "hideInSwitcherDetail": "Blank preview, no screenshots"
+  "hideInSwitcherDetail": "Blank preview, no screenshots",
+  "sendUnclearTitle": "Unclear whether the message arrived",
+  "sendUnclear": "The portal did not respond. Please check the list before sending it again.",
+  "sendUnclearList": "Go to list",
+  "sendUnclearStay": "Stay here"
 }

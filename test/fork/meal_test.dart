@@ -136,8 +136,12 @@ void main() {
     );
     expect(b, contains('"2026-10-28", "31", "2026_44"'));
     expect(mealCancelJs(MealLayout.tabs, day, null), contains('"2026_44"'));
-    expect(mealModalJs, contains('data-fork-pre'));
-    expect(mealModalJs, isNot(contains('.btn-primary')));
+    expect(mealModalJs(mayConfirm: true), contains('data-fork-pre'));
+    expect(mealModalJs(mayConfirm: true), isNot(contains('.btn-primary')));
+    // Nur ein Fenster je Auftrag: danach wird nichts mehr gedrückt.
+    expect(mealModalJs(mayConfirm: true), contains('if (b && true &&'));
+    expect(mealModalJs(mayConfirm: false), contains('if (b && false &&'));
+    expect(mealModalJs(mayConfirm: false), isNot(contains('__MAY__')));
   });
 
   test('unbekannte Seite: null', () {
@@ -555,7 +559,10 @@ void main() {
       );
       expect(js, contains(".bootbox, .modal.in, .modal.show"));
       expect(js, isNot(contains("querySelectorAll('.modal, .bootbox')")));
-      expect(mealModalJs, contains('.modal-footer .btn-confirm'));
+      expect(
+        mealModalJs(mayConfirm: true),
+        contains('.modal-footer .btn-confirm'),
+      );
     });
   });
 

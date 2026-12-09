@@ -407,17 +407,44 @@ class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
       _sending = true;
     });
     var sent = false;
+    var unclear = false;
     try {
       sent = await widget.backend.send(
         receivers: _chosen.keys.toList(),
         subject: _subject.text.trim(),
         text: _text.text.trim(),
       );
+    } on SendUnclearException {
+      unclear = true;
     } catch (_) {
       sent = false;
     }
     if (!mounted) return;
     setState(() => _sending = false);
+    // Antwort blieb nach dem Senden aus (Prüfung Stufe 3, 09.12.26): nicht
+    // „fehlgeschlagen“ – das verleitete zum doppelten Senden –, sondern
+    // unklar, mit dem Weg zur Liste.
+    if (unclear) {
+      final toList = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(t.sendUnclearTitle),
+          content: Text(t.sendUnclear),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(t.sendUnclearStay),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(t.sendUnclearList),
+            ),
+          ],
+        ),
+      );
+      if (toList == true && mounted) Navigator.of(context).pop(true);
+      return;
+    }
     if (sent) {
       ScaffoldMessenger.of(
         context,

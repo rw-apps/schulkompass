@@ -378,23 +378,45 @@ Map<String, dynamic> _readLast(TypedSettings? s) {
   }
 }
 
+/// Gesetzt von [forgetMensaOwners]: Die eingebetteten Seiten gehörten
+/// zuletzt einem Angebot der Schule – ein Caterer ohne eigenen Eintrag
+/// gilt dann als „unbekannt angemeldet“ ([_unknownOwner]) statt als frei.
+const mensaForeignKey = 'fork-mensa/foreign';
+
 /// Alle „zuletzt angemeldet“-Einträge vergessen – nach dem Leeren aller
 /// Cookies durch ein Angebot der Schule für ein anderes Kind
 /// (web_owner.dart claimPortalWeb). Ursache: Sonst hielte die
 /// Essensseite das alte Kind für angemeldet, obwohl seine Anmeldung beim
-/// Caterer weg ist; ohne Eintrag lädt sie neu und meldet sich bei
-/// hinterlegtem Zugang selbst an (meal_fetcher.dart).
+/// Caterer weg ist.
+///
+/// Danach gilt jeder Caterer als „unbekannt angemeldet“ statt als frei
+/// ([mensaForeignKey]). Ursache (Prüfung Stufe 3, 09.12.26): Meldete sich
+/// danach Kind B über die Angebote beim Caterer an (Caterer ist zugleich
+/// Angebot der Schule), übernahm Kind A beim Öffnen von „Essen“ die
+/// Sitzung, weil ein leerer Eintrag „gehört dem, der zuerst liest“ hieß –
+/// Lesen und Bestellen liefen über B's Konto. Mit „unbekannt“ leert der
+/// Abruf und meldet sich mit dem hinterlegten Zugang neu an
+/// (meal_fetcher.dart), Bestellen unterbleibt (meal_order.dart), die
+/// Essensseite zeigt „anderes Kind angemeldet“. Grenze: Ohne hinterlegten
+/// Zugang liest „Heute“ das Essen erst wieder, wenn man sich auf der
+/// Essensseite anmeldet.
 void forgetMensaOwners(TypedSettings? s) {
   if (s == null) return;
   try {
     s.setString(mensaLastKey, null);
+    s.setBool(mensaForeignKey, true);
   } catch (_) {}
 }
 
-/// Kind, das zuletzt auf [host] war; null = unbekannt.
+/// Kind, das zuletzt auf [host] war; null = unbekannt und frei;
+/// [_unknownOwner] = unbekannt, aber womöglich von jemand anderem belegt.
 String? mensaLastOwner(TypedSettings? s, String host) {
   final e = _readLast(s)[mensaSiteKey(host)];
-  return e is Map ? e['owner'] as String? : null;
+  if (e is Map) return e['owner'] as String?;
+  try {
+    if (s?.getBool(mensaForeignKey) == true) return _unknownOwner;
+  } catch (_) {}
+  return null;
 }
 
 /// Name des Kindes, das zuletzt auf [host] war ('' = unbekannt).

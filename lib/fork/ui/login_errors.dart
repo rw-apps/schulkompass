@@ -109,10 +109,14 @@ Future<bool> changeAccountPassword(
   int accountId,
 ) async {
   final t = context.t;
-  final k = Kit.of(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final db = ref.read(lanisDatabaseProvider);
   final config = ref.read(lanisConfigProvider);
+  // Vor dem ersten await lesen: Nach dem Dialog und der Anmeldung kann
+  // die aufrufende Seite schon geschlossen sein, dann wirft ref.read
+  // („ref after dispose“) und das geprüfte Passwort ginge verloren.
+  // Ursache: Prüfung 09.12.26, Stufe 3.
+  final accounts = ref.read(accountsProvider.notifier);
   final account = await db.getAccount(accountId);
   if (account == null || !context.mounted) return false;
   final settings = TypedSettings.account(db, accountId);
@@ -127,10 +131,64 @@ Future<bool> changeAccountPassword(
     );
     return false;
   }
-  final controller = TextEditingController();
   final pw = await showDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (_) => _NewPasswordDialog(account: account),
+  );
+  if (pw == null || pw.isEmpty) return false;
+  final String url;
+  try {
+    url = await LanisSession.getLoginURL(
+      account.copyWith(password: pw),
+      config,
+    );
+  } catch (e) {
+    noteLoginResult(settings, pw, e);
+    messenger?.showSnackBar(SnackBar(content: Text(loginErrorText(t, e).text)));
+    return false;
+  }
+  await accounts.updatePassword(accountId, pw);
+  noteLoginResult(settings, pw, null);
+  handOverLoginUrl(accountId, url);
+  return true;
+}
+
+/// Öffnet „Erkannte Probleme“ (ErrorReportPage) direkt – von der
+/// Fehlerseite beim Start und von der Karte auf „Heute“. Ursache
+/// (Rückmeldung 22.10.26): Der Text verwies auf „Einstellungen →
+/// Fehlersuche“; die Fehlerseite beim Start lässt sich aber nicht
+/// schließen, die Einstellungen waren von dort gar nicht erreichbar.
+Future<void> openErrorReport(BuildContext context) => Navigator.of(
+  context,
+).push(MaterialPageRoute<void>(builder: (_) => const ErrorReportPage()));
+
+/// Eingabe des neuen Passworts. Eigener State, damit der Controller erst
+/// nach der Schließ-Animation freigegeben wird. Ursache (Prüfung
+/// 09.12.26): dispose() direkt nach showDialog lief, während das Feld
+/// noch ausgeblendet wurde → „used after being disposed“.
+class _NewPasswordDialog extends StatefulWidget {
+  const _NewPasswordDialog({required this.account});
+  final ClearTextAccount account;
+
+  @override
+  State<_NewPasswordDialog> createState() => _NewPasswordDialogState();
+}
+
+class _NewPasswordDialogState extends State<_NewPasswordDialog> {
+  final controller = TextEditingController();
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.t;
+    final k = Kit.of(context);
+    final account = widget.account;
+    return AlertDialog(
       title: Text(t.passwordNewTitle, style: k.sheetTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -152,46 +210,20 @@ Future<bool> changeAccountPassword(
             autofillHints: const [AutofillHints.password],
             style: k.body,
             decoration: InputDecoration(labelText: t.passwordNewLabel),
-            onSubmitted: (v) => Navigator.pop(c, v),
+            onSubmitted: (v) => Navigator.pop(context, v),
           ),
         ],
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(c),
+          onPressed: () => Navigator.pop(context),
           child: Text(t.cancel, style: k.link),
         ),
         FilledButton(
-          onPressed: () => Navigator.pop(c, controller.text),
+          onPressed: () => Navigator.pop(context, controller.text),
           child: Text(t.save),
         ),
       ],
-    ),
-  );
-  controller.dispose();
-  if (pw == null || pw.isEmpty) return false;
-  final String url;
-  try {
-    url = await LanisSession.getLoginURL(
-      account.copyWith(password: pw),
-      config,
     );
-  } catch (e) {
-    noteLoginResult(settings, pw, e);
-    messenger?.showSnackBar(SnackBar(content: Text(loginErrorText(t, e).text)));
-    return false;
   }
-  await ref.read(accountsProvider.notifier).updatePassword(accountId, pw);
-  noteLoginResult(settings, pw, null);
-  handOverLoginUrl(accountId, url);
-  return true;
 }
-
-/// Öffnet „Erkannte Probleme“ (ErrorReportPage) direkt – von der
-/// Fehlerseite beim Start und von der Karte auf „Heute“. Ursache
-/// (Rückmeldung 22.10.26): Der Text verwies auf „Einstellungen →
-/// Fehlersuche“; die Fehlerseite beim Start lässt sich aber nicht
-/// schließen, die Einstellungen waren von dort gar nicht erreichbar.
-Future<void> openErrorReport(BuildContext context) => Navigator.of(
-  context,
-).push(MaterialPageRoute<void>(builder: (_) => const ErrorReportPage()));

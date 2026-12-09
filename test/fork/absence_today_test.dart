@@ -47,6 +47,21 @@ void main() {
     expect(absenceIsFor(x, ''), isFalse);
     final rev = e('Beispiel, Jonas', '05.11.2026');
     expect(absenceIsFor(rev, 'Jonas'), isTrue);
+    // Nur der erste Vorname zählt: „Anna Lena“ ist nicht Schwester „Lena“,
+    // der Nachname nie.
+    final two = e('Anna Lena Beispiel', '05.11.2026');
+    expect(absenceIsFor(two, 'Anna'), isTrue);
+    expect(absenceIsFor(two, 'Anna Lena'), isTrue);
+    expect(absenceIsFor(two, 'Lena'), isFalse);
+    expect(absenceIsFor(two, 'Beispiel'), isFalse);
+    expect(
+      absenceIsFor(e('Beispiel, Anna Lena', '05.11.2026'), 'Lena'),
+      isFalse,
+    );
+    expect(
+      absenceIsFor(e('Anna-Lena Beispiel', '05.11.2026'), 'Anna'),
+      isFalse,
+    );
     expect(absenceFirstName(rev), 'Jonas');
     expect(absenceFirstName(x), 'Jonas');
     expect(absenceCovers(x, now), isTrue);

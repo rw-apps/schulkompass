@@ -165,7 +165,18 @@ $_prepare
 /// _prepare) geschlossen; hat es Eingabefelder oder keinen solchen Knopf, bleibt es
 /// offen („open“) und die App meldet seinen Text. Ergebnis JSON
 /// {"s":"none"|"clicked"|"open","t":"…","p":Anzahl laufender Anfragen}.
-const mealModalJs = r'''
+///
+/// Höchstens EIN Fenster je Auftrag ([mayConfirm] false, sobald eines
+/// bestätigt ist) – wie bei window.confirm in _prepare. Ursache (Prüfung
+/// 09.12.26, Stufe 3): Vorher wurde jedes neue Fenster bestätigt, also
+/// auch eine zweite, unerwartete Rückfrage des Caterers („trotzdem
+/// bestellen?“), die die Familie nie gesehen hat. Ein weiteres Fenster
+/// bleibt offen; die Prüfung danach liest den echten Stand, und sein Text
+/// erscheint bei „unklar“.
+String mealModalJs({required bool mayConfirm}) =>
+    _modalJs.replaceFirst('__MAY__', mayConfirm ? 'true' : 'false');
+
+const _modalJs = r'''
 (function () {
   var p = window.__mealXhr ? window.__mealXhr.n : 0;
   var ms = document.querySelectorAll('.bootbox.in, .bootbox.show, .modal.in, .modal.show');
@@ -179,7 +190,7 @@ const mealModalJs = r'''
   }
   var b = m.querySelector('[data-bb-handler=confirm]') || m.querySelector('[data-bb-handler=ok]') ||
     m.querySelector('.modal-footer .btn-confirm');
-  if (b && !m.getAttribute('data-fork-clicked')) {
+  if (b && __MAY__ && !m.getAttribute('data-fork-clicked')) {
     m.setAttribute('data-fork-clicked', '1');
     b.click();
     return JSON.stringify({ s: 'clicked', t: text, p: p });

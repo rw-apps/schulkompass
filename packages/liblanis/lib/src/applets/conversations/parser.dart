@@ -418,7 +418,9 @@ class ConversationsParser extends AppletParser<List<OverviewEntry>> {
       );
     } on SocketException {
       throw NetworkException();
-    } on DioException {
+    } on DioException catch (e) {
+      // Nach dem Absenden ohne Antwort: unklar statt „nicht gesendet“.
+      if (_sentWithoutAnswer(e)) throw SendUnclearException();
       throw NetworkException();
     } on LanisException {
       rethrow;
@@ -494,7 +496,9 @@ class ConversationsParser extends AppletParser<List<OverviewEntry>> {
       ); // "back" should be bool, id is Uniquid
     } on SocketException {
       throw NetworkException();
-    } on DioException {
+    } on DioException catch (e) {
+      // Nach dem Absenden ohne Antwort: unklar statt „nicht gesendet“.
+      if (_sentWithoutAnswer(e)) throw SendUnclearException();
       throw NetworkException();
     } on LanisException {
       rethrow;
@@ -712,3 +716,15 @@ class OverviewFiltering {
     return newEntries;
   }
 }
+
+/// Ist die Anfrage wahrscheinlich schon beim Portal angekommen? Empfangs-
+/// Zeitlimit oder eine nach dem Senden abgerissene Verbindung
+/// (HttpException: „Connection closed before full header was received“).
+/// Grenze: Ein Abriss beim Senden selbst sieht teils gleich aus – dann
+/// heißt es „unklar“, obwohl nichts ankam; lieber nachsehen als doppelt
+/// senden.
+bool _sentWithoutAnswer(DioException e) =>
+    e.type == DioExceptionType.receiveTimeout ||
+    ((e.type == DioExceptionType.unknown ||
+            e.type == DioExceptionType.connectionError) &&
+        e.error is HttpException);

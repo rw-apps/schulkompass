@@ -105,6 +105,9 @@ class _MealOrderRunnerState extends State<MealOrderRunner> {
   var _checkedPage = -1;
   var _verifyErrors = 0;
   String? _message;
+
+  /// Ein Fenster der Seite ist bestätigt; weitere nicht (mealModalJs).
+  bool _modalConfirmed = false;
   DateTime _lastActivity = DateTime.now();
   DateTime? _actedAt;
   Timer? _tick;
@@ -284,14 +287,19 @@ class _MealOrderRunnerState extends State<MealOrderRunner> {
     try {
       var pending = 0;
       try {
-        final r = await _c.runJavaScriptReturningResult(mealModalJs);
+        final r = await _c.runJavaScriptReturningResult(
+          mealModalJs(mayConfirm: !_modalConfirmed),
+        );
         final m = jsonDecode(jsText(r));
         if (m is Map) {
           pending = (m['p'] as num?)?.toInt() ?? 0;
           if (m['s'] != 'none') {
             final t = '${m['t'] ?? ''}'.trim();
             if (t.isNotEmpty) _message = t;
-            if (m['s'] == 'clicked') _lastActivity = DateTime.now();
+            if (m['s'] == 'clicked') {
+              _modalConfirmed = true;
+              _lastActivity = DateTime.now();
+            }
           }
         }
       } catch (_) {}

@@ -154,6 +154,15 @@ Future<bool> flushErrorReports(
           area:
               'Begriff · ${freshTerms.first.area} · ${freshTerms.first.column}',
         );
+  // Stand VOR dem Versand festhalten: Was während des Sendens neu ins
+  // Protokoll kommt, stand nicht im Bericht und darf nicht als gemeldet
+  // gelten – sonst fehlt es im nächsten. Ursache: Prüfung 09.12.26,
+  // Stufe 3 (der Schlüssel wurde nach dem await berechnet).
+  final reported = jsonEncode({
+    for (final r in l.records) r.key: r.count,
+    if (withTerms)
+      for (final e in tl.entries) 'term:${e.key}': 1,
+  });
   final ok =
       await (send ??
           ({required kind, required version, required area, required text}) =>
@@ -172,14 +181,7 @@ Future<bool> flushErrorReports(
             (withTerms ? termsReport(log: tl, context: context) : ''),
       );
   if (ok) {
-    settings.setString(
-      autoReportSentKey,
-      jsonEncode({
-        for (final r in l.records) r.key: r.count,
-        if (withTerms)
-          for (final e in tl.entries) 'term:${e.key}': 1,
-      }),
-    );
+    settings.setString(autoReportSentKey, reported);
   }
   return ok;
 }

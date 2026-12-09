@@ -14,6 +14,7 @@ import 'package:lanis/applets/conversations/view/components/message_widget.dart'
 import 'package:lanis/applets/conversations/view/components/rich_chat_text_editor.dart';
 import 'package:lanis/applets/conversations/view/conversation_date.dart';
 import 'package:lanis/generated/l10n.dart';
+import 'package:lanis/fork/l10n/l10n.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 import '../../../utils/fetch_more_indicator.dart';
@@ -305,16 +306,20 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
             settings.onlyPrivateAnswers ? "ja" : "nein",
             text,
           );
-    } catch (_) {
+    } catch (e) {
       _notifySidebar();
       if (!mounted) return false;
       setState(() {
         textMessage.status = MessageStatus.error;
       });
+      // Fork (Prüfung Stufe 3, 09.12.26): Antwort blieb nach dem Senden aus
+      // – unklar statt „nicht gesendet“, sonst schickte man doppelt.
       showSnackbar(
         context,
-        AppLocalizations.of(context).errorSendingMessage,
-        seconds: 4,
+        e is SendUnclearException
+            ? context.t.sendUnclear
+            : AppLocalizations.of(context).errorSendingMessage,
+        seconds: 6,
       );
       return false;
     }
