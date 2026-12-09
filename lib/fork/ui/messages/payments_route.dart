@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
 import '../../mail/mail_access.dart';
+import '../../mail/mail_graph.dart' show MailGraph;
+import '../../mail/mail_notify.dart' show syncPayments;
 import '../../mail/mail_store.dart';
 import '../../mail/payment_request.dart';
 import '../live/family.dart';
@@ -385,6 +387,25 @@ List<PaymentEntry> livePaymentEntries(
 Future<void> openPayments(BuildContext context, List<FamilyMember> members) =>
     pushInTab<void>(context, (_) => LivePayments(members: members));
 
+/// Adressen, deren Zahlungen in diesem App-Lauf schon gesucht wurden.
+final _syncedThisRun = <String>{};
+
+/// Zahlungen jeder Elternadresse einmal je App-Lauf suchen und eintragen
+/// (mail_notify.dart syncPayments), wenn die Übersicht öffnet. Ursache
+/// (Nachprüfung 09.12.26): Die Suche lief sonst nur mit eingeschalteten
+/// Mail-Benachrichtigungen im Hintergrund; Einträge von vor 9550 bekamen
+/// ihr Kürzel der Message-ID (Kopie in zweitem Ordner) dann nie, und „1
+/// von 2 Eingängen bestätigt“ blieb stehen. Fehler still – die Übersicht
+/// zeigt, was schon gespeichert ist; neue Treffer kommen über
+/// paymentRevision nach.
+void syncPaymentsOnce(MailGraph g) {
+  for (final a in g.store.accounts()) {
+    if (a.needsLogin || !g.store.takesPayments(a.address)) continue;
+    if (!_syncedThisRun.add(a.address)) continue;
+    syncPayments(g.store, g, a.address).catchError((Object _) {});
+  }
+}
+
 /// Übersicht „Zahlungen“ mit Daten aus dem Gerät; baut bei jeder Änderung
 /// (paymentRevision) neu auf.
 class LivePayments extends StatefulWidget {
@@ -404,6 +425,9 @@ class _LivePaymentsListState extends State<LivePayments> {
   void initState() {
     super.initState();
     paymentRevision.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) syncPaymentsOnce(mailGraphIn(context));
+    });
   }
 
   @override

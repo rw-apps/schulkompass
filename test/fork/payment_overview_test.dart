@@ -972,6 +972,50 @@ void main() {
     },
   );
 
+  test('Kopie: alter Eintrag heilt, Geschwister bleiben getrennt', () {
+    final s = memSettings();
+    final now = DateTime(2026, 12, 9, 9);
+    final reg = PaymentRegister(s);
+    void put(String id, {String messageId = '', bool full = false}) => reg.put(
+      'a@example.org',
+      id,
+      linked: true,
+      items: const [PaymentItem('Probefahrt', 16500)],
+      cents: 16500,
+      due: DateTime(2026, 11, 13),
+      received: DateTime(2026, 10, 12),
+      messageId: messageId,
+      full: full,
+      now: now,
+    );
+    PaymentReceipts(s).put(
+      'a@example.org',
+      'r1',
+      linked: true,
+      cents: 16500,
+      received: DateTime(2026, 10, 26),
+      messageId: '<rc@schule.example>',
+      now: now,
+    );
+    // Alte Einträge ohne Kürzel: zwei Zahlungen, Gruppe.
+    put('x1');
+    put('x2');
+    expect(storedPaymentMatch(s, now: now).groups, isNotEmpty);
+    // Erneut eingetragen mit Message-ID: eine Zahlung, bestätigt.
+    put('x1', messageId: '<m@schule.example>');
+    put('x2', messageId: '<m@schule.example>');
+    var m = storedPaymentMatch(s, now: now);
+    expect(m.groups, isEmpty);
+    expect(m.confirmed.length, 2);
+    // Mailansicht ohne Message-ID behält das Kürzel.
+    put('x1', full: true);
+    m = storedPaymentMatch(s, now: now);
+    expect(m.groups, isEmpty);
+    // Geschwister an gemeinsamer Adresse: zwei echte Mails bleiben getrennt.
+    put('x2', messageId: '<n@schule.example>');
+    expect(storedPaymentMatch(s, now: now).groups, isNotEmpty);
+  });
+
   testWidgets('Übersicht nennt Eingang der Mail und Tag der Bestätigung', (
     t,
   ) async {

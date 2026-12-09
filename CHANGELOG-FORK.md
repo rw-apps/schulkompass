@@ -2,7 +2,7 @@
 
 **4.1.0+9550** – Zahlungen: Kopien zählen einmal, Daten in der Übersicht
 
-- Liegt dieselbe Zahlungsaufforderung in zwei Ordnern (etwa Posteingang und Archiv), zählt sie jetzt als eine Zahlung. Vorher stand dann „1 von 2 Eingängen bestätigt“, obwohl es nur eine Aufforderung gab.
+- Liegt dieselbe Zahlungsaufforderung in zwei Ordnern (etwa Posteingang und Archiv), zählt sie jetzt als eine Zahlung. Vorher stand dann „1 von 2 Eingängen bestätigt“, obwohl es nur eine Aufforderung gab. Die App sucht die Zahlungen beim Öffnen der Übersicht einmal neu, damit das auch für schon gespeicherte Zahlungen gilt.
 - Die Übersicht „Zahlungen“ zeigt je Zahlung, wann die Mail kam und wann die Schule den Eingang bestätigt hat („Mail vom 12.10. · bestätigt am 26.10.“).
 
 **4.1.0+9549** – Angebote der Schule mit dem richtigen Kind

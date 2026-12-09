@@ -46,6 +46,17 @@ MailStore mailStoreIn(BuildContext context) => MailStore(
 
 MailGraph? _graph;
 
+/// Wie [mailGraphOf], aus einem BuildContext (ohne WidgetRef).
+MailGraph mailGraphIn(BuildContext context) {
+  final s = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(sharedOverAccountSettingsProvider);
+  final g = _graph;
+  if (g != null && identical(g.store.settings, s)) return g;
+  return _graph = MailGraph(MailStore(s));
+}
+
 /// Eine Graph-Verbindung für die ganze App, damit die Zugriffstoken
 /// (MailGraph._cache) zwischen Liste, Auswahl und Detailseite geteilt
 /// werden. Neu, wenn sich der Einstellungsspeicher ändert (Tests).

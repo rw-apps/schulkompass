@@ -1133,7 +1133,11 @@ PaymentMatch matchPaymentReceipts(
       // Posteingang und Archiv) ist dieselbe Zahlung. Ursache (Rückmeldung
       // 09.12.26): Sonst bildeten Mail und Kopie eine Gruppe „1 von 2
       // Eingängen bestätigt“, obwohl es nur eine Aufforderung gab – die
-      // Übersicht zeigte eine Zeile, „Heute“ eine offene Zahlung.
+      // Übersicht zeigte eine Zeile, „Heute“ eine offene Zahlung. Grenze:
+      // Schickt die Schule dieselbe Aufforderung zweimal (neue Message-ID),
+      // bleiben es zwei; ein fehlerhafter Mailer, der Message-IDs wieder
+      // verwendet, verschmölze zwei gleich hohe Zahlungen (RFC 5322
+      // verbietet das).
       if (r.copyOf case final m?) {
         for (final p in payments) {
           if (p.members.any((x) => x.copyOf == m)) {
