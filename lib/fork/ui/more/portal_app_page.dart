@@ -286,9 +286,9 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   /// Teilen). Ursache: Die eingebettete Ansicht lädt Dateien nicht selbst,
   /// und der Browser hätte die Anmeldung nicht. blob:-Adressen (von der
   /// Seite erzeugte Dateien) liest die Seite selbst aus, data:-Adressen
-  /// enthalten die Datei schon. Grenzen: höchstens
-  /// [portalDownloadMaxBytes]; Cookies nur für die Adresse selbst, nicht für
-  /// Weiterleitungen auf einen anderen Host.
+  /// enthalten die Datei schon. Weiterleitungen folgt die App selbst
+  /// (höchstens fünf), je Schritt nur mit den Cookies dieser Adresse.
+  /// Grenze: höchstens [portalDownloadMaxBytes].
   Future<void> _download(DownloadStartRequest r) async {
     if (_downloading || _leaving) return;
     setState(() => _downloading = true);
@@ -329,37 +329,52 @@ return await new Promise((ok, no) => {
         if (v is! String) throw StateError('blob');
         await f.writeAsBytes(UriData.parse(v).contentAsBytes(), flush: true);
       } else if (url.scheme == 'https' || url.scheme == 'http') {
-        final cookies = await CookieManager.instance().getCookies(
-          url: url,
-          webViewController: _c,
-        );
         final current = await _c?.getUrl();
         final dio = Dio(
           BaseOptions(
             connectTimeout: const Duration(seconds: 15),
             receiveTimeout: const Duration(seconds: 60),
+            // Weiterleitungen selbst: Sonst schickte Dio die Cookies dieses
+            // Hosts an den nächsten mit (Nachprüfung 09.12.26).
+            followRedirects: false,
+            validateStatus: (c) => c != null && c < 400,
           ),
         );
         final cancel = CancelToken();
         try {
-          await dio.download(
-            url.toString(),
-            f.path,
-            cancelToken: cancel,
-            onReceiveProgress: (got, _) {
-              if (got > portalDownloadMaxBytes) cancel.cancel();
-            },
-            options: Options(
-              headers: {
-                if (cookies.isNotEmpty)
-                  'Cookie': cookies
-                      .map((c) => '${c.name}=${c.value}')
-                      .join('; '),
-                'User-Agent': ?r.userAgent,
-                if (current != null) 'Referer': current.toString(),
+          var hop = url;
+          for (var i = 0; ; i++) {
+            if (i > 5 || (hop.scheme != 'https' && hop.scheme != 'http')) {
+              throw StateError('redirect');
+            }
+            // Je Schritt nur die Cookies dieser Adresse.
+            final cookies = await CookieManager.instance().getCookies(
+              url: hop,
+              webViewController: _c,
+            );
+            final res = await dio.download(
+              hop.toString(),
+              f.path,
+              cancelToken: cancel,
+              onReceiveProgress: (got, _) {
+                if (got > portalDownloadMaxBytes) cancel.cancel();
               },
-            ),
-          );
+              options: Options(
+                headers: {
+                  if (cookies.isNotEmpty)
+                    'Cookie': cookies
+                        .map((c) => '${c.name}=${c.value}')
+                        .join('; '),
+                  'User-Agent': ?r.userAgent,
+                  if (current != null) 'Referer': current.toString(),
+                },
+              ),
+            );
+            final code = res.statusCode ?? 0;
+            final loc = res.headers.value('location');
+            if (code < 300 || code >= 400 || loc == null) break;
+            hop = WebUri.uri(hop.resolve(loc));
+          }
         } finally {
           dio.close();
         }
