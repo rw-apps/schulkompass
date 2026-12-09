@@ -1,5 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9557** – Nachprüfung: ältere Fehler
+
+- Nachrichten: Antwortet das Portal nach dem Absenden nicht mehr, meldet die App „unklar“ statt „fehlgeschlagen“ und bittet, erst nachzusehen – so geht eine Nachricht nicht versehentlich doppelt raus. Im Verlauf lädt sie dazu gleich neu. Eine Fehlzeit gilt dann nicht als entschuldigt.
+- Essen: Nach einem Wechsel des Kontos in den Angeboten der Schule oder in Moodle bestellt die App für ein anderes Kind erst wieder, wenn sie es selbst beim Caterer angemeldet hat. Fragt der Caterer nach dem Bestellen ein zweites Mal nach, bestätigt die App das nicht mehr selbst; das Ergebnis heißt dann „unklar“ mit dem Text des Caterers.
+- Krankmeldungen: Eine Meldung zählt nur für das Kind mit diesem ersten Vornamen – „Anna Lena“ gilt nicht mehr auch für eine Schwester „Lena“.
+- Neues Passwort: Das Eingabefeld schließt sauber; das geprüfte Passwort wird auch gespeichert, wenn die Seite inzwischen zu ist.
+- Fehlerberichte: Ein Fehler, der während des Sendens auftritt, geht beim nächsten Bericht mit.
+
 **4.1.0+9556** – Absenderprüfung für Zahlungen, mehr Schutz
 
 - Zahlungsmails: Zahlungskarte, Kopierknöpfe, GiroCode, die Zeile auf „Heute“ und die Meldung „Zahlung“ gibt es nur noch für Mails, die nachweislich vom Schulmanager kommen (Microsoft hat Absender und Unterschrift des Schulmanagers geprüft). Sieht eine Mail nur so aus, zeigt die App eine Warnung statt der Karte. Eingangsbestätigungen zählen ebenso nur mit geprüftem Absender. Unter dem Namen steht in jeder Mail die Absenderadresse.
