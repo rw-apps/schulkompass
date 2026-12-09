@@ -71,6 +71,19 @@ void main() {
     expect(mensaLastOwner(s, 'caterer.example', asker: '1:a'), isNotNull);
   });
 
+  test('Geschwister im selben Elternkonto: weiter belegt', () {
+    final s = mem();
+    setMensaLastOwner(s, 'caterer.example', '1:a');
+    setMensaLastOwner(s, 'caterer.example', '1:b');
+    setMensaLastOwner(s, 'caterer.example', '12:c');
+    forgetMensaOwners(s, by: '1');
+    expect(mensaLastOwner(s, 'caterer.example', asker: '1:a'), isNotNull);
+    expect(mensaLastOwner(s, 'caterer.example', asker: '1:b'), isNotNull);
+    // Konto 12 hat nur ein Kind – „1:“ ist nicht „12:“.
+    forgetMensaOwners(s, by: '12');
+    expect(mensaLastOwner(s, 'caterer.example', asker: '12:c'), isNull);
+  });
+
   test('Zugang nur auf demselben Host (bis auf www.)', () {
     expect(
       mensaSameHost('https://www.essen.example/a', 'https://essen.example/b'),

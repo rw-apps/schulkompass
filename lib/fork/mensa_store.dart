@@ -400,12 +400,11 @@ const mensaForeignKey = 'fork-mensa/foreign-by';
 /// hinterlegten Zugang neu an (meal_fetcher.dart), Bestellen unterbleibt
 /// (meal_order.dart), die Essensseite zeigt „anderes Kind angemeldet“.
 ///
-/// Nur für ANDERE Konten (Nachprüfung 09.12.26, Befund A2): Galt es für
-/// alle, leerte bei einem einzigen Kind jeder Essensabruf nach Moodle oder
-/// den Angeboten alle Cookies – und das nächste Öffnen von Moodle leerte
-/// wieder (forgetPortalWebOwner), im Kreis. Grenze: Zwei Kinder in EINEM
-/// Elternkonto bei demselben Caterer trennt das nicht – wie vor 9557.
-/// Ohne hinterlegten Zugang liest „Heute“ das Essen erst wieder, wenn man
+/// Nicht für das einzige Essenskind des übernehmenden Kontos
+/// (Nachprüfung 09.12.26, Befund A2; Regel in [mensaLastOwner]): Galt es
+/// für alle, leerte bei einem einzigen Kind jeder Essensabruf nach Moodle
+/// oder den Angeboten alle Cookies – und das nächste Öffnen von Moodle
+/// leerte wieder (forgetPortalWebOwner), im Kreis. Ohne hinterlegten Zugang liest „Heute“ das Essen erst wieder, wenn man
 /// sich auf der Essensseite anmeldet.
 void forgetMensaOwners(TypedSettings? s, {String? by}) {
   if (s == null) return;
@@ -417,8 +416,15 @@ void forgetMensaOwners(TypedSettings? s, {String? by}) {
 
 /// Kind, das zuletzt auf [host] war; null = unbekannt und frei;
 /// [_unknownOwner] = unbekannt, aber womöglich von jemand anderem belegt.
-/// [asker] („Konto:Kind“, LiveSnapshot.mensaOwner): Für Kinder des Kontos,
-/// das die Seiten zuletzt übernommen hat, ist ein leerer Eintrag frei.
+///
+/// [asker] („Konto:Kind“, LiveSnapshot.mensaOwner): Ein leerer Eintrag ist
+/// nur frei, wenn das Konto, das die Seiten zuletzt übernommen hat
+/// ([mensaForeignKey]), genau dieses eine Essenskind kennt
+/// ([mensaOwnersKey]). Ursache (Nachprüfung 09.12.26): Geschwister hängen
+/// im Schulportal meist an EINEM Elternkonto – „eigenes Konto = frei“
+/// ließ dort die Übernahme der Sitzung wieder zu. Grenze: Ein Kind, das
+/// sich auf diesem Gerät noch nie beim Caterer angemeldet hat, ist nicht
+/// bekannt; bis dahin zählt das Konto als „ein Kind“.
 String? mensaLastOwner(TypedSettings? s, String host, {String? asker}) {
   final e = _readLast(s)[mensaSiteKey(host)];
   if (e is Map) return e['owner'] as String?;
@@ -426,11 +432,28 @@ String? mensaLastOwner(TypedSettings? s, String host, {String? asker}) {
     final by = s?.getString(mensaForeignKey);
     if (by == null) return null;
     if (asker != null && by != _unknownOwner && asker.startsWith('$by:')) {
-      return null;
+      final siblings = [
+        for (final o in _readOwners(s))
+          if (o != asker && o.startsWith('$by:')) o,
+      ];
+      if (siblings.isEmpty) return null;
     }
     return _unknownOwner;
   } catch (_) {}
   return null;
+}
+
+/// Essenskinder („Konto:Kind“), die sich auf diesem Gerät je beim Caterer
+/// angemeldet haben ([setMensaLastOwner]); für [mensaLastOwner].
+const mensaOwnersKey = 'fork-mensa/owners';
+
+List<String> _readOwners(TypedSettings? s) {
+  try {
+    final v = jsonDecode(s?.getString(mensaOwnersKey) ?? '[]');
+    return v is List ? [for (final o in v) '$o'] : const [];
+  } catch (_) {
+    return const [];
+  }
 }
 
 /// Name des Kindes, das zuletzt auf [host] war ('' = unbekannt).
@@ -457,6 +480,15 @@ void setMensaLastOwner(
   };
   try {
     s.setString(mensaLastKey, jsonEncode(last));
+    final owners = _readOwners(s);
+    if (owner != _unknownOwner && !owners.contains(owner)) {
+      // Höchstens 20 – genug für jede Familie, begrenzt den Eintrag.
+      final next = [...owners, owner];
+      s.setString(
+        mensaOwnersKey,
+        jsonEncode(next.sublist(next.length > 20 ? next.length - 20 : 0)),
+      );
+    }
   } catch (_) {}
 }
 

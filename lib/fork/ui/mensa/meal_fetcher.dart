@@ -238,6 +238,7 @@ class _MealFetcherState extends State<MealFetcher> {
       } catch (_) {
         // Leeren gescheitert: Die fremde Sitzung gilt noch – nicht lesen
         // (Nachprüfung 09.12.26; vorher lief _load trotzdem weiter).
+        if (_done || !mounted) return;
         _trace('clearing failed, not reading');
         widget.onUnreadable?.call();
         return _finish();
