@@ -21,7 +21,7 @@ import 'anon_export_page.dart';
 import 'error_report_page.dart';
 import 'mail_test_page.dart';
 import 'settings_widgets.dart';
-import 'share_app_page.dart';
+import 'licenses_page.dart';
 
 /// „Über die App“ als eigene Seite (Entwurf 20.10.26 „verdichtet“):
 /// Version, Neuigkeiten, Datenschutz, Quellcode und Lizenz, Bibliotheken,
@@ -116,32 +116,22 @@ class _AboutSettingsPageState extends State<AboutSettingsPage> {
               onTap: () => _open(forkLatestReleaseUrl),
             ),
             SettingsRow(
-              icon: Icons.qr_code_2,
-              label: t.shareAppTitle,
-              detail: t.shareAppDetail,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const ShareAppPage()),
-              ),
-            ),
-            SettingsRow(
               icon: Icons.privacy_tip_outlined,
               label: t.privacy,
               detail: t.privacyDetail,
               onTap: () => _open(forkPrivacyPolicyUrl),
             ),
+            // Eine Zeile statt „Quellcode und Lizenz“ und „Verwendete
+            // Bibliotheken“ (Wunsch 09.12.26); ganz weg geht nicht, siehe
+            // licenses_page.dart.
             SettingsRow(
-              icon: Icons.code,
-              label: t.sourceLicense,
-              detail: t.sourceLicenseDetail(upstreamName),
-              onTap: () => _open(forkRepoUrl),
-            ),
-            SettingsRow(
-              icon: Icons.article_outlined,
-              label: t.libraries,
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: forkAppName,
-                applicationVersion: _version,
+              icon: Icons.gavel_outlined,
+              label: t.licenses,
+              detail: t.licensesDetail,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => LicensesPage(version: _version),
+                ),
               ),
             ),
           ],

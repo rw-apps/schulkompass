@@ -362,6 +362,14 @@
       }
     }
   },
+  "licenses": "Lizenzen",
+  "licensesDetail": "Freie Software (GPL-3.0) · Quellcode · Bibliotheken",
+  "licensesIntro": "{app} ist freie Software unter der GNU General Public License 3.0 (GPL-3.0) und wird ohne jede Gewähr bereitgestellt. Grundlage ist {upstream}; die Rechte liegen bei den jeweiligen Autorinnen und Autoren.",
+  "@licensesIntro": {"placeholders": {"app": {"type": "String"}, "upstream": {"type": "String"}}},
+  "sourceCode": "Quellcode",
+  "licenseText": "Lizenztext",
+  "devInstallFirst": "App auf ein anderes Handy bringen",
+  "devInstallFirstDetail": "QR-Code oder Link – auch für andere Eltern",
   "libraries": "Verwendete Bibliotheken",
   "sectionDebug": "Fehlersuche",
   "debugExport": "Debug-Export",
@@ -1281,7 +1289,7 @@
     }
   },
   "devTitle": "Zwischen Geräten übertragen",
-  "devDetail": "Senden oder empfangen – per QR-Code oder Datei",
+  "devDetail": "App weitergeben, Konten senden oder empfangen",
   "devIntro": "Beide Geräte liegen nebeneinander. Das neue Gerät zeigt zuerst einen Code, das alte scannt ihn und zeigt dann die verschlüsselten Daten, die das neue Gerät scannt.",
   "devIsNew": "Dieses Gerät ist das neue",
   "devIsNewDetail": "Zeigt einen Code für das alte Gerät",

@@ -27,6 +27,7 @@ import '../../settings_transfer.dart';
 import '../kit.dart';
 import '../live/live_data.dart' show settingsRevision;
 import 'settings_widgets.dart';
+import 'share_app_page.dart';
 import 'transfer_page.dart';
 
 /// „Zwischen Geräten übertragen“ (bis 9475 „Auf neues Gerät übertragen“;
@@ -48,6 +49,22 @@ class DeviceTransferPage extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Sp.xs),
           child: Text(t.devIntro, style: k.body),
+        ),
+        const SizedBox(height: Sp.l),
+        // Zuerst die App aufs andere Gerät (Wunsch 09.12.26: „App
+        // weitergeben“ stand getrennt in „Über die App“ und wirkte doppelt).
+        // Dieselbe Seite auch für andere Eltern (Link teilen).
+        SettingsGroup(
+          children: [
+            SettingsRow(
+              icon: Icons.install_mobile_outlined,
+              label: t.devInstallFirst,
+              detail: t.devInstallFirstDetail,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const ShareAppPage()),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: Sp.l),
         SettingsGroup(
