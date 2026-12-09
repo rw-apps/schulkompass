@@ -54,12 +54,17 @@ Set<String> takeNewEntries(
   final seen = prev is List ? {for (final x in prev) '$x'} : null;
   final fresh = seen == null ? <String>{} : {...now}.difference(seen);
   // Alte behalten (ein kurzzeitig fehlender Eintrag käme sonst als „neu“
-  // zurück), neueste zuletzt, begrenzt.
-  final merged = [...?seen?.where((x) => !now.contains(x)), ...now];
+  // zurück), begrenzt. Gekürzt werden nur alte, nicht mehr gelieferte IDs – nie unter die
+  // aktuelle Liste. Ursache (Nachprüfung 09.12.26): Das Portal liefert die
+  // neueste Stunde zuerst; „die letzten 400“ warf bei langen Kursen gerade
+  // die neuesten weg, die dann bei jedem Besuch wieder „neu“ waren.
+  final old = [...?seen?.where((x) => !now.contains(x))];
+  final room = _maxPerCourse - now.length;
+  final keptOld = room <= 0
+      ? const <String>[]
+      : old.sublist(old.length > room ? old.length - room : 0);
   // Zuletzt geöffneter Kurs ans Ende; die ältesten fallen heraus.
-  all[course] = merged.length > _maxPerCourse
-      ? merged.sublist(merged.length - _maxPerCourse)
-      : merged;
+  all[course] = [...keptOld, ...now];
   while (all.length > _maxCourses) {
     all.remove(all.keys.first);
   }

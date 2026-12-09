@@ -1176,10 +1176,13 @@ String fileTitle(String? name) {
 }
 
 /// Endung, wenn es eine ist: 1–5 Buchstaben/Ziffern nach dem letzten
-/// Punkt, nicht am Anfang. Ursache (Nachprüfung 09.12.26): „Kap. 3
+/// Punkt, mit mindestens einem Buchstaben („mp3“, „7z“, nicht „2.3“),
+/// nicht am Anfang. Ursache (Nachprüfung 09.12.26): „Kap. 3
 /// Aufgaben“ ohne Endung wurde sonst zu „Kap“ mit Art „ 3 AUFGABEN“.
 String fileExtension(String name) {
-  final m = RegExp(r'(?<=.)\.([A-Za-z0-9]{1,5})$').firstMatch(name);
+  final m = RegExp(
+    r'(?<=.)\.((?=[0-9]*[A-Za-z])[A-Za-z0-9]{1,5})$',
+  ).firstMatch(name);
   return m?.group(1) ?? '';
 }
 

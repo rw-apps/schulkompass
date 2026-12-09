@@ -42,9 +42,6 @@ class Themes {
     "purple": getNewTheme(Colors.purple),
   };
 
-  // Will be later set by DynamicColorBuilder in main.dart App().
-  static Themes dynamicTheme = Themes(null, null);
-
   static Themes standardTheme = getNewTheme(Colors.deepPurple);
 
   static Themes getAmoledThemes(Themes themes) {

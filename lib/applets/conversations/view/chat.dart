@@ -11,6 +11,7 @@ import 'package:lanis/applets/conversations/view/chat_triangle_pattern.dart';
 import 'package:lanis/applets/conversations/view/components/date_header_widget.dart';
 import 'package:lanis/applets/conversations/view/components/message_widget.dart';
 import 'package:lanis/applets/conversations/view/components/chat_composer.dart';
+import 'package:lanis/utils/pull_at_newest.dart';
 import 'package:lanis/applets/conversations/view/conversation_date.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
@@ -67,7 +68,8 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
 
   final ScrollController scrollController = ScrollController();
 
-  final ValueNotifier<bool> isSendVisible = ValueNotifier<bool>(false);
+  // Fork (Paketabbau 09.12.26): isSendVisible entfernt – nur der alte
+  // Editor las es; die Eingabe zeigt sich über Visibility(settings…).
   final ValueNotifier<bool> isScrollToBottomVisible = ValueNotifier<bool>(
     false,
   );
@@ -147,7 +149,6 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
     scrollController.dispose();
     // Fork: Ursache (Prüfung 27.10.26): Benachrichtiger und Controller
     // wurden nie freigegeben (Speicher bleibt bis zum Prozessende).
-    isSendVisible.dispose();
     isScrollToBottomVisible.dispose();
     super.dispose();
   }
@@ -203,13 +204,6 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
       }
       if (result.messages.isNotEmpty) {
         _notifySidebar();
-      }
-
-      // Update send button visibility
-      if (settings.own) {
-        isSendVisible.value = true;
-      } else {
-        isSendVisible.value = !settings.noReply;
       }
 
       // Scroll to bottom after refresh
@@ -461,12 +455,6 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
     );
 
     renderMessages(result);
-
-    if (settings.own) {
-      isSendVisible.value = true;
-    } else {
-      isSendVisible.value = !settings.noReply;
-    }
   }
 
   String get tooltipMessage {
@@ -559,12 +547,12 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
                               toggleScrollToBottomFab();
                               return false;
                             },
-                            // Fork (Paketabbau 09.12.26): Flutter-eigener
-                            // RefreshIndicator statt custom_refresh_indicator.
-                            // Die Liste läuft umgekehrt; gezogen wird wie
-                            // bisher an der neuesten Nachricht (unten).
-                            child: RefreshIndicator(
+                            // Fork (Paketabbau 09.12.26): eigener Auslöser
+                            // an der neuesten Nachricht (pull_at_newest.dart)
+                            // statt custom_refresh_indicator.
+                            child: PullAtNewest(
                               onRefresh: refreshConversation,
+                              bottomInset: richTextEditorSize,
                               child: CustomScrollView(
                                 controller: scrollController,
                                 reverse: true,

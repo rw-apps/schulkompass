@@ -85,6 +85,9 @@ void main() {
     expect(fileMeta(FileInfo(name: 'Kap. 3 Aufgaben')), '');
     expect(fileExtension('scan.jpeg'), 'jpeg');
     expect(fileExtension('.hidden'), '');
+    expect(fileExtension('Aufgabe 2.3'), '');
+    expect(fileExtension('lied.mp3'), 'mp3');
+    expect(fileExtension('paket.7z'), '7z');
   });
 
   test('Rot nur bei Fehlen', () {
@@ -117,6 +120,11 @@ void main() {
     expect(only('https://x.example/x, dann'), 'https://x.example/x');
     expect(only('Hier: https://x.example/x.'), 'https://x.example/x');
     expect(only('„https://x.example/x"'), 'https://x.example/x');
+    // Typografische Zeichen am Ende gehören nicht dazu.
+    expect(only('„https://x.example/a“'), 'https://x.example/a');
+    expect(only('»https://x.example/a«'), 'https://x.example/a');
+    expect(only('[https://x.example/a]'), 'https://x.example/a');
+    expect(only('siehe https://x.example/a…'), 'https://x.example/a');
     // Klammer innerhalb der Adresse bleibt.
     expect(
       only('https://de.example.org/wiki/A_(B)'),
@@ -142,9 +150,13 @@ void main() {
     // Anderes Konto, gleicher Kurs: eigener Stand.
     expect(takeNewEntries(s, '2:c1', ['a', 'x']), isEmpty);
     // Begrenzt.
-    takeNewEntries(s, '1:c1', [for (var i = 0; i < 500; i++) 'n$i']);
+    // Lange Kurse: alle aktuellen bleiben, nur Altes fällt weg – die
+    // neuesten (vorne geliefert) werden nicht wieder „neu“.
+    final many = [for (var i = 0; i < 500; i++) 'n$i'];
+    takeNewEntries(s, '1:c1', many);
     final all = jsonDecode(s.getString(courseSeenKey)!) as Map;
-    expect((all['1:c1'] as List).length, 400);
+    expect((all['1:c1'] as List).length, 500);
+    expect(takeNewEntries(s, '1:c1', many), isEmpty);
     // Nachträglich angehängte Datei an altem Eintrag ist neu.
     expect(
       takeNewEntries(s, '3:k', ['e1', fileSeenId('e1', 'a.pdf')]),

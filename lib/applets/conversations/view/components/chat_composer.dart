@@ -56,6 +56,14 @@ class _ChatComposerState extends State<ChatComposer> {
     _notifyHeight();
   }
 
+  // Auch Schriftgröße oder Drehen ändern die Höhe ohne Texteingabe
+  // (Nachprüfung 09.12.26).
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _notifyHeight();
+  }
+
   void _changed() {
     if (!mounted) return;
     setState(() {});
@@ -164,7 +172,7 @@ class _ChatComposerState extends State<ChatComposer> {
                       width: Sz.icon,
                       height: Sz.icon,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2,
+                        strokeWidth: Sz.spinnerStroke,
                         color: k.p.faint,
                       ),
                     )

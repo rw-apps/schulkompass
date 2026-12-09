@@ -7,7 +7,8 @@ import 'package:flutter/material.dart';
 /// „Nachricht“). Adressen ohne beides („uebung.example/x“) bleiben Text,
 /// sonst würden Dateinamen wie „blatt.pdf“ zu Links.
 ///
-/// Satzzeichen am Ende (.,;:!?"') und eine schließende Klammer ohne
+/// Satzzeichen am Ende (.,;:!?"'…’), typografische Anführungszeichen
+/// („“ »« ‹›) und eine schließende runde oder eckige Klammer ohne
 /// öffnende gehören nicht zur Adresse. Ursache (Nachprüfung 09.12.26):
 /// Mit linkify wurden „(Material: https://x/a)“ und „…/x, dann“ samt
 /// Klammer bzw. Komma verlinkt und „www.“ als http angezeigt.
@@ -20,8 +21,11 @@ List<(String text, Uri? url)> linkParts(String text) {
     while (link.isNotEmpty) {
       final c = link[link.length - 1];
       final unpaired =
-          c == ')' && '('.allMatches(link).length < ')'.allMatches(link).length;
-      if ('.,;:!?"\''.contains(c) || unpaired) {
+          (c == ')' &&
+              '('.allMatches(link).length < ')'.allMatches(link).length) ||
+          (c == ']' &&
+              '['.allMatches(link).length < ']'.allMatches(link).length);
+      if ('.,;:!?"\'…’'.contains(c) || unpaired) {
         link = link.substring(0, link.length - 1);
       } else {
         break;
@@ -45,7 +49,7 @@ List<(String text, Uri? url)> linkParts(String text) {
 }
 
 final _url = RegExp(
-  r'(?<![\w@/.])(?:https?://|www\.)[^\s<>"]+',
+  r'(?<![\w@/.])(?:https?://|www\.)[^\s<>"“”„«»‹›]+',
   caseSensitive: false,
 );
 
