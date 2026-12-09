@@ -12,8 +12,9 @@ import 'package:lanis/utils/safe_launch.dart';
 
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
-import '../../mensa_store.dart' show forgetMensaOwners;
 import '../../school_apps.dart';
+import '../../web_owner.dart';
+import '../mensa/meal_order.dart' show MealOrderRunner;
 import '../file_open.dart';
 import '../kid_chips.dart';
 import '../kit.dart';
@@ -75,34 +76,13 @@ class PortalAppPage extends ConsumerStatefulWidget {
   ConsumerState<PortalAppPage> createState() => _PortalAppPageState();
 }
 
-/// Konto, für das die eingebetteten Seiten zuletzt Cookies gesammelt haben.
-const portalWebOwnerKey = 'fork-portal/web-owner';
-
 /// Größte Datei, die die App aus einem Angebot lädt (Speicher, Datenvolumen).
 const portalDownloadMaxBytes = 100 * 1024 * 1024;
 
-/// Vor dem Laden für [owner] (Konto): Waren die eingebetteten Seiten zuletzt
-/// für ein anderes Konto angemeldet, alle Cookies leeren. Ursache
-/// (09.12.26): Alle eingebetteten Ansichten der App teilen einen Cookie-
-/// Speicher; ohne Leeren bliebe die Anmeldung beim Anbieter (bettermarks
-/// u. Ä.) des einen Kindes hängen, und das Geschwister landete in dessen
-/// Konto. Fürs selbe Kind bleibt man angemeldet. Die Essensseite vergisst
-/// dabei, wer beim Caterer angemeldet war (forgetMensaOwners) und meldet
-/// sich bei hinterlegtem Zugang selbst neu an – sonst bliebe der Caterer
-/// beim Kindwechsel angemeldet, was die Essensseite ohnehin selbst so
-/// handhabt (meal_fetcher.dart: Cookies leeren bei anderem Kind).
-/// Grenze: Beim ersten Öffnen nach dem Update ist kein Konto vermerkt –
-/// dann wird einmal geleert, auch die Anmeldung beim Caterer.
-Future<void> claimPortalWeb(
-  TypedSettings settings,
-  String owner, {
-  required Future<void> Function() clearAll,
-}) async {
-  if (settings.getString(portalWebOwnerKey) == owner) return;
-  await clearAll();
-  forgetMensaOwners(settings);
-  settings.setString(portalWebOwnerKey, owner);
-}
+/// Größte Datei aus blob:/data: – sie kommt als Base64-Text über den
+/// Plattformkanal (ein Drittel größer, ganz im Speicher; Nachprüfung
+/// 09.12.26).
+const portalInlineMaxBytes = 25 * 1024 * 1024;
 
 /// Dateiname eines Downloads: Vorschlag der Seite, sonst aus
 /// Content-Disposition (filename* vor filename), sonst letzter Pfadteil.
@@ -135,6 +115,39 @@ String downloadFileName({
   return safeFileName(name ?? '', fallback: 'download');
 }
 
+/// Downloads, die die App nie lädt: Android-Installationsdateien (eine
+/// Seite könnte ohne Antippen eine App unterschieben; Nachprüfung
+/// 09.12.26).
+bool isBlockedDownload(String name, String? mimeType) {
+  final n = name.toLowerCase();
+  return n.endsWith('.apk') ||
+      n.endsWith('.apks') ||
+      n.endsWith('.xapk') ||
+      (mimeType?.toLowerCase().trim() ==
+          'application/vnd.android.package-archive');
+}
+
+/// Frühere Downloads aus Angeboten im Zwischenspeicher löschen, die älter
+/// als eine Stunde sind (je Download ein Unterordner mit Zeitstempel).
+/// Ursache (Nachprüfung 09.12.26): Sonst blieben sie, bis das System
+/// aufräumt. Eine Stunde, damit eine App, die die Datei gerade anzeigt,
+/// sie noch lesen kann. Fehler stillschweigend – Aufräumen ist Beiwerk.
+Future<void> pruneDownloads(Directory root, DateTime now) async {
+  try {
+    if (!await root.exists()) return;
+    await for (final e in root.list()) {
+      final ms = int.tryParse(
+        e.uri.pathSegments.where((p) => p.isNotEmpty).last,
+      );
+      if (ms == null) continue;
+      final at = DateTime.fromMillisecondsSinceEpoch(ms);
+      if (now.difference(at) > const Duration(hours: 1)) {
+        await e.delete(recursive: true);
+      }
+    }
+  } catch (_) {}
+}
+
 class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   InAppWebViewController? _c;
   int _progress = 0;
@@ -152,6 +165,10 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
 
   /// Ein Download läuft (Ladebalken ohne Wert).
   bool _downloading = false;
+
+  /// Beginn des letzten Downloads: iOS meldet danach „Frame load
+  /// interrupted“ (WebKit 102) als Fehler der Hauptseite – kein Fehler.
+  DateTime? _downloadAt;
 
   /// Zuletzt gestartete Hauptadresse (onLoadStart) – nur deren HTTP-Fehler
   /// zählen.
@@ -192,7 +209,8 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
       await claimPortalWeb(
         ref.read(sharedOverAccountSettingsProvider),
         '${widget.session.account.localId}',
-        clearAll: () => cookies.deleteAllCookies(),
+        clearAll: () async => cookies.deleteAllCookies(),
+        busy: () => MealOrderRunner.running > 0,
       );
       // Portal-Sitzung immer frisch: Ob die Anmeldeadresse eine bestehende
       // Sitzung ersetzt, ist nicht belegt (Prüfbefund 14.11.26).
@@ -231,6 +249,22 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
         return;
       }
       _sent = true;
+      // Unverschlüsseltes Ziel lädt die Ansicht nicht (Android ab
+      // targetSdk 28, iOS ATS) – dann wie bisher der Browser
+      // (Nachprüfung 09.12.26). preview_shell gibt solche Links schon
+      // vorher ab (schoolAppInApp); das hier ist die zweite Sicherung.
+      if (target.scheme != 'https') {
+        if (mounted) {
+          safeLaunchUrl(
+            target,
+            context: context,
+            mode: LaunchMode.externalApplication,
+          );
+          _leaving = true;
+          Navigator.of(context).pop();
+        }
+        return;
+      }
       _c?.loadUrl(urlRequest: URLRequest(url: WebUri.uri(target)));
     }
   }
@@ -238,23 +272,11 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   Future<NavigationActionPolicy> _navigate(NavigationAction a) async {
     final u = a.request.url;
     if (u == null || _leaving) return NavigationActionPolicy.CANCEL;
-    final nav = portalNavigation(u, mainFrame: a.isForMainFrame);
-    if (widget.foreignInBrowser &&
-        a.isForMainFrame &&
-        nav == PortalNav.stay &&
-        u.scheme == 'https' &&
-        !_isPortal(u)) {
-      if (mounted) {
-        safeLaunchUrl(
-          u,
-          context: context,
-          mode: LaunchMode.externalApplication,
-        );
-        _leaving = true;
-        Navigator.of(context).pop();
-      }
-      return NavigationActionPolicy.CANCEL;
-    }
+    final nav = portalNavigation(
+      u,
+      mainFrame: a.isForMainFrame,
+      foreignInBrowser: widget.foreignInBrowser,
+    );
     switch (nav) {
       case PortalNav.stay:
         return NavigationActionPolicy.ALLOW;
@@ -275,6 +297,16 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
           );
           _snack(context.t.portalGoogleHint);
         }
+      case PortalNav.leave:
+        if (mounted) {
+          safeLaunchUrl(
+            u,
+            context: context,
+            mode: LaunchMode.externalApplication,
+          );
+          _leaving = true;
+          Navigator.of(context).pop();
+        }
       case PortalNav.block:
         break;
     }
@@ -287,30 +319,44 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   /// und der Browser hätte die Anmeldung nicht. blob:-Adressen (von der
   /// Seite erzeugte Dateien) liest die Seite selbst aus, data:-Adressen
   /// enthalten die Datei schon. Weiterleitungen folgt die App selbst
-  /// (höchstens fünf), je Schritt nur mit den Cookies dieser Adresse.
-  /// Grenze: höchstens [portalDownloadMaxBytes].
+  /// (höchstens fünf), je Schritt nur mit den Cookies dieser Adresse, als
+  /// Referer nur den Ursprung. Geöffnet wird erst auf „Öffnen“;
+  /// Installationsdateien lädt die App nie (isBlockedDownload); ältere
+  /// Downloads räumt pruneDownloads ab. Grenzen: höchstens
+  /// [portalDownloadMaxBytes], blob:/data: höchstens [portalInlineMaxBytes];
+  /// blob: liest die Hauptseite – eine blob:-Datei aus einem fremden
+  /// eingebetteten Rahmen scheitert („ließ sich nicht laden“).
   Future<void> _download(DownloadStartRequest r) async {
     if (_downloading || _leaving) return;
-    setState(() => _downloading = true);
+    _downloadAt = DateTime.now();
     final t = context.t;
+    final url = r.url;
+    final name = downloadFileName(
+      suggested: r.suggestedFilename,
+      contentDisposition: r.contentDisposition,
+      url: url,
+    );
+    // Installationsdateien nie (Nachprüfung 09.12.26): Eine Seite könnte
+    // ohne Antippen eine App unterschieben.
+    if (isBlockedDownload(name, r.mimeType)) {
+      _snack(t.portalDownloadBlocked);
+      return;
+    }
+    setState(() => _downloading = true);
     try {
-      final url = r.url;
-      final name = downloadFileName(
-        suggested: r.suggestedFilename,
-        contentDisposition: r.contentDisposition,
-        url: url,
+      final root = Directory(
+        '${(await getTemporaryDirectory()).path}/angebote',
       );
+      await pruneDownloads(root, DateTime.now());
       final dir = Directory(
-        '${(await getTemporaryDirectory()).path}/angebote/'
-        '${DateTime.now().millisecondsSinceEpoch}',
+        '${root.path}/${DateTime.now().millisecondsSinceEpoch}',
       );
       await dir.create(recursive: true);
       final f = File('${dir.path}/$name');
       if (url.scheme == 'data') {
-        await f.writeAsBytes(
-          UriData.fromUri(url).contentAsBytes(),
-          flush: true,
-        );
+        final bytes = UriData.fromUri(url).contentAsBytes();
+        if (bytes.length > portalInlineMaxBytes) throw StateError('size');
+        await f.writeAsBytes(bytes, flush: true);
       } else if (url.scheme == 'blob') {
         final res = await _c?.callAsyncJavaScript(
           functionBody: '''
@@ -323,7 +369,7 @@ return await new Promise((ok, no) => {
   f.onerror = () => no(f.error);
   f.readAsDataURL(b);
 });''',
-          arguments: {'u': url.toString(), 'max': portalDownloadMaxBytes},
+          arguments: {'u': url.toString(), 'max': portalInlineMaxBytes},
         );
         final v = res?.value;
         if (v is! String) throw StateError('blob');
@@ -366,7 +412,9 @@ return await new Promise((ok, no) => {
                         .map((c) => '${c.name}=${c.value}')
                         .join('; '),
                   'User-Agent': ?r.userAgent,
-                  if (current != null) 'Referer': current.toString(),
+                  // Nur der Ursprung, nicht die ganze Adresse der Seite.
+                  if (current != null && current.hasScheme)
+                    'Referer': '${current.origin}/',
                 },
               ),
             );
@@ -382,8 +430,22 @@ return await new Promise((ok, no) => {
         throw StateError('scheme');
       }
       if (_leaving || !mounted) return;
-      final ok = await openOrShareFile(f, mimeType: r.mimeType);
-      if (!ok) _snack(t.portalDownloadFailed);
+      // Nicht von selbst öffnen (Nachprüfung 09.12.26): Eine Seite kann
+      // einen Download ohne Antippen auslösen; geöffnet wird erst auf
+      // „Öffnen“.
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(t.portalDownloadReady(name)),
+          action: SnackBarAction(
+            label: t.portalDownloadOpen,
+            onPressed: () async {
+              final ok = await openOrShareFile(f, mimeType: r.mimeType);
+              if (!ok) _snack(t.portalDownloadFailed);
+            },
+          ),
+        ),
+      );
     } catch (e) {
       _report('PortalAppDownload');
       _snack(t.portalDownloadFailed);
@@ -488,39 +550,55 @@ return await new Promise((ok, no) => {
                       )
                     : null,
               ),
+              // Die Ansicht bleibt im Baum, der Fehler liegt darüber
+              // (Nachprüfung 09.12.26): Sonst verwarf der Fehlerschirm die
+              // Ansicht, und „Neu laden“ lief über einen entsorgten
+              // Controller.
               Expanded(
-                child: _failed
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(Sp.xl),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                t.portalAppFailed,
-                                style: k.body,
-                                textAlign: TextAlign.center,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: _view),
+                    if (_failed)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: k.p.bg,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(Sp.xl),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    t.portalAppFailed,
+                                    style: k.body,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: Sp.l),
+                                  FilledButton(
+                                    // Wie die Knöpfe der App (demo_entry.dart).
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: k.p.strong,
+                                      foregroundColor: k.p.onStrong,
+                                    ),
+                                    onPressed: _start,
+                                    child: Text(t.retry),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        openPortalFor(context, widget.session),
+                                    child: Text(
+                                      t.portalInBrowser,
+                                      style: k.link,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: Sp.l),
-                              FilledButton(
-                                // Wie die Knöpfe der App (demo_entry.dart).
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: k.p.strong,
-                                  foregroundColor: k.p.onStrong,
-                                ),
-                                onPressed: _start,
-                                child: Text(t.retry),
-                              ),
-                              TextButton(
-                                onPressed: () =>
-                                    openPortalFor(context, widget.session),
-                                child: Text(t.portalInBrowser, style: k.link),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                      )
-                    : _view(),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -529,13 +607,16 @@ return await new Promise((ok, no) => {
     );
   }
 
-  Widget _view() => InAppWebView(
+  late final Widget _view = InAppWebView(
     initialSettings: InAppWebViewSettings(
       useShouldOverrideUrlLoading: true,
       useOnDownloadStart: true,
-      // window.open und target="_blank" kommen als onCreateWindow.
+      // target="_blank" und window.open beim Antippen kommen als
+      // onCreateWindow. Nicht ohne Antippen (Nachprüfung 09.12.26): Sonst
+      // könnte ein eingebetteter fremder Rahmen die Ansicht durch eine
+      // beliebige Seite ersetzen, etwa eine nachgebaute Anmeldung.
       supportMultipleWindows: true,
-      javaScriptCanOpenWindowsAutomatically: true,
+      javaScriptCanOpenWindowsAutomatically: false,
       // Anmeldung beim Anbieter läuft teils in eingebetteten Rahmen.
       thirdPartyCookiesEnabled: true,
     ),
@@ -555,6 +636,17 @@ return await new Promise((ok, no) => {
       if (req.isForMainFrame == false) return;
       // Abgebrochen (eigenes CANCEL, Download statt Seite): kein Fehler.
       if (e.type == WebResourceErrorType.CANCELLED) return;
+      // iOS: Nach einem Download meldet WebKit „Frame load interrupted“
+      // (102) als Fehler der Hauptseite (Nachprüfung 09.12.26).
+      final at = _downloadAt;
+      if (at != null &&
+          DateTime.now().difference(at) < const Duration(seconds: 5)) {
+        return;
+      }
+      if (e.description.contains('WebKitErrorDomain') &&
+          e.description.contains('102')) {
+        return;
+      }
       _report('PortalAppFailed', {'web': (e.type.toNativeValue() ?? 0).abs()});
       if (mounted) setState(() => _failed = true);
     },
@@ -572,8 +664,13 @@ return await new Promise((ok, no) => {
     },
     // Neues Fenster in derselben Ansicht, mit Zurück. Ursache: Ohne
     // zweite Ansicht verwürfe die Seite den Link stumm.
+    // Grenze: Ein Fenster, das per window.opener/postMessage zurückmeldet
+    // (manche Anmelde-Popups), funktioniert so nicht – am Gerät je
+    // Anbieter prüfen.
     onCreateWindow: (c, a) async {
       final u = a.request.url;
+      // Android meldet, ob angetippt wurde; ohne Antippen nichts öffnen.
+      if (a.hasGesture == false) return false;
       if (u != null && !_leaving) {
         final nav = portalNavigation(u, mainFrame: true);
         if (nav == PortalNav.stay) {
@@ -591,6 +688,13 @@ bool _isPortal(Uri u) =>
     u.host == 'schulportal.hessen.de' ||
     u.host.endsWith('.schulportal.hessen.de');
 
+/// Öffnet sich ein Angebot der Schule in der App ([PortalAppPage])? Alles
+/// außer absoluten Links, die nicht https sind – die lädt die eingebettete
+/// Ansicht nicht (Android ab targetSdk 28, iOS ATS) und gehen wie bisher
+/// an den Browser (Nachprüfung 09.12.26).
+bool schoolAppInApp(SchoolApp a) =>
+    !a.absolute || (a.uri?.scheme.toLowerCase() == 'https');
+
 /// Was ein Link in einem Angebot tut ([portalNavigation]).
 enum PortalNav {
   /// In der Ansicht laden.
@@ -607,6 +711,10 @@ enum PortalNav {
 
   /// Google-Anmeldung: nur im Browser erlaubt – mit Hinweis.
   google,
+
+  /// Im Browser öffnen und die Seite schließen (foreignInBrowser,
+  /// Videokonferenz).
+  leave,
 }
 
 /// Entscheidung je Link in [PortalAppPage], ohne Seite prüfbar.
@@ -630,11 +738,16 @@ enum PortalNav {
 /// Schemata bleiben gesperrt – safeLaunchUrl öffnet nur Web, E-Mail und
 /// Telefon (lib/utils/safe_launch.dart), intent:// könnte beliebige Apps
 /// starten.
-PortalNav portalNavigation(Uri u, {required bool mainFrame}) {
-  final portal =
-      u.scheme == 'https' &&
-      (u.host == 'schulportal.hessen.de' ||
-          u.host.endsWith('.schulportal.hessen.de'));
+///
+/// Mit [foreignInBrowser] (Videokonferenz) geht eine fremde https-Seite im
+/// Hauptrahmen wie bis 9548 an den Browser, und die Seite schließt sich
+/// ([PortalNav.leave]).
+PortalNav portalNavigation(
+  Uri u, {
+  required bool mainFrame,
+  bool foreignInBrowser = false,
+}) {
+  final portal = u.scheme == 'https' && _isPortal(u);
   if (portal) {
     final logout =
         u.queryParameters.containsKey('logout') ||
@@ -645,6 +758,7 @@ PortalNav portalNavigation(Uri u, {required bool mainFrame}) {
     if (u.host == 'accounts.google.com') {
       return mainFrame ? PortalNav.google : PortalNav.block;
     }
+    if (foreignInBrowser && mainFrame) return PortalNav.leave;
     return PortalNav.stay;
   }
   if (u.scheme == 'about' || u.scheme == 'blob' || u.scheme == 'data') {

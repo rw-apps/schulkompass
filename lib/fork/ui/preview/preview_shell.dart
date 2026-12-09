@@ -50,6 +50,9 @@ import 'demo_plan.dart';
 import '../../mail/mail_access.dart' show mailStoreIn;
 import '../../mail/mail_store.dart' show mailRevision;
 import '../../mail/payment_request.dart' show paymentRevision;
+import 'package:lanis/utils/safe_launch.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
+
 import '../messages/messages_request.dart';
 import '../messages/payments_page.dart' show paymentsSummary;
 import '../messages/payments_route.dart' show livePaymentEntries, openPayments;
@@ -394,10 +397,22 @@ class _PreviewShellState extends State<PreviewShell> {
               // Mit dem Kontext der Unterseite öffnen (MoreEntry.open), über
               // pushInTab im Rahmen desselben Kindes.
               open: (ctx) {
-                // Absolute Links der Schule öffnen seit 09.12.26 ebenfalls
-                // angemeldet in der App (PortalAppPage): Auch sie können
-                // über die Anmeldung des Schulportals laufen, die in Chrome
-                // beim falschen Kind landete (Rückmeldung 09.12.26).
+                // Absolute https-Links der Schule öffnen seit 09.12.26
+                // ebenfalls angemeldet in der App (PortalAppPage): Auch sie
+                // können über die Anmeldung des Schulportals laufen, die in
+                // Chrome beim falschen Kind landete (Rückmeldung 09.12.26).
+                // Unverschlüsselte gehen an den Browser (schoolAppInApp).
+                if (!schoolAppInApp(a)) {
+                  final u = a.uri;
+                  if (u != null) {
+                    safeLaunchUrl(
+                      u,
+                      context: ctx,
+                      mode: LaunchMode.externalApplication,
+                    );
+                  }
+                  return;
+                }
                 // Videokonferenz als eigene Ansicht (Entwurf abgenommen
                 // 07.12.26); alles andere als Portalseite in der App.
                 if (a.module == videoModule) {

@@ -9,6 +9,8 @@ import 'dart:io' as dio_core;
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../utils/file_operations.dart';
+import '../fork/ui/mensa/meal_order.dart' show MealOrderRunner;
+import '../fork/web_owner.dart';
 import 'moodle_sso.dart';
 
 class MoodleWebView extends ConsumerStatefulWidget {
@@ -82,6 +84,17 @@ class _MoodleWebViewState extends ConsumerState<MoodleWebView> {
       });
       return;
     }
+
+    // Fork (09.12.26): Kinder trennen wie bei den Angeboten der Schule
+    // (lib/fork/web_owner.dart) – im Moodle eingebundene Anbieter (LTI)
+    // nutzen denselben Cookie-Speicher.
+    await claimPortalWeb(
+      ref.read(sharedOverAccountSettingsProvider),
+      '${account.localId}',
+      clearAll: () async => cookieManager.clearCookies(),
+      busy: () => MealOrderRunner.running > 0,
+    );
+    if (!mounted) return;
 
     try {
       final result = await performMoodleSso(

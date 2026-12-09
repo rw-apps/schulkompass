@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show FlutterLocalNotificationsPlugin;
 import 'package:liblanis/liblanis.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 import 'package:webview_flutter/webview_flutter.dart' show WebViewCookieManager;
 
 import 'package:lanis/background_service.dart' show refreshBackgroundService;
@@ -138,6 +139,16 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
   try {
     await WebViewCookieManager().clearCookies();
   } catch (_) {}
+  // Downloads aus Angeboten der Schule (portal_app_page.dart) – sie
+  // gehörten womöglich zu diesem Konto. Nach dem Leeren der Cookies auch den
+  // Vermerk, für wen sie galten (web_owner.dart), damit nichts veraltet.
+  try {
+    final dir = Directory(
+      p.join((await getTemporaryDirectory()).path, 'angebote'),
+    );
+    if (await dir.exists()) await dir.delete(recursive: true);
+  } catch (_) {}
+
   await removeHomeWidgetKid(
     localId,
     t: forkL10nFor(

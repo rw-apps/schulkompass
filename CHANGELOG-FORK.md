@@ -3,8 +3,8 @@
 **4.1.0+9549** – Angebote der Schule mit dem richtigen Kind
 
 - Angebote unter „Mehr“ wie bettermarks oder Matheretter öffnen sich jetzt in der App statt in Chrome. Die Anmeldung beim Anbieter läuft so über das gewählte Kind; vorher landete man in Chrome oft auf der Anmeldeseite der Schule eines Geschwisters.
-- Downloads aus solchen Angeboten lädt die App selbst und öffnet sie mit einer passenden App (sonst Teilen); „Datei auswählen“ und neue Fenster funktionieren in der Ansicht.
-- Wechselst du das Kind, meldet die App die Angebote ab, damit niemand im Konto des Geschwisters landet. Die Anmeldung beim Caterer erneuert die Essensseite dann selbst, wenn der Zugang hinterlegt ist.
+- Downloads aus solchen Angeboten lädt die App selbst; „Öffnen“ zeigt sie mit einer passenden App (sonst Teilen). Installationsdateien lädt sie nie. „Datei auswählen“ und neue Fenster funktionieren in der Ansicht.
+- Öffnest du ein Angebot oder Moodle für ein anderes Kind, meldet die App die Angebote vorher ab, damit niemand im Konto des Geschwisters landet. Die Anmeldung beim Caterer erneuert die Essensseite dann selbst, wenn der Zugang hinterlegt ist.
 - Google-Anmeldungen öffnen sich weiter im Browser (Google erlaubt sie nicht in Apps); „Im Browser öffnen“ sagt jetzt dazu, dass man sich dort selbst anmelden muss.
 
 **4.1.0+9548** – Alte Zahlungen beim Verbinden gleich ins Archiv
