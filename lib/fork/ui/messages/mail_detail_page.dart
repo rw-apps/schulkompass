@@ -184,8 +184,9 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
 
   /// „Als bezahlt markieren“ mit Rückfrage (Abnahme 09.12.26): Der Knopf
   /// steht nur, solange die Schule den Eingang nicht bestätigt hat
-  /// (PaymentCard; Bestätigung auch über eine Kopie, paymentConfirmation). Ursache: Eine Marke nimmt die Zahlung von „Heute“ und
-  /// aus „Ohne Bestätigung“ – wer sie aus Versehen oder vor dem Überweisen
+  /// (PaymentCard; Bestätigung auch über eine Kopie, paymentConfirmation).
+  /// Ursache: Eine Marke nimmt die Zahlung von „Heute“ und aus „Ohne
+  /// Bestätigung“ – wer sie aus Versehen oder vor dem Überweisen
   /// setzt, verliert die Erinnerung. Die Bestätigung der Schule (Schulmanager-
   /// Satz, parsePaymentReceipt) nimmt sie ohnehin von selbst weg. Ein Wort
   /// für alle Schulen, auch ohne Bestätigungsmail: Die App weiß nicht, ob

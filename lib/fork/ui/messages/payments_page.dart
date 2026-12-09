@@ -219,16 +219,28 @@ String paymentsSummary(ForkL10n t, List<PaymentEntry> all) {
   final confirmed = <String>{};
   final marked = <String>{};
   final groups = <String, int>{};
+  final groupMarked = <String, Set<String>>{};
   for (final e in all) {
     if (e.confirmedOn != null) {
       confirmed.add(e._payment);
     } else if (e.paidOn != null && e.groupKey == null) {
-      // In einer Gruppe zählt die Marke nicht extra: Die Gruppe zählt schon
-      // ihre Bestätigungen und die Zahlungen ohne (sonst „1 ohne · 1
-      // bestätigt · 1 markiert“ für zwei Zahlungen, Nachprüfung 09.12.26).
+      // In einer Gruppe zählt die Marke nur über die Bestätigungen hinaus
+      // (unten): sonst „1 ohne · 1 bestätigt · 1 markiert“ für zwei
+      // Zahlungen (Nachprüfung 09.12.26).
       marked.add(e._payment);
     }
-    if (e.groupKey case final g?) groups[g] = e.groupConfirmed;
+    if (e.groupKey case final g?) {
+      groups[g] = e.groupConfirmed;
+      if (e.paidOn != null) {
+        groupMarked.putIfAbsent(g, () => {}).add(e._payment);
+      }
+    }
+  }
+  // Je Gruppe: markierte Mitglieder über die Bestätigungen hinaus (3
+  // Zahlungen, 1 bestätigt, 2 markiert: eine Marke zählt extra).
+  var groupExtra = 0;
+  for (final MapEntry(key: g, value: m) in groupMarked.entries) {
+    groupExtra += (m.length - (groups[g] ?? 0)).clamp(0, m.length).toInt();
   }
   marked.removeAll(confirmed);
   final nConfirmed =
@@ -236,7 +248,8 @@ String paymentsSummary(ForkL10n t, List<PaymentEntry> all) {
   final parts = [
     if (open > 0) t.payMoreOpen(open),
     if (nConfirmed > 0) t.payMoreConfirmed(nConfirmed),
-    if (marked.isNotEmpty) t.payMoreMarked(marked.length),
+    if (marked.length + groupExtra > 0)
+      t.payMoreMarked(marked.length + groupExtra),
   ];
   return parts.isEmpty ? t.payMoreNone : parts.join(' · ');
 }

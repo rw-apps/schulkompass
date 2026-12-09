@@ -1279,8 +1279,11 @@ List<RegisteredPayment> possiblyOpenPayments(
   // für die gleiche Kopie an einer anderen Adresse desselben Kindes, die
   // dort zu keiner Gruppe gehört (Nachprüfung 09.12.26: zwei Adressen, die
   // Bestätigung nur an der ersten – „Heute“ zeigte „2 Zahlungen“, die
-  // Übersicht „1 von 2 bestätigt“). Grenze: Ist dieselbe Kennung in einer
+  // Übersicht „1 von 2 bestätigt“). Grenzen: Ist dieselbe Kennung in einer
   // Gruppe auch erlaubt (zwei ganz gleiche Mails), schließt sie nichts aus.
+  // Bilden beide Adressen je eine eigene Gruppe und lassen verschiedene
+  // Mails zu (Bestätigungen zu verschiedenen Zeiten), bleiben beide stehen
+  // – sehr selten, dann zeigt „Heute“ eine Zahlung mehr.
   limited.removeAll(fromGroups.map(identity));
   out.removeWhere(
     (r) => !fromGroups.contains(r) && limited.contains(identity(r)),

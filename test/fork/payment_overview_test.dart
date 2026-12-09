@@ -659,7 +659,7 @@ void main() {
                 items: const [PaymentItem('Kopiergeld', 1200)],
                 cents: 1200,
                 due: due,
-                received: rec.add(Duration(minutes: addr == newestAt ? 1 : 0)),
+                received: rec.add(Duration(days: addr == newestAt ? 1 : 0)),
                 now: now,
               );
             }
@@ -679,6 +679,38 @@ void main() {
         },
       );
     }
+
+    test('Schule schickt eine Forderung erneut (gleiche Adresse)', () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      final reg = PaymentRegister(s);
+      final now = DateTime(2027, 1, 12, 9);
+      void put(String id, DateTime due, DateTime rec) => reg.put(
+        'a@example.org',
+        id,
+        linked: true,
+        items: const [PaymentItem('Kopiergeld', 1200)],
+        cents: 1200,
+        due: due,
+        received: rec,
+        now: now,
+      );
+      put('sep', DateTime(2026, 9, 30), DateTime(2026, 9, 10));
+      put('okt', DateTime(2026, 10, 30), DateTime(2026, 10, 10));
+      PaymentReceipts(s).put(
+        'a@example.org',
+        'r1',
+        linked: true,
+        cents: 1200,
+        received: DateTime(2026, 11, 2),
+        messageId: 'x1',
+        now: now,
+      );
+      put('sep2', DateTime(2026, 9, 30), DateTime(2026, 11, 20));
+      final e = livePaymentEntries(de, store, const [], now: now);
+      expect(paymentsNeedingAttention(e), todayPayments(store, 1, now).length);
+    });
   });
 
   test('Mehr: Stand der Zahlungen in einer Zeile', () {

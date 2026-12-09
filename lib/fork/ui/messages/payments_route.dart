@@ -47,10 +47,15 @@ Map<String, ({String names, int color})> paymentOwners(
 /// (zweite Nachprüfung 04.12.26). Ohne Frist zählt der Eingangstag mit,
 /// sonst verschmölzen wiederkehrende Beträge. Grenze: Geschwister mit
 /// EINER gemeinsamen Adresse und gleicher Forderung stehen nur einmal da.
+///
+/// [prefer] (statt nur [paid]): höherer Rang vertritt, bei Gleichstand die
+/// neueste Mail – für die Übersicht markiert > bestätigt > Mitglied einer
+/// Gruppe (livePaymentEntries; Nachprüfung 09.12.26).
 List<RegisteredPayment> distinctPayments(
   Iterable<RegisteredPayment> all,
   bool Function(RegisteredPayment) paid, {
   String Function(RegisteredPayment)? owner,
+  int Function(RegisteredPayment)? prefer,
 }) {
   final groups = <String, List<RegisteredPayment>>{};
   for (final r in all) {
@@ -63,14 +68,17 @@ List<RegisteredPayment> distinctPayments(
         )
         .add(r);
   }
+  int rank(RegisteredPayment r) => prefer?.call(r) ?? (paid(r) ? 1 : 0);
   return [
     for (final g in groups.values)
-      g.where(paid).firstOrNull ??
-          g.reduce(
-            (a, b) => (b.received?.isAfter(a.received ?? DateTime(0)) ?? false)
-                ? b
-                : a,
-          ),
+      g.reduce((a, b) {
+        final c = rank(b).compareTo(rank(a));
+        if (c != 0) return c > 0 ? b : a;
+        // Gleicher Rang: die neueste; ganz gleich: die zuerst eingetragene.
+        return (b.received?.isAfter(a.received ?? DateTime(0)) ?? false)
+            ? b
+            : a;
+      }),
   ];
 }
 
@@ -291,6 +299,20 @@ List<PaymentEntry> livePaymentEntries(
     for (final r in distinctPayments(
       all,
       (r) => paidOn(r) != null,
+      // Bestätigte Kopie und Mitglied einer Gruppe vor der neuesten Mail:
+      // Sonst vertrat eine spätere, ungruppierte Kopie (zweite Adresse, von
+      // der Schule erneut geschickt) – Gruppe und Bestätigung fielen weg,
+      // und die Übersicht zählte anders als „Heute“ (Nachprüfung 09.12.26).
+      prefer: (r) {
+        final k = PaymentMarks.key(r.address, r.id);
+        return paidOn(r) != null
+            ? 3
+            : confirmedOn(r) != null
+            ? 2
+            : match.groups.containsKey(k)
+            ? 1
+            : 0;
+      },
       // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
       // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter
       // zusammen, Geschwister nicht).
