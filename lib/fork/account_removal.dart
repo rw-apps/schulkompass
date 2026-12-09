@@ -140,8 +140,9 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
     await WebViewCookieManager().clearCookies();
   } catch (_) {}
   // Downloads aus Angeboten der Schule (portal_app_page.dart) – sie
-  // gehörten womöglich zu diesem Konto. Nach dem Leeren der Cookies auch den
-  // Vermerk, für wen sie galten (web_owner.dart), damit nichts veraltet.
+  // gehörten womöglich zu diesem Konto. Den Vermerk, für wen die Cookies
+  // galten (web_owner.dart), braucht es nicht zurückzusetzen: Sie sind
+  // leer, und ein anderes Konto leert beim nächsten Öffnen ohnehin.
   try {
     final dir = Directory(
       p.join((await getTemporaryDirectory()).path, 'angebote'),
