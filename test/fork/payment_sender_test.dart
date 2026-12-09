@@ -134,24 +134,26 @@ void main() {
         'weg, markierte bleibt', () async {
       final (store, g, _) = await setup({
         'GET /v1.0/me/messages/b1': (o) => (404, {'error': {}}),
+        // Seit 9556 eingetragen, vor der Prüfung gelöscht: zählt nicht.
+        'GET /v1.0/me/messages/b2': (o) => (404, {'error': {}}),
         'GET /v1.0/me/messages/z1': (o) => (404, {'error': {}}),
         'GET /v1.0/me/messages/zx': (o) => (404, {'error': {}}),
       });
-      PaymentReceipts(store.settings).put(
-        a,
-        'b1',
-        linked: true,
-        cents: 1500,
-        received: DateTime(2026, 12, 3),
-        now: now,
-        trusted: null,
+      // Bestätigung von vor 9556 (ohne 'g'): zählt nach dem Löschen weiter.
+      store.settings.setString(
+        paymentReceiptsKey,
+        '{"$a|b1":{"c":1500,"r":"2026-12-03"},'
+        '"$a|b2":{"c":900,"r":"2026-12-03","g":true}}',
       );
       putReq(store, 'z1');
       putReq(store, 'zx');
       PaymentMarks(store.settings).mark(a, 'zx', DateTime(2026, 12, 2));
       PaymentRegister(store.settings).remove(a, 'zx');
       expect(await verifyPaymentSenders(store, g, a), isTrue);
-      expect(PaymentReceipts(store.settings).entries(now: now), hasLength(1));
+      expect(
+        PaymentReceipts(store.settings).entries(now: now).map((e) => e.id),
+        ['b1'],
+      );
       final all = PaymentRegister(
         store.settings,
       ).entries(now: now, withRemoved: true);

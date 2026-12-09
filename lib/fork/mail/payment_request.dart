@@ -1051,6 +1051,9 @@ class PaymentRegister {
       // Absender geprüft (paymentSenderAuthentic); null = noch offen, dann
       // bleibt ein früheres Ergebnis.
       's': ?(trusted ?? old?['s']),
+      // Eingetragen mit Absenderprüfung (seit 9556); fehlt bei Einträgen von
+      // vorher (PaymentReceipts.markGone unterscheidet daran).
+      'g': ?(old == null || old['g'] == true ? true : null),
     };
     if (old != null && !full && oldFull) {
       v['l'] = old['l'];
@@ -1282,6 +1285,8 @@ class PaymentReceipts {
       'r': _day(received.toLocal()),
       'm': ?d,
       's': ?(trusted ?? m[key]?['s']),
+      // Eingetragen mit Absenderprüfung (seit 9556), siehe [markGone].
+      'g': ?(m[key] == null || m[key]?['g'] == true ? true : null),
     };
     final before = jsonEncode(m);
     m.removeWhere(
@@ -1335,15 +1340,19 @@ class PaymentReceipts {
   /// zählt ('gone') – wie zugesagt „auch wenn die Mail gelöscht wird“
   /// (PRIVACY.md). Ursache (Nachprüfung 9556): Vorher galt sie als
   /// gefälscht, und die bezahlte Zahlung stand wieder offen da
-  /// (Doppelzahl-Gefahr). Grenze: Eine vor 9556 gespeicherte Bestätigung,
+  /// (Doppelzahl-Gefahr). Nur für Einträge von vor 9556 (ohne 'g'): Eine
+  /// seither eingetragene, noch ungeprüfte Bestätigung, deren Mail gelöscht
+  /// wird, bevor die Prüfung lief, zählt NICHT ('s' false) – sonst ließe
+  /// sich eine gefälschte Bestätigung durch Löschen „echt“ machen (zweite
+  /// Nachprüfung 9556). Grenze: Eine vor 9556 gespeicherte Bestätigung,
   /// deren Mail schon gelöscht ist, lässt sich nicht mehr prüfen und zählt
-  /// ungeprüft weiter.
+  /// ungeprüft weiter (damals gab es nur die Vorlage als Prüfung).
   void markGone(String address, String id, {bool notify = true}) {
     final m = _all();
     final k = PaymentMarks.key(address, id);
     final e = m[k];
-    if (e == null || e['s'] == 'gone') return;
-    m[k] = {...e, 's': 'gone'};
+    if (e == null || e['s'] != null) return;
+    m[k] = {...e, 's': e['g'] == true ? false : 'gone'};
     settings.setString(paymentReceiptsKey, jsonEncode(m));
     if (notify) paymentRevision.value++;
   }
