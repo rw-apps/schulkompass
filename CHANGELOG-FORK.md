@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9552** – Einstellungen aufgeräumt
+
+- Der Abschnitt „Daten“ entfällt: „Zwischen Geräten übertragen“ steht jetzt bei den Kindern unter „Konto wechseln oder hinzufügen“, „Termine abonnieren“ bei den Benachrichtigungen.
+- „Foto aus dem Portal“ lässt sich je Kind einstellen (im Blatt des Kindes, nur Schülerkonten) statt einmal für alle.
+- Startbildschirm-Widget: Kinder wählt man wie sonst mit Schaltern; Texte und Legende sind kürzer.
+
 **4.1.0+9551** – Angebote: Zurück in die App, Leiste zum Blättern
 
 - In Angeboten der Schule (bettermarks u. Ä.) führt der Pfeil oben jetzt mit einem Tipp zurück in die App. Zum Blättern innerhalb des Angebots gibt es eine schmale Leiste über der Seite: zurück, vor, die Adresse der angezeigten Seite und neu laden. Anmelde- und Weiterleitungsseiten stehen nicht mehr im Verlauf.

@@ -36,17 +36,18 @@ import '../live/live_data.dart'
         LiveSnapshot,
         detectedClassName,
         settingsRevision,
-        showPhotosSetting;
+        showPhotoFor,
+        showPhotoKey;
 import 'class_sheet.dart';
 import '../today/today_from_lanis.dart' show shortSchoolName;
 import 'about_page.dart';
 import '../../notify/notify_keys.dart';
 import '../../widget/home_widget_data.dart' show widgetAccounts;
-import '../../widget/widget_legend.dart';
 import '../../widget/home_widget_sync.dart'
     show storeWidgetKidSelection, widgetKidSelection;
 import 'notify_settings_page.dart';
 import 'settings_widgets.dart';
+import 'widget_kids_sheet.dart';
 import 'device_transfer_page.dart';
 
 /// Einstellungen im Stil der neuen Oberfläche (Entscheidung 17.10.26).
@@ -436,6 +437,26 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                             : t.mailConnectDetail,
                         onTap: () => Navigator.of(sheet).pop('mail-connect'),
                       ),
+                    // Foto je Kind (Wunsch 09.12.26, vorher eine Einstellung
+                    // für alle unter „Darstellung“); nur Schülerkonten haben
+                    // eines (live_data.dart showPhotoFor).
+                    if (s.session.accountTypeOrNull == AccountType.student)
+                      SettingsSwitchRow(
+                        icon: Icons.portrait_outlined,
+                        label: t.photoKid,
+                        detail: t.photoKidDetail,
+                        value: showPhotoFor(
+                          ref.read(sharedOverAccountSettingsProvider),
+                          m.accountId,
+                        ),
+                        onChanged: (v) {
+                          ref
+                              .read(sharedOverAccountSettingsProvider)
+                              .setBool(showPhotoKey(m.accountId), v);
+                          settingsRevision.value++;
+                          setSheet(() {});
+                        },
+                      ),
                     SettingsRow(
                       icon: Icons.logout,
                       label: t.logoutRemove,
@@ -596,70 +617,47 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
   /// einzelne aus. Grenze: Das letzte gewählte Kind lässt sich nicht
   /// abwählen (ein leeres Widget wäre nutzlos); mit nur einem Konto gibt es
   /// nichts zu wählen, das Blatt erklärt dann nur das Hinzufügen.
-  Future<void> _pickWidgetKids(
-    TypedSettings shared,
-    List<FamilyMember> kids,
-  ) => showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    showDragHandle: true,
-    backgroundColor: Kit.of(context).p.card,
-    // Die Legende macht das Blatt lang: scrollbar statt abgeschnitten.
-    isScrollControlled: true,
-    builder: (sheet) => StatefulBuilder(
-      builder: (sheet, setSheet) {
-        final k = Kit.of(sheet);
-        final t = sheet.t;
-        final ids = [for (final m in kids) m.accountId];
-        final shown = widgetAccounts(ids, widgetKidSelection(shared)).toSet();
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Sp.l, 0, Sp.l, Sp.s),
-                  child: Text(
-                    kids.length > 1 ? t.widgetSettingPick : t.widgetSetting,
-                    style: k.sheetTitle,
+  Future<void> _pickWidgetKids(TypedSettings shared, List<FamilyMember> kids) =>
+      showModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        showDragHandle: true,
+        backgroundColor: Kit.of(context).p.card,
+        // Die Legende macht das Blatt lang: scrollbar statt abgeschnitten.
+        isScrollControlled: true,
+        builder: (sheet) => StatefulBuilder(
+          builder: (sheet, setSheet) {
+            final k = Kit.of(sheet);
+            final ids = [for (final m in kids) m.accountId];
+            final shown = widgetAccounts(
+              ids,
+              widgetKidSelection(shared),
+            ).toSet();
+            return WidgetKidsSheet(
+              kids: [
+                for (final m in kids)
+                  (
+                    id: m.accountId,
+                    name: kidLabel(m.snapshot),
+                    avatar: _avatar(k, m, Sz.avatarSmall),
                   ),
-                ),
-                if (kids.length > 1)
-                  for (final m in kids)
-                    SettingsChoiceRow(
-                      label: kidLabel(m.snapshot),
-                      selected: shown.contains(m.accountId),
-                      onTap: () {
-                        final next = {...shown};
-                        if (!next.remove(m.accountId)) next.add(m.accountId);
-                        if (next.isEmpty) return;
-                        // Alle gewählt = Vorgabe (null): Später hinzugefügte
-                        // Kinder erscheinen dann von selbst.
-                        storeWidgetKidSelection(
-                          shared,
-                          next.length == ids.length ? null : next,
-                        );
-                        // FamilyScope baut neu, HomeWidgetSync schreibt sofort.
-                        settingsRevision.value++;
-                        setSheet(() {});
-                      },
-                    ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Sp.l, Sp.s, Sp.l, Sp.s),
-                  child: Text(
-                    t.widgetSettingHowTo(forkAppName),
-                    style: k.planMeta(k.p.muted),
-                  ),
-                ),
-                const WidgetLegend(),
               ],
-            ),
-          ),
-        );
-      },
-    ),
-  );
+              shown: shown,
+              onChanged: (next) {
+                // Alle gewählt = Vorgabe (null): Später hinzugefügte Kinder
+                // erscheinen dann von selbst.
+                storeWidgetKidSelection(
+                  shared,
+                  next.length == ids.length ? null : next,
+                );
+                // FamilyScope baut neu, HomeWidgetSync schreibt sofort.
+                settingsRevision.value++;
+                setSheet(() {});
+              },
+            );
+          },
+        ),
+      );
 
   static List<(String, String)> _languages(ForkL10n t) => [
     (languageSystem, t.likePhone),
@@ -776,6 +774,18 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
               label: t.switchAccount,
               onTap: () => GoRouter.of(context).push('/accounts'),
             ),
+            // „Zwischen Geräten übertragen“ bei den Konten (Wunsch
+            // 09.12.26): Es überträgt Konten; der Abschnitt „Daten“ entfiel.
+            SettingsRow(
+              icon: Icons.qr_code_2,
+              label: t.devTitle,
+              detail: t.devDetail,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DeviceTransferPage(),
+                ),
+              ),
+            ),
           ],
         ),
         SettingsSection(
@@ -821,6 +831,16 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                 if (mounted) setState(() {});
               },
             ),
+            // Schultermine im eigenen Kalender – wie die Benachrichtigungen
+            // ein Weg, auf dem Termine einen außerhalb der App erreichen
+            // (Wunsch 09.12.26).
+            if (supported.contains('kalender.php'))
+              SettingsRow(
+                icon: Icons.event_available_outlined,
+                label: t.subscribeEvents,
+                detail: t.subscribeEventsDetail,
+                onTap: _calendarLink,
+              ),
           ],
         ),
         SettingsSection(
@@ -864,41 +884,6 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                 label: t.widgetSetting,
                 detail: kids.length > 1 ? widgetKids : null,
                 onTap: () => _pickWidgetKids(shared, kids),
-              ),
-            // Profilfoto statt Anfangsbuchstabe (portal_extras.dart); wirkt
-            // sofort über settingsRevision (live_data.dart).
-            SettingsSwitchRow(
-              icon: Icons.portrait_outlined,
-              label: t.showPhotos,
-              detail: t.showPhotosDetail,
-              value: shared.getBool(showPhotosSetting) ?? true,
-              onChanged: (v) {
-                shared.setBool(showPhotosSetting, v);
-                settingsRevision.value++;
-                setState(() {});
-              },
-            ),
-          ],
-        ),
-        SettingsSection(
-          title: t.sectionData,
-          children: [
-            SettingsRow(
-              icon: Icons.qr_code_2,
-              label: t.devTitle,
-              detail: t.devDetail,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const DeviceTransferPage(),
-                ),
-              ),
-            ),
-            if (supported.contains('kalender.php'))
-              SettingsRow(
-                icon: Icons.event_available_outlined,
-                label: t.subscribeEvents,
-                detail: t.subscribeEventsDetail,
-                onTap: _calendarLink,
               ),
           ],
         ),

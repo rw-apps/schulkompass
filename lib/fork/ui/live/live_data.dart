@@ -870,11 +870,10 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       }
     }
     if (!mounted) return;
-    final showPhotos =
-        ref
-            .read(sharedOverAccountSettingsProvider)
-            .getBool(showPhotosSetting) ??
-        true;
+    final showPhotos = showPhotoFor(
+      ref.read(sharedOverAccountSettingsProvider),
+      session.account.localId,
+    );
     if (!showPhotos) {
       if (_photo != null && mounted) setState(() => _photo = null);
       return;
@@ -1072,8 +1071,22 @@ class LiveData extends InheritedWidget {
 String liveClassName(LiveSnapshot s) =>
     s.classChoice?.name ?? detectedClassName(s);
 
-/// Fotos aus dem Portal zeigen (Einstellungen → Darstellung), Standard an.
+/// Fotos aus dem Portal zeigen – bis 9551 eine Einstellung für alle Kinder
+/// (Einstellungen → Darstellung); jetzt nur noch Vorgabe für Kinder ohne
+/// eigene Wahl ([showPhotoFor]).
 const showPhotosSetting = 'fork/show-photos';
+
+/// Eigene Wahl je Konto (Einstellungen → Kind, Wunsch 09.12.26).
+String showPhotoKey(int accountId) => 'fork/show-photo/$accountId';
+
+/// Profilfoto dieses Kontos zeigen? Eigene Wahl, sonst die frühere
+/// Einstellung für alle, sonst an. Ursache (Wunsch 09.12.26): Ein Kind will
+/// sein Foto vielleicht nicht in der App sehen, das Geschwister schon. Nur
+/// Schülerkonten haben ein Foto (portal_extras.dart loadProfilePhoto).
+bool showPhotoFor(TypedSettings shared, int accountId) =>
+    shared.getBool(showPhotoKey(accountId)) ??
+    shared.getBool(showPhotosSetting) ??
+    true;
 
 /// Von der App erkannte Klasse: aus den Benutzerdaten, sonst aus den
 /// Kursnamen (classFromCourses, Ursache dort); '' = unbekannt.

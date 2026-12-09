@@ -261,12 +261,16 @@ class SettingsSwitchRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.icon,
+    this.lead,
     this.detail,
     this.onInfo,
   });
 
   final String label;
   final IconData? icon;
+
+  /// Statt [icon] (wie SettingsRow.lead): etwa das Bild eines Kindes.
+  final Widget? lead;
   final String? detail;
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -279,6 +283,7 @@ class SettingsSwitchRow extends StatelessWidget {
     return SettingsRow(
       label: label,
       icon: icon,
+      lead: lead,
       detail: detail,
       ink: off ? k.p.muted : null,
       onTap: off ? null : () => onChanged!(!value),
