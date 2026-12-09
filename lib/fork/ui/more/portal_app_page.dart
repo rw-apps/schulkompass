@@ -60,6 +60,7 @@ class PortalAppPage extends ConsumerStatefulWidget {
     required this.app,
     required this.session,
     this.foreignInBrowser = false,
+    this.debugWebView,
   });
 
   final SchoolApp app;
@@ -71,6 +72,11 @@ class PortalAppPage extends ConsumerStatefulWidget {
   /// im Browser zuverlässig (Entwurf abgenommen 07.12.26), die eingebettete
   /// Ansicht fragt sie nicht ab.
   final bool foreignInBrowser;
+
+  /// Nur für Tests und Entwürfe: statt der eingebetteten Ansicht (die es in
+  /// Widget-Tests nicht gibt) dieses Widget zeigen.
+  @visibleForTesting
+  final Widget? debugWebView;
 
   @override
   ConsumerState<PortalAppPage> createState() => _PortalAppPageState();
@@ -174,6 +180,36 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   /// zählen.
   String? _main;
 
+  /// Leiste über der Seite: zurück/vor innerhalb des Angebots und der Host
+  /// der angezeigten Seite (_updateNav).
+  bool _canBack = false;
+  bool _canForward = false;
+  String? _host;
+
+  /// Seit wann die Seite des Angebots lädt. Bis [_settle] danach leert
+  /// jedes fertige Laden den Verlauf: Zurück soll nicht in Anmeldung und
+  /// Weiterleitungen führen (Rückmeldung 09.12.26: „ruft Seiten auf, die ich
+  /// zuvor gar nicht geöffnet hatte“). Ein Zeitfenster statt einmal, weil
+  /// manche Anbieter per Skript weiterleiten und jede Station sonst einen
+  /// Eintrag hinterließe. Grenze: Was man in diesen Sekunden selbst
+  /// antippt, fehlt danach im Verlauf.
+  DateTime? _targetAt;
+  static const _settle = Duration(seconds: 10);
+
+  Future<void> _updateNav() async {
+    final c = _c;
+    if (c == null || !mounted) return;
+    final back = await c.canGoBack();
+    final fwd = await c.canGoForward();
+    final u = await c.getUrl();
+    if (!mounted) return;
+    setState(() {
+      _canBack = back;
+      _canForward = fwd;
+      _host = (u != null && u.host.isNotEmpty) ? u.host : null;
+    });
+  }
+
   void _report(String what, [Map<String, int> counts = const {}]) =>
       ErrorLog.instance.notice(
         knownModules.contains(widget.app.module) ? widget.app.module : 'App',
@@ -186,6 +222,14 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     ScaffoldMessenger.maybeOf(
       context,
     )?.showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Vor dem ersten Laden: wohin es geht (Leiste über der Seite).
+    final u = widget.app.uri;
+    _host = (u != null && u.host.isNotEmpty) ? u.host : null;
   }
 
   // Auch beim Schließen von außen (Kindwechsel: popUntil umgeht PopScope)
@@ -203,6 +247,7 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
       _failed = false;
       _sent = false;
       _inPortal = false;
+      _targetAt = null;
     });
     try {
       final cookies = CookieManager.instance();
@@ -265,7 +310,15 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
         }
         return;
       }
+      _targetAt = DateTime.now();
       _c?.loadUrl(urlRequest: URLRequest(url: WebUri.uri(target)));
+      return;
+    }
+    final at = _targetAt;
+    if (at != null && DateTime.now().difference(at) < _settle) {
+      _c?.clearHistory().whenComplete(_updateNav);
+    } else {
+      _updateNav();
     }
   }
 
@@ -476,19 +529,14 @@ return await new Promise((ok, no) => {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final t = context.t;
-    // Zurück erst innerhalb der Seiten des Angebots, dann aus der Seite
-    // (wie Moodle).
+    // Zurück (Pfeil oben, Geste) führt immer zurück in die App; innerhalb
+    // des Angebots blättert die Leiste über der Seite (_navBar). Ursache
+    // (Rückmeldung 09.12.26): Der Pfeil blätterte vorher erst durch den
+    // Verlauf der Seite, samt Anmeldung und Weiterleitungen – man musste
+    // mehrfach tippen und sah Seiten, die man nie geöffnet hatte.
     return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final c = _c;
-        if (!_failed && c != null && await c.canGoBack()) {
-          await c.goBack();
-        } else if (context.mounted) {
-          _leaving = true;
-          Navigator.of(context).pop();
-        }
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _leaving = true;
       },
       // Kopf wie die übrigen Unterseiten (PinnedPage): Überschrift groß,
       // Zurück und Kind-Pillen oben bzw. quer in der Kopfzeile. Ursache
@@ -535,6 +583,7 @@ return await new Promise((ok, no) => {
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _navBar(k, t),
               // Immer gleich hoch, damit die Seite beim Fertigladen nicht
               // springt. Farben der App (wie Noten laden, absences_page.dart)
               // statt Material-Lila (Rückmeldung 14.11.26 zum Entwurf).
@@ -557,7 +606,7 @@ return await new Promise((ok, no) => {
               Expanded(
                 child: Stack(
                   children: [
-                    Positioned.fill(child: _view),
+                    Positioned.fill(child: widget.debugWebView ?? _view),
                     if (_failed)
                       Positioned.fill(
                         child: ColoredBox(
@@ -607,6 +656,65 @@ return await new Promise((ok, no) => {
     );
   }
 
+  /// Leiste über der Seite (Rückmeldung 09.12.26): zurück und vor
+  /// innerhalb des Angebots, daneben der Host der angezeigten Seite – man
+  /// sieht, wo man ist (auch gegen nachgebaute Anmeldeseiten) – und neu
+  /// laden. Zurück/vor grau, wenn es nichts gibt.
+  Widget _navBar(Kit k, ForkL10n t) {
+    final c = _c;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Sp.page - Sp.m),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: t.portalPageBack,
+            onPressed: _canBack && c != null ? () => c.goBack() : null,
+            icon: const Icon(Icons.chevron_left),
+            color: k.p.ink,
+            disabledColor: k.p.faint,
+          ),
+          IconButton(
+            tooltip: t.portalPageForward,
+            onPressed: _canForward && c != null ? () => c.goForward() : null,
+            icon: const Icon(Icons.chevron_right),
+            color: k.p.ink,
+            disabledColor: k.p.faint,
+          ),
+          const SizedBox(width: Sp.xs),
+          Expanded(
+            child: Row(
+              children: [
+                if (_host != null) ...[
+                  Icon(
+                    Icons.lock_outline,
+                    size: Sz.iconSmall,
+                    color: k.p.muted,
+                  ),
+                  const SizedBox(width: Sp.xs),
+                ],
+                Flexible(
+                  child: Text(
+                    _host ?? '',
+                    style: k.meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: t.portalReload,
+            onPressed: c == null ? null : () => c.reload(),
+            icon: const Icon(Icons.refresh),
+            color: k.p.ink,
+            disabledColor: k.p.faint,
+          ),
+        ],
+      ),
+    );
+  }
+
   late final Widget _view = InAppWebView(
     initialSettings: InAppWebViewSettings(
       useShouldOverrideUrlLoading: true,
@@ -632,6 +740,8 @@ return await new Promise((ok, no) => {
       if (mounted) setState(() => _failed = false);
     },
     onLoadStop: (_, url) => _finished(url),
+    // Auch Seitenwechsel ohne Neuladen (Verlauf per Skript).
+    onUpdateVisitedHistory: (_, _, _) => _updateNav(),
     onReceivedError: (_, req, e) {
       if (req.isForMainFrame == false) return;
       // Abgebrochen (eigenes CANCEL, Download statt Seite): kein Fehler.

@@ -46,7 +46,7 @@ import 'kid_hints.dart'
     show nextSchoolDay, nextSchoolDayFree, nextSchoolDayLegal;
 import 'today_page.dart';
 import '../nav.dart';
-import '../../mail/mail_access.dart' show mailStoreIn;
+import '../../mail/mail_access.dart' show mailGraphIn, mailStoreIn;
 import '../../mail/payment_request.dart' show paymentRevision;
 import '../messages/payments_route.dart';
 
@@ -201,6 +201,18 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
     // Heute ist erst nach der Zustimmung erreichbar: eine Erinnerung daran
     // (consent_reminder.dart) ist damit erledigt.
     clearPrivacyReminder();
+    // Zahlungen der Elternadressen einmal je App-Lauf neu suchen
+    // (payments_route.dart syncPaymentsOnce), nicht erst beim Öffnen der
+    // Übersicht. Ursache (Rückmeldung 09.12.26): Nach dem Update auf 9550
+    // stand eine längst bestätigte Zahlung weiter auf „Heute“, bis man die
+    // Übersicht öffnete – erst dort lief die Suche, die die Kopie erkennt.
+    // Neue Treffer zeichnen die Karte über paymentRevision neu. Nicht in
+    // der Demo (keine Anfrage darf das Gerät verlassen).
+    if (!demoActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !demoActive) syncPaymentsOnce(mailGraphIn(context));
+      });
+    }
     // Nur Android: Die Karte bietet eine APK an.
     if (!demoActive && Platform.isAndroid) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

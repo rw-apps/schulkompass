@@ -391,7 +391,8 @@ Future<void> openPayments(BuildContext context, List<FamilyMember> members) =>
 final _syncedThisRun = <String>{};
 
 /// Zahlungen jeder Elternadresse einmal je App-Lauf suchen und eintragen
-/// (mail_notify.dart syncPayments), wenn die Übersicht öffnet. Ursache
+/// (mail_notify.dart syncPayments), sobald „Heute“ oder die Übersicht
+/// öffnet (live_today_page.dart, [LivePayments]). Ursache
 /// (Nachprüfung 09.12.26): Die Suche lief sonst nur mit eingeschalteten
 /// Mail-Benachrichtigungen im Hintergrund; Einträge von vor 9550 bekamen
 /// ihr Kürzel der Message-ID (Kopie in zweitem Ordner) dann nie, und „1
