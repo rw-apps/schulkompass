@@ -1155,7 +1155,8 @@
   "hideInSwitcher": "Hide in app switcher",
   "hideInSwitcherDetail": "Blank preview, no screenshots",
   "sendUnclearTitle": "Unclear whether the message arrived",
-  "sendUnclear": "The portal did not respond. Please check the list before sending it again.",
-  "sendUnclearList": "Go to list",
-  "sendUnclearStay": "Stay here"
+  "sendUnclear": "The portal did not respond. Please check Messages before sending it again.",
+  "sendUnclearList": "Close",
+  "sendUnclearStay": "Stay here",
+  "sendUnclearChat": "Unclear whether it arrived. If it shows up in the conversation shortly, it did."
 }

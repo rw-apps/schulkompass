@@ -252,7 +252,11 @@ class _MealOrderRunnerState extends State<MealOrderRunner> {
     // mit getrennten Konten beim selben Caterer), nicht bestellen – sonst
     // landete die Bestellung auf dessen Konto (Prüfung 27.10.26). Der Abruf
     // beim Öffnen von „Essen“ meldet das richtige Kind vorher an.
-    final last = mensaLastOwner(MealCache.instance.settings, _home.host);
+    final last = mensaLastOwner(
+      MealCache.instance.settings,
+      _home.host,
+      asker: widget.owner,
+    );
     if (!ready || (last != null && last != widget.owner)) {
       return _finish(MealOrderResult(MealOrderOutcome.notDone, week: week));
     }

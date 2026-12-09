@@ -184,6 +184,44 @@ void main() {
     expect(b.calls, 1);
   });
 
+  testWidgets('Unklar → Schließen meldet dem Aufrufer nicht „gesendet“', (
+    t,
+  ) async {
+    final b = _UnclearBackend();
+    Object? result = 'offen';
+    await pump(
+      t,
+      Builder(
+        builder: (c) => TextButton(
+          onPressed: () async => result = await Navigator.of(c).push<bool>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  ComposePage(candidates: candidatesFrom(lessons), backend: b),
+            ),
+          ),
+          child: const Text('öffnen'),
+        ),
+      ),
+    );
+    await t.tap(find.text('öffnen'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Anna Alt'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Frage zur Hausaufgabe'));
+    await t.pumpAndSettle();
+    final send = find.text('Senden an Anna Alt');
+    await t.ensureVisible(send);
+    await t.pumpAndSettle();
+    await t.tap(send);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Senden').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Schließen'));
+    await t.pumpAndSettle();
+    expect(find.text('öffnen'), findsOneWidget, reason: 'Seite zu');
+    expect(result, isNull, reason: 'Fehlzeit nicht als entschuldigt merken');
+  });
+
   testWidgets('Nachname mit „�“: Suche über Teilstück, Versand an Treffer', (
     t,
   ) async {

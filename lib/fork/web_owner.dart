@@ -39,7 +39,7 @@ Future<void> claimPortalWeb(
     await Future<void>.delayed(poll);
   }
   await clearAll();
-  forgetMensaOwners(settings);
+  forgetMensaOwners(settings, by: owner);
   settings.setString(portalWebOwnerKey, owner);
 }
 

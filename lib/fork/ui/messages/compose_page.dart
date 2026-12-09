@@ -423,26 +423,29 @@ class _ComposePageState extends State<ComposePage> with KeepOnLaunch {
     setState(() => _sending = false);
     // Antwort blieb nach dem Senden aus (Prüfung Stufe 3, 09.12.26): nicht
     // „fehlgeschlagen“ – das verleitete zum doppelten Senden –, sondern
-    // unklar, mit dem Weg zur Liste.
+    // unklar. „Schließen“ meldet dem Aufrufer bewusst NICHT „gesendet“
+    // (pop ohne Wert). Ursache (Nachprüfung 09.12.26, Befund A3):
+    // absences_page.dart vermerkte bei true die Fehlzeit dauerhaft als
+    // entschuldigt, obwohl die Nachricht womöglich nie ankam.
     if (unclear) {
-      final toList = await showDialog<bool>(
+      final close = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text(t.sendUnclearTitle),
-          content: Text(t.sendUnclear),
+          title: Text(t.sendUnclearTitle, style: k.sheetTitle),
+          content: Text(t.sendUnclear, style: k.body),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
-              child: Text(t.sendUnclearStay),
+              child: Text(t.sendUnclearStay, style: k.link),
             ),
-            FilledButton(
+            TextButton(
               onPressed: () => Navigator.pop(c, true),
-              child: Text(t.sendUnclearList),
+              child: Text(t.sendUnclearList, style: k.link),
             ),
           ],
         ),
       );
-      if (toList == true && mounted) Navigator.of(context).pop(true);
+      if (close == true && mounted) Navigator.of(context).pop();
       return;
     }
     if (sent) {

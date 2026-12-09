@@ -313,14 +313,20 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
         textMessage.status = MessageStatus.error;
       });
       // Fork (Prüfung Stufe 3, 09.12.26): Antwort blieb nach dem Senden aus
-      // – unklar statt „nicht gesendet“, sonst schickte man doppelt.
+      // – unklar statt „nicht gesendet“, sonst schickte man doppelt. Dazu
+      // gleich ein reiner Lese-Abgleich (Nachprüfung 09.12.26): Kam sie an,
+      // erscheint die Server-Fassung im Verlauf. Grenze: Die rote Blase
+      // bleibt daneben stehen – ohne ID lässt sie sich nicht sicher
+      // zuordnen. Nie ein Neuversuch.
+      final unclear = e is SendUnclearException;
       showSnackbar(
         context,
-        e is SendUnclearException
-            ? context.t.sendUnclear
+        unclear
+            ? context.t.sendUnclearChat
             : AppLocalizations.of(context).errorSendingMessage,
         seconds: 6,
       );
+      if (unclear) unawaited(refreshConversation());
       return false;
     }
 

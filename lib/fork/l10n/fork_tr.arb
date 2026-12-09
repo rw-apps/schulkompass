@@ -1155,7 +1155,8 @@
   "hideInSwitcher": "Uygulama geçişinde gizle",
   "hideInSwitcherDetail": "Boş önizleme, ekran görüntüsü yok",
   "sendUnclearTitle": "Mesajın ulaşıp ulaşmadığı belirsiz",
-  "sendUnclear": "Portal yanıt vermedi. Tekrar göndermeden önce lütfen listeyi kontrol edin.",
-  "sendUnclearList": "Listeye git",
-  "sendUnclearStay": "Burada kal"
+  "sendUnclear": "Portal yanıt vermedi. Tekrar göndermeden önce lütfen Mesajlar bölümünü kontrol edin.",
+  "sendUnclearList": "Kapat",
+  "sendUnclearStay": "Burada kal",
+  "sendUnclearChat": "Ulaşıp ulaşmadığı belirsiz. Birazdan sohbette görünürse ulaşmıştır."
 }

@@ -379,42 +379,56 @@ Map<String, dynamic> _readLast(TypedSettings? s) {
 }
 
 /// Gesetzt von [forgetMensaOwners]: Die eingebetteten Seiten gehörten
-/// zuletzt einem Angebot der Schule – ein Caterer ohne eigenen Eintrag
-/// gilt dann als „unbekannt angemeldet“ ([_unknownOwner]) statt als frei.
-const mensaForeignKey = 'fork-mensa/foreign';
+/// zuletzt einem Angebot der Schule – Wert ist das Konto, das sie
+/// übernommen hat (claimPortalWeb). Ein Caterer ohne eigenen Eintrag gilt
+/// dann für die Kinder ANDERER Konten als „unbekannt angemeldet“
+/// ([_unknownOwner]) statt als frei.
+const mensaForeignKey = 'fork-mensa/foreign-by';
 
 /// Alle „zuletzt angemeldet“-Einträge vergessen – nach dem Leeren aller
-/// Cookies durch ein Angebot der Schule für ein anderes Kind
-/// (web_owner.dart claimPortalWeb). Ursache: Sonst hielte die
-/// Essensseite das alte Kind für angemeldet, obwohl seine Anmeldung beim
-/// Caterer weg ist.
+/// Cookies durch ein Angebot der Schule (web_owner.dart claimPortalWeb,
+/// Konto [by]). Ursache: Sonst hielte die Essensseite das alte Kind für
+/// angemeldet, obwohl seine Anmeldung beim Caterer weg ist.
 ///
-/// Danach gilt jeder Caterer als „unbekannt angemeldet“ statt als frei
-/// ([mensaForeignKey]). Ursache (Prüfung Stufe 3, 09.12.26): Meldete sich
-/// danach Kind B über die Angebote beim Caterer an (Caterer ist zugleich
-/// Angebot der Schule), übernahm Kind A beim Öffnen von „Essen“ die
-/// Sitzung, weil ein leerer Eintrag „gehört dem, der zuerst liest“ hieß –
-/// Lesen und Bestellen liefen über B's Konto. Mit „unbekannt“ leert der
-/// Abruf und meldet sich mit dem hinterlegten Zugang neu an
-/// (meal_fetcher.dart), Bestellen unterbleibt (meal_order.dart), die
-/// Essensseite zeigt „anderes Kind angemeldet“. Grenze: Ohne hinterlegten
-/// Zugang liest „Heute“ das Essen erst wieder, wenn man sich auf der
-/// Essensseite anmeldet.
-void forgetMensaOwners(TypedSettings? s) {
+/// Danach gilt jeder Caterer für die Kinder anderer Konten als „unbekannt
+/// angemeldet“ statt als frei ([mensaForeignKey]). Ursache (Prüfung
+/// Stufe 3, 09.12.26): Meldete sich danach Kind B über die Angebote beim
+/// Caterer an (Caterer ist zugleich Angebot der Schule), übernahm Kind A
+/// beim Öffnen von „Essen“ die Sitzung, weil ein leerer Eintrag „gehört
+/// dem, der zuerst liest“ hieß – Lesen und Bestellen liefen über B's
+/// Konto. Mit „unbekannt“ leert der Abruf und meldet sich mit dem
+/// hinterlegten Zugang neu an (meal_fetcher.dart), Bestellen unterbleibt
+/// (meal_order.dart), die Essensseite zeigt „anderes Kind angemeldet“.
+///
+/// Nur für ANDERE Konten (Nachprüfung 09.12.26, Befund A2): Galt es für
+/// alle, leerte bei einem einzigen Kind jeder Essensabruf nach Moodle oder
+/// den Angeboten alle Cookies – und das nächste Öffnen von Moodle leerte
+/// wieder (forgetPortalWebOwner), im Kreis. Grenze: Zwei Kinder in EINEM
+/// Elternkonto bei demselben Caterer trennt das nicht – wie vor 9557.
+/// Ohne hinterlegten Zugang liest „Heute“ das Essen erst wieder, wenn man
+/// sich auf der Essensseite anmeldet.
+void forgetMensaOwners(TypedSettings? s, {String? by}) {
   if (s == null) return;
   try {
     s.setString(mensaLastKey, null);
-    s.setBool(mensaForeignKey, true);
+    s.setString(mensaForeignKey, by ?? _unknownOwner);
   } catch (_) {}
 }
 
 /// Kind, das zuletzt auf [host] war; null = unbekannt und frei;
 /// [_unknownOwner] = unbekannt, aber womöglich von jemand anderem belegt.
-String? mensaLastOwner(TypedSettings? s, String host) {
+/// [asker] („Konto:Kind“, LiveSnapshot.mensaOwner): Für Kinder des Kontos,
+/// das die Seiten zuletzt übernommen hat, ist ein leerer Eintrag frei.
+String? mensaLastOwner(TypedSettings? s, String host, {String? asker}) {
   final e = _readLast(s)[mensaSiteKey(host)];
   if (e is Map) return e['owner'] as String?;
   try {
-    if (s?.getBool(mensaForeignKey) == true) return _unknownOwner;
+    final by = s?.getString(mensaForeignKey);
+    if (by == null) return null;
+    if (asker != null && by != _unknownOwner && asker.startsWith('$by:')) {
+      return null;
+    }
+    return _unknownOwner;
   } catch (_) {}
   return null;
 }

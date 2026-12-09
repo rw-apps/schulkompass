@@ -2616,7 +2616,8 @@
   "hideInSwitcher": "Im App-Wechsler verbergen",
   "hideInSwitcherDetail": "Leere Vorschau, keine Bildschirmfotos",
   "sendUnclearTitle": "Ob die Nachricht ankam, ist unklar",
-  "sendUnclear": "Das Portal hat nicht geantwortet. Bitte erst in der Liste nachsehen, bevor du sie noch einmal schickst.",
-  "sendUnclearList": "Zur Liste",
-  "sendUnclearStay": "Hier bleiben"
+  "sendUnclear": "Das Portal hat nicht geantwortet. Bitte erst unter Nachrichten nachsehen, bevor du sie noch einmal schickst.",
+  "sendUnclearList": "Schließen",
+  "sendUnclearStay": "Hier bleiben",
+  "sendUnclearChat": "Unklar, ob sie ankam. Taucht sie gleich im Verlauf auf, ist sie da."
 }

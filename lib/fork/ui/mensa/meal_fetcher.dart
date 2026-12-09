@@ -213,7 +213,11 @@ class _MealFetcherState extends State<MealFetcher> {
   /// Bestellung (MealOrderRunner.running) nie abmelden.
   Future<void> _begin() async {
     final owner = widget.owner;
-    final last = mensaLastOwner(MealCache.instance.settings, _home.host);
+    final last = mensaLastOwner(
+      MealCache.instance.settings,
+      _home.host,
+      asker: owner,
+    );
     if (owner != null && last != null && last != owner) {
       final l = await readMensaLogin(owner, site: widget.url, auto: true);
       if (_done || !mounted) return;
@@ -231,7 +235,13 @@ class _MealFetcherState extends State<MealFetcher> {
         // (mensaForeignKey, mensa_store.dart) stehen, und das Kind dürfte
         // nie bestellen (Prüfung Stufe 3, 09.12.26).
         setMensaLastOwner(MealCache.instance.settings, _home.host, owner);
-      } catch (_) {}
+      } catch (_) {
+        // Leeren gescheitert: Die fremde Sitzung gilt noch – nicht lesen
+        // (Nachprüfung 09.12.26; vorher lief _load trotzdem weiter).
+        _trace('clearing failed, not reading');
+        widget.onUnreadable?.call();
+        return _finish();
+      }
       if (_done || !mounted) return;
     }
     _load(widget.url);
@@ -359,7 +369,12 @@ class _MealFetcherState extends State<MealFetcher> {
     _afterLogin = false;
     // Erstes Lesen ohne Eintrag: Diese Sitzung gehört jetzt diesem Kind.
     if (widget.owner case final o?
-        when mensaLastOwner(MealCache.instance.settings, _home.host) == null) {
+        when mensaLastOwner(
+              MealCache.instance.settings,
+              _home.host,
+              asker: o,
+            ) ==
+            null) {
       setMensaLastOwner(MealCache.instance.settings, _home.host, o);
     }
     _read++;

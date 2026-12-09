@@ -420,7 +420,7 @@ class ConversationsParser extends AppletParser<List<OverviewEntry>> {
       throw NetworkException();
     } on DioException catch (e) {
       // Nach dem Absenden ohne Antwort: unklar statt „nicht gesendet“.
-      if (_sentWithoutAnswer(e)) throw SendUnclearException();
+      if (sendResultUnclear(e)) throw SendUnclearException();
       throw NetworkException();
     } on LanisException {
       rethrow;
@@ -498,7 +498,7 @@ class ConversationsParser extends AppletParser<List<OverviewEntry>> {
       throw NetworkException();
     } on DioException catch (e) {
       // Nach dem Absenden ohne Antwort: unklar statt „nicht gesendet“.
-      if (_sentWithoutAnswer(e)) throw SendUnclearException();
+      if (sendResultUnclear(e)) throw SendUnclearException();
       throw NetworkException();
     } on LanisException {
       rethrow;
@@ -717,14 +717,55 @@ class OverviewFiltering {
   }
 }
 
-/// Ist die Anfrage wahrscheinlich schon beim Portal angekommen? Empfangs-
-/// Zeitlimit oder eine nach dem Senden abgerissene Verbindung
-/// (HttpException: „Connection closed before full header was received“).
-/// Grenze: Ein Abriss beim Senden selbst sieht teils gleich aus – dann
-/// heißt es „unklar“, obwohl nichts ankam; lieber nachsehen als doppelt
+/// Ist die Anfrage womöglich schon beim Portal angekommen? Dann heißt es
+/// „unklar“ (SendUnclearException) statt „nicht gesendet“ – ein Neuversuch
+/// der Familie schickte die Nachricht sonst doppelt.
+///
+/// Unklar: Empfangs-Zeitlimit; Status 502/504 (der Vorschaltrechner gab
+/// auf, das Portal hat oft schon verarbeitet – wie MailGraph._sendMail);
+/// ein Abriss ohne Antwort. Der kommt je Adapter anders an (Nachprüfung
+/// 09.12.26, Befund A1): Dart-IO als HttpException („Connection closed
+/// before full header was received“), auf Android über Cronet
+/// (NativeAdapter, lanis_bootstrap.dart) als ClientException mit
+/// „net::ERR_…“, auf iOS als NSErrorClientException.
+///
+/// Sicher nicht gesendet: Fehler, die vor dem ersten Byte liegen –
+/// SocketException/HandshakeException (Dart-IO), Sendezeitlimit, und bei
+/// Cronet die Codes in [_beforeSend] (Name, Netz, Verbindungsaufbau,
+/// Zertifikat).
+///
+/// Grenze: Cronet zählt Verbindungsaufbau und Warten in EIN Zeitlimit
+/// (native_dio_adapter, ConversionLayerAdapter: connect + receive) – ein
+/// hängender Aufbau heißt dann „unklar“, obwohl nichts ankam. Auf iOS
+/// stehen die Codes nicht verlässlich im Text; jeder Abriss heißt dort
+/// „unklar“. Beides ist die sichere Richtung: lieber nachsehen als doppelt
 /// senden.
-bool _sentWithoutAnswer(DioException e) =>
-    e.type == DioExceptionType.receiveTimeout ||
-    ((e.type == DioExceptionType.unknown ||
-            e.type == DioExceptionType.connectionError) &&
-        e.error is HttpException);
+bool sendResultUnclear(DioException e) {
+  switch (e.type) {
+    case DioExceptionType.receiveTimeout:
+      return true;
+    case DioExceptionType.badResponse:
+      final s = e.response?.statusCode;
+      return s == 502 || s == 504;
+    case DioExceptionType.unknown:
+    case DioExceptionType.connectionError:
+      final err = e.error;
+      if (err is HttpException) return true;
+      if (err is SocketException || err is HandshakeException) return false;
+      if (err == null) return false;
+      final text = err.toString();
+      if (_beforeSend.hasMatch(text)) return false;
+      // http.ClientException (Cronet, Cupertino) ohne Abhängigkeit auf
+      // dessen Typ: Name im Text („ClientException: …“).
+      return text.contains('ClientException') || text.contains('net::ERR_');
+    default:
+      return false;
+  }
+}
+
+/// Cronet-Fehler, die vor dem Absenden liegen (net_error_list.h).
+final _beforeSend = RegExp(
+  r'net::ERR_(NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|INTERNET_DISCONNECTED|'
+  r'ADDRESS_UNREACHABLE|ADDRESS_INVALID|CONNECTION_REFUSED|'
+  r'CONNECTION_TIMED_OUT|PROXY_CONNECTION_FAILED|CERT_\w+|SSL_\w+)\b',
+);

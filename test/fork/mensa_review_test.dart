@@ -44,7 +44,7 @@ void main() {
       'belegt, nicht als frei (Prüfung Stufe 3, 09.12.26)', () {
     final s = mem();
     setMensaLastOwner(s, 'caterer.example', '1:a');
-    forgetMensaOwners(s);
+    forgetMensaOwners(s, by: '2');
     // Sonst übernähme Kind A die Sitzung, die Kind B über die Angebote
     // geöffnet hat.
     final o = mensaLastOwner(s, 'caterer.example');
@@ -54,6 +54,21 @@ void main() {
     // Meldet sich ein Kind an, gehört die Seite ihm.
     setMensaLastOwner(s, 'caterer.example', '2:b');
     expect(mensaLastOwner(s, 'caterer.example'), '2:b');
+  });
+
+  test('Übernommen vom eigenen Konto: frei, kein Dauer-Leeren '
+      '(Nachprüfung 09.12.26, A2)', () {
+    final s = mem();
+    forgetMensaOwners(s, by: '1');
+    // Einzelkind: Moodle/Angebote und Essen gehören demselben Konto.
+    expect(mensaLastOwner(s, 'caterer.example', asker: '1:a'), isNull);
+    // Kind eines anderen Kontos: womöglich fremd belegt.
+    expect(mensaLastOwner(s, 'caterer.example', asker: '2:b'), isNotNull);
+    expect(mensaLastOwner(s, 'caterer.example', asker: '12:b'), isNotNull);
+    expect(mensaLastOwner(s, 'caterer.example'), isNotNull);
+    // Ohne bekanntes Konto gilt es für alle als belegt.
+    forgetMensaOwners(s);
+    expect(mensaLastOwner(s, 'caterer.example', asker: '1:a'), isNotNull);
   });
 
   test('Zugang nur auf demselben Host (bis auf www.)', () {

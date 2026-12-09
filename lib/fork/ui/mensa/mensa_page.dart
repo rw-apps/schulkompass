@@ -398,7 +398,7 @@ class _MensaPageState extends ConsumerState<MensaPage> {
   /// bestellt (MealOrderRunner prüft mensaLastOwner).
   void _checkOwner() {
     final shared = ref.read(sharedOverAccountSettingsProvider);
-    final prev = mensaLastOwner(shared, _home.host);
+    final prev = mensaLastOwner(shared, _home.host, asker: widget.owner);
     if (prev != null && prev != widget.owner) {
       _otherName = mensaLastName(shared, _home.host);
       return;
