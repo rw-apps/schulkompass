@@ -50,6 +50,7 @@ import 'demo_courses.dart';
 import 'demo_family.dart';
 import 'demo_plan.dart';
 import '../../mail/mail_access.dart' show mailStoreIn;
+import '../../mail/mail_store.dart' show mailRevision;
 import '../../mail/payment_request.dart' show paymentRevision;
 import '../messages/messages_request.dart';
 import '../messages/payments_page.dart' show paymentsSummary;
@@ -208,6 +209,9 @@ class _PreviewShellState extends State<PreviewShell> {
           if (!mounted || nav == null) return;
           openPayments(nav.context, members);
         });
+        // Ist „Mehr“ schon offen, baut _select nichts neu auf; ohne Bild
+        // wartete der Rückruf (Nachprüfung 09.12.26).
+        WidgetsBinding.instance.scheduleFrame();
       case WidgetTarget.election:
         // „Wahl offen“ (notify_task.dart _electionNews, Wunsch 08.12.26):
         // das Wahltool des Kindes als Portalseite in der App, unter „Mehr“
@@ -443,11 +447,7 @@ class _PreviewShellState extends State<PreviewShell> {
         MoreEntry(
           icon: Icons.euro_symbol,
           label: t.payOverviewTitle,
-          detail: paymentsSummary(
-            t,
-            livePaymentEntries(t, store, family),
-            DateTime.now(),
-          ),
+          detail: paymentsSummary(t, livePaymentEntries(t, store, family)),
           onTap: () => openPayments(context, family),
         ),
       if (s.offers('abwesenheitsmeldung.php'))
@@ -543,11 +543,13 @@ class _PreviewShellState extends State<PreviewShell> {
         child: const LiveMessagesPage(),
       ),
       ShellTab.more => FamilySwitch(
-        // Neu aufbauen bei neuer Zahlung, Bestätigung oder Marke: die Zeile
-        // „Zahlungen“ nennt den Stand (paymentRevision, payment_request.dart).
-        child: ValueListenableBuilder<int>(
-          valueListenable: paymentRevision,
-          builder: (c, _, _) => MorePage(
+        // Neu aufbauen bei neuer Zahlung, Bestätigung oder Marke
+        // (paymentRevision) und beim Verbinden oder Trennen einer Adresse
+        // (mailRevision): die Zeile „Zahlungen“ nennt den Stand und steht
+        // nur mit Elternadresse (Nachprüfung 09.12.26).
+        child: ListenableBuilder(
+          listenable: Listenable.merge([paymentRevision, mailRevision]),
+          builder: (c, _) => MorePage(
             entries: _liveEntries(c, LiveData.of(c)),
             sections: _schoolSections(c, LiveData.of(c)),
           ),

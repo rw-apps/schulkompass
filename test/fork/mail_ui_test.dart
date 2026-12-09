@@ -522,6 +522,15 @@ void main() {
     await t.tap(find.text('Trotzdem markieren'));
     await settle(t);
     expect(find.textContaining('Als bezahlt markiert am'), findsOneWidget);
+    // Zurücknehmen fragt nicht nach.
+    await t.tap(find.text('Doch nicht bezahlt'));
+    await settle(t);
+    expect(find.text('Als bezahlt markieren?'), findsNothing);
+    expect(find.text('Als bezahlt markieren'), findsOneWidget);
+    await t.tap(find.text('Als bezahlt markieren'));
+    await settle(t);
+    await t.tap(find.text('Trotzdem markieren'));
+    await settle(t);
     expect(find.text('Doch nicht bezahlt'), findsOneWidget);
     await t.binding.handlePopRoute();
     await settle(t);

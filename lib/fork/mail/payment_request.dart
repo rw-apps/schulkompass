@@ -1186,8 +1186,10 @@ Map<String, DateTime> confirmedByCopy(
 /// Aus einer nicht eindeutigen Gruppe höchstens so viele, wie Bestätigungen
 /// fehlen: zuerst kommende Fristen (früheste zuerst), dann abgelaufene,
 /// ohne Frist zuletzt. Ursache für „kommend zuerst“ (Nachprüfung 05.12.26):
-/// Sonst verdrängte eine schon abgelaufene Frist die kommende, und für die
-/// kommende erschien weder „Heute“ noch die Fristzeile.
+/// Sonst verdrängte eine schon abgelaufene Frist die kommende – seit
+/// 09.12.26 steht zwar auch eine abgelaufene auf „Heute“, aber „Heute“
+/// nennte die falsche Frist, und die Fristzeile der Benachrichtigung
+/// (nur kommende) fiele aus.
 ///
 /// [owner] (Konten der Adresse, wie distinctPayments): Dieselbe
 /// Aufforderung an ZWEI Adressen desselben Kindes – ist eine Kopie markiert
@@ -1235,6 +1237,8 @@ List<RegisteredPayment> possiblyOpenPayments(
         for (final m in members) identity(m),
   };
   final out = <RegisteredPayment>[];
+  final limited = <String>{};
+  final fromGroups = <RegisteredPayment>{};
   final grouped = <String, (PaymentGroupState, List<RegisteredPayment>)>{};
   for (final members in byPayment.values) {
     if (members.any(done)) continue;
@@ -1266,7 +1270,21 @@ List<RegisteredPayment> possiblyOpenPayments(
     });
     final allowed = (g.size - g.confirmed).clamp(0, reps.length);
     out.addAll(reps.take(allowed));
+    fromGroups.addAll(reps.take(allowed));
+    for (final r in reps.skip(allowed)) {
+      limited.add(identity(r));
+    }
   }
+  // Was die Begrenzung einer Gruppe an einer Adresse ausschloss, gilt auch
+  // für die gleiche Kopie an einer anderen Adresse desselben Kindes, die
+  // dort zu keiner Gruppe gehört (Nachprüfung 09.12.26: zwei Adressen, die
+  // Bestätigung nur an der ersten – „Heute“ zeigte „2 Zahlungen“, die
+  // Übersicht „1 von 2 bestätigt“). Grenze: Ist dieselbe Kennung in einer
+  // Gruppe auch erlaubt (zwei ganz gleiche Mails), schließt sie nichts aus.
+  limited.removeAll(fromGroups.map(identity));
+  out.removeWhere(
+    (r) => !fromGroups.contains(r) && limited.contains(identity(r)),
+  );
   // Offene Kopien an mehreren Adressen desselben Kindes: nur die der
   // ersten Adresse (stabil), bevorzugt einer aktiven ([active]: nicht
   // abgemeldet) – sonst fiele die Fristzeile ganz aus, wenn gerade die

@@ -87,14 +87,7 @@ class MessagesPage extends StatelessWidget {
     this.notes = const [],
     this.footer,
     this.headline,
-    this.body,
   });
-
-  /// Statt der Liste ein eigener, selbst scrollender Inhalt unter der
-  /// Kopfzeile – der Reiter „Zahlungen“ in Post (Entwurf 05.12.26). Dann
-  /// ohne „N ungelesen“, „Neue Nachricht“, Hinweise und Liste; [toolbar]
-  /// bleibt (Reiter).
-  final Widget? body;
 
   /// Unter der Überschrift, fest wie diese (Quellen-Knopf, Suche;
   /// combined_messages.dart).
@@ -129,22 +122,6 @@ class MessagesPage extends StatelessWidget {
     final unread = items.where((i) => i.unread).length;
     // Überschrift mit „Neue Nachricht“ fest, die Liste scrollt darunter
     // (PinnedPage).
-    if (body case final b?) {
-      return PinnedPage(
-        body: b,
-        header: [
-          Padding(
-            padding: const EdgeInsets.only(left: Sp.xs),
-            child: Text(t.navMessages, style: k.pageTitle),
-          ),
-          for (final w in toolbar)
-            Padding(
-              padding: const EdgeInsets.only(top: Sp.m),
-              child: w,
-            ),
-        ],
-      );
-    }
     return PinnedPage(
       onRefresh: onRefresh,
       bodyPadding: const EdgeInsets.fromLTRB(Sp.page, Sp.xs, Sp.page, Sp.xl),

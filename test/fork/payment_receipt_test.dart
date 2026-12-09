@@ -420,10 +420,7 @@ void main() {
       paymentKey: 'a|1',
     );
     expect(
-      paymentsNeedingAttention([
-        e('1', DateTime(2026, 12, 1)),
-        e('1r', null),
-      ], DateTime(2026, 12, 5)),
+      paymentsNeedingAttention([e('1', DateTime(2026, 12, 1)), e('1r', null)]),
       0,
     );
   });
@@ -450,7 +447,6 @@ void main() {
       groupSize: group == null ? 0 : 2,
       paymentKey: payment,
     );
-    final now = DateTime(2026, 12, 5);
     expect(
       paymentsNeedingAttention([
         e('1', group: 'g', payment: 'a|1'),
@@ -458,7 +454,7 @@ void main() {
         e('2', group: 'g', payment: 'a|2'),
         e('3'),
         e('4', confirmed: DateTime(2026, 12, 1)),
-      ], now),
+      ]),
       2,
     );
   });

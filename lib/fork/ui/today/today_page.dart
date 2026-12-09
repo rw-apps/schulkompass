@@ -434,7 +434,8 @@ class KidCard extends StatelessWidget {
         ? hints
         : [
             for (final h in hints)
-              // Guthaben (ohne Tag) gilt unabhängig vom Tag und bleibt.
+              // Guthaben und Zahlungen (ohne Tag) gelten unabhängig vom Tag
+              // und bleiben.
               if (h.day == null || dayDiff(now, h.day!) > 0) h,
           ];
     // Antippen einer Zeile: der Tag im Kalender (wie „Ganzer Tag“), dort

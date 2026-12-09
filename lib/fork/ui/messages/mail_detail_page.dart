@@ -22,7 +22,7 @@ import '../../mail/reply_recipients.dart';
 import '../kit.dart';
 import 'mail_compose_page.dart';
 import 'payment_card.dart';
-import 'payments_route.dart' show similarPaidOn;
+import 'payments_route.dart' show paymentConfirmation, similarPaidOn;
 
 /// Eine Mail einer Elternadresse (Entwurf mail-detail, Abnahme 03.12.26):
 /// Herkunft, Betreff, Von/An/Zeit, Anhänge, Text. Beim Öffnen einer
@@ -184,7 +184,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
 
   /// „Als bezahlt markieren“ mit Rückfrage (Abnahme 09.12.26): Der Knopf
   /// steht nur, solange die Schule den Eingang nicht bestätigt hat
-  /// (PaymentCard). Ursache: Eine Marke nimmt die Zahlung von „Heute“ und
+  /// (PaymentCard; Bestätigung auch über eine Kopie, paymentConfirmation). Ursache: Eine Marke nimmt die Zahlung von „Heute“ und
   /// aus „Ohne Bestätigung“ – wer sie aus Versehen oder vor dem Überweisen
   /// setzt, verliert die Erinnerung. Die Bestätigung der Schule (Schulmanager-
   /// Satz, parsePaymentReceipt) nimmt sie ohnehin von selbst weg. Ein Wort
@@ -193,11 +193,18 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
   Future<void> _setPaid(bool paid) async {
     if (paid) {
       final t = context.t;
+      // Gleich hohe Zahlungen mit nicht eindeutiger Bestätigung: Der Satz
+      // „keine Eingangsbestätigung gefunden“ stimmte nur halb.
+      final group = paymentConfirmation(
+        mailStoreOf(ref),
+        widget.address,
+        widget.id,
+      ).group;
       final yes = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: Text(t.payMarkAskTitle),
-          content: Text(t.payMarkAskText),
+          content: Text(group ? t.payMarkAskGroup : t.payMarkAskText),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(c).pop(false),
@@ -491,9 +498,11 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                     due: pay.due,
                     details: pay.details,
                     paidOn: _marks.paidOn(widget.address, widget.id),
-                    confirmedOn: storedPaymentMatch(
-                      mailStoreOf(ref).settings,
-                    ).confirmed[PaymentMarks.key(widget.address, widget.id)],
+                    confirmedOn: paymentConfirmation(
+                      mailStoreOf(ref),
+                      widget.address,
+                      widget.id,
+                    ).confirmedOn,
                     similarPaidOn: similarPaidOn(
                       mailStoreOf(ref),
                       address: widget.address,

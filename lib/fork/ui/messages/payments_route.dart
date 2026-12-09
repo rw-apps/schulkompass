@@ -183,6 +183,33 @@ DateTime? similarPaidOn(
   received: received,
 );
 
+/// Stand der Schulbestätigung einer Zahlungsmail für die Mailansicht – wie
+/// livePaymentEntries: eindeutig bestätigt, sonst über eine bestätigte Kopie
+/// an einer anderen Adresse desselben Kindes (confirmedByCopy). [group]:
+/// Die Mail gehört zu gleich hohen Zahlungen, deren Bestätigungen nicht
+/// eindeutig zuzuordnen sind (matchPaymentReceipts). Ursache (Nachprüfung
+/// 09.12.26): Die Mailansicht las nur die eindeutige Bestätigung; die
+/// Übersicht zeigte „Eingang bestätigt“, die Mail bot „Als bezahlt
+/// markieren“ samt Rückfrage „keine Eingangsbestätigung gefunden“.
+({DateTime? confirmedOn, bool group}) paymentConfirmation(
+  MailStore store,
+  String address,
+  String id, {
+  DateTime? now,
+}) {
+  final match = storedPaymentMatch(store.settings, now: now);
+  final k = PaymentMarks.key(address, id);
+  final keys = paymentOwnerKeys(store);
+  final on =
+      match.confirmed[k] ??
+      confirmedByCopy(
+        PaymentRegister(store.settings).entries(now: now),
+        match,
+        (a) => keys[a] ?? a,
+      )[k];
+  return (confirmedOn: on, group: match.groups.containsKey(k));
+}
+
 /// Zahlungen für die Zeile auf „Heute“ des Kontos [accountId]: jede
 /// erkannte Aufforderung ohne Eingangsbestätigung der Schule und ohne
 /// eigene Marke (possiblyOpenPayments), Adresse noch verbunden – ab dem

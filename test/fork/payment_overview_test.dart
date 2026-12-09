@@ -578,7 +578,7 @@ void main() {
     // 1 von 2 bestätigt: beide Zeilen oben, gezählt wird eine Zahlung.
     final half = [e('g1', group: 'g', conf: 1), e('g2', group: 'g', conf: 1)];
     expect(splitPayments(half, now).open.length, 2);
-    expect(paymentsNeedingAttention(half, now), 1);
+    expect(paymentsNeedingAttention(half), 1);
     // 2 von 2 bestätigt: erledigt.
     final full = [e('g1', group: 'g', conf: 2), e('g2', group: 'g', conf: 2)];
     expect(splitPayments(full, now).open, isEmpty);
@@ -589,7 +589,96 @@ void main() {
       e('erinnerung', key: 'p'),
     ];
     expect(splitPayments(reminder, now).open, isEmpty);
-    expect(paymentsNeedingAttention(reminder, now), 0);
+    expect(paymentsNeedingAttention(reminder), 0);
+  });
+
+  group('Heute und Übersicht zählen gleich (Nachprüfung 09.12.26)', () {
+    test(
+      'Erinnerung mit neuer Frist: eine Zeile, nach Marke erledigt',
+      () async {
+        final s = memSettings();
+        final store = MailStore(s, secrets: MemorySecretStore());
+        await store.link(1, 'a@example.org', 'rt');
+        final reg = PaymentRegister(s);
+        final now = DateTime(2027, 1, 12, 9);
+        reg.put(
+          'a@example.org',
+          'auf',
+          linked: true,
+          items: const [PaymentItem('Skifahrt', 28000)],
+          cents: 28000,
+          due: DateTime(2027, 1, 5),
+          received: DateTime(2026, 12, 20),
+          now: now,
+        );
+        reg.put(
+          'a@example.org',
+          'eri',
+          linked: true,
+          items: const [PaymentItem('Skifahrt', 28000)],
+          cents: 28000,
+          due: DateTime(2027, 1, 19),
+          received: DateTime(2027, 1, 8),
+          subject: 'Zahlungserinnerung Skifahrt',
+          now: now,
+        );
+        var e = livePaymentEntries(de, store, const [], now: now);
+        expect(splitPayments(e, now).open.map((x) => x.id), ['eri']);
+        expect(paymentsNeedingAttention(e), 1);
+        expect(todayPayments(store, 1, now).map((p) => p.id), ['eri']);
+        PaymentMarks(s).mark('a@example.org', 'auf', now);
+        e = livePaymentEntries(de, store, const [], now: now);
+        final sp = splitPayments(e, now);
+        expect(sp.open, isEmpty);
+        // Es vertritt die markierte Mail, nicht die unmarkierte Erinnerung.
+        expect(sp.done.map((x) => x.id), ['auf']);
+        expect(sp.done.single.paidOn, isNotNull);
+        expect(todayPayments(store, 1, now), isEmpty);
+      },
+    );
+
+    for (final newestAt in ['a', 'b']) {
+      test(
+        'zwei Adressen, Bestätigung nur an einer (neueste an $newestAt@)',
+        () async {
+          final s = memSettings();
+          final store = MailStore(s, secrets: MemorySecretStore());
+          await store.link(1, 'a@example.org', 'rt');
+          await store.link(1, 'b@example.org', 'rt');
+          final reg = PaymentRegister(s);
+          final now = DateTime(2027, 1, 12, 9);
+          for (final (id, due, rec) in [
+            ('sep', DateTime(2026, 9, 30), DateTime(2026, 9, 10, 8)),
+            ('okt', DateTime(2026, 10, 30), DateTime(2026, 10, 10, 8)),
+          ]) {
+            for (final addr in ['a', 'b']) {
+              reg.put(
+                '$addr@example.org',
+                '$addr-$id',
+                linked: true,
+                items: const [PaymentItem('Kopiergeld', 1200)],
+                cents: 1200,
+                due: due,
+                received: rec.add(Duration(minutes: addr == newestAt ? 1 : 0)),
+                now: now,
+              );
+            }
+          }
+          PaymentReceipts(s).put(
+            'a@example.org',
+            'r1',
+            linked: true,
+            cents: 1200,
+            received: DateTime(2026, 11, 2),
+            messageId: 'x1',
+            now: now,
+          );
+          final e = livePaymentEntries(de, store, const [], now: now);
+          expect(paymentsNeedingAttention(e), 1);
+          expect(todayPayments(store, 1, now).length, 1);
+        },
+      );
+    }
   });
 
   test('Mehr: Stand der Zahlungen in einer Zeile', () {
@@ -606,9 +695,8 @@ void main() {
           address: 'a',
           id: id,
         );
-    final now = DateTime(2027, 1, 12, 9);
     final d = DateTime(2027, 1, 2);
-    expect(paymentsSummary(de, const [], now), 'Noch keine Zahlung erkannt');
+    expect(paymentsSummary(de, const []), 'Noch keine Zahlung erkannt');
     expect(
       paymentsSummary(de, [
         e('1'),
@@ -617,7 +705,7 @@ void main() {
         e('4', confirmed: d),
         e('5', confirmed: d, paid: d),
         e('6', paid: d),
-      ], now),
+      ]),
       '2 ohne Bestätigung · 3 bestätigt · 1 als bezahlt markiert',
     );
   });

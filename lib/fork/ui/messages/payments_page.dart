@@ -58,15 +58,20 @@ class PaymentEntry {
   DateTime? get day => due ?? received;
 }
 
-/// Wie lange eine Frist zurückliegen darf, bevor die Zahlung ins Archiv
-/// wandert (Wunsch 04.12.26: „bis zu 3 Monaten überfällig“).
+/// Wie lange eine bestätigte oder markierte Zahlung (Frist, sonst Eingang)
+/// zurückliegen darf, bevor sie ins Archiv wandert (Wunsch 04.12.26).
+/// Zahlungen ohne Bestätigung kommen nie ins Archiv (Abnahme 09.12.26).
 const paymentArchiveAfterDays = 92;
 
 /// Aufteilung der Übersicht (Abnahme 09.12.26, ersetzt „Kommende Fristen /
 /// Letzte 3 Monate“ vom 04.12.26):
 /// - [open] „Ohne Bestätigung“: weder von der Schule bestätigt noch als
-///   bezahlt markiert – genau die Zahlungen, die auch auf „Heute“ stehen
-///   (payments_route.dart todayPayments), gleich wie alt. Früheste Frist
+///   bezahlt markiert – dieselben Zahlungen wie auf „Heute“
+///   (payments_route.dart todayPayments), gleich wie alt. Grenze: Eine
+///   gemeinsame Adresse von Geschwistern zeigt „Heute“ nur beim ersten
+///   Kind, die Übersicht nennt beide; aus einer Gruppe zeigt „Heute“ nur
+///   so viele Zeilen, wie Bestätigungen fehlen, die Übersicht die ganze
+///   Gruppe mit dem Stand. Früheste Frist
 ///   zuerst, überfällige also vorn; ohne Frist zuletzt nach Eingang.
 /// - [done] „Bestätigt oder markiert“: Bezugstag (Frist, sonst Eingang) in
 ///   den letzten [paymentArchiveAfterDays] Tagen oder später, neueste
@@ -81,8 +86,9 @@ const paymentArchiveAfterDays = 92;
 /// doppelt.
 ///
 /// Gruppen gleich hoher Zahlungen (groupKey) stehen zusammen: unter „Ohne
-/// Bestätigung“, solange ihnen mehr Bestätigungen fehlen, als Mitglieder
-/// markiert sind (wie paymentsNeedingAttention), sonst bei den erledigten.
+/// Bestätigung“, solange nach Abzug der Bestätigungen noch eine Zahlung
+/// fehlt, die nicht selbst markiert ist (min(Größe − bestätigt, nicht
+/// markiert) > 0, wie possiblyOpenPayments), sonst bei den erledigten.
 /// Eine Erinnerung zählt wie ihre Aufforderung (paymentKey).
 ({List<PaymentEntry> open, List<PaymentEntry> done, List<PaymentEntry> archive})
 splitPayments(List<PaymentEntry> all, DateTime now) {
@@ -93,6 +99,28 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
     now.month,
     now.day - paymentArchiveAfterDays,
   );
+  // Eine Zeile je Zahlung (Nachprüfung 09.12.26): Eine Erinnerung mit
+  // verschobener Frist stand sonst als zweite Zeile mit gleichem Betrag da
+  // – Gefahr des Doppelzahlens, und „Heute“ zeigt sie auch nur einmal. Es
+  // vertritt die Zeile, die markiert oder bestätigt ist (sonst stand eine
+  // unmarkierte Erinnerung mit €-Zeichen bei den erledigten), sonst die
+  // neueste Mail wie possiblyOpenPayments. Die übrigen Mails bleiben in
+  // „Post“.
+  final one = <String, PaymentEntry>{};
+  int doneRank(PaymentEntry e) => e.confirmedOn != null
+      ? 2
+      : e.paidOn != null
+      ? 1
+      : 0;
+  for (final e in all) {
+    final cur = one[e._payment];
+    if (cur == null ||
+        doneRank(e) > doneRank(cur) ||
+        (doneRank(e) == doneRank(cur) &&
+            (e.received?.isAfter(cur.received ?? DateTime(0)) ?? false))) {
+      one[e._payment] = e;
+    }
+  }
   final settled = _settled(all);
   final openGroups = <String>{
     for (final MapEntry(:key, value: n) in _groupsMissing(all, settled).entries)
@@ -106,7 +134,7 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
   final open = <PaymentEntry>[];
   final done = <PaymentEntry>[];
   final archive = <PaymentEntry>[];
-  for (final e in all) {
+  for (final e in one.values) {
     final d = e.day;
     if (isOpen(e)) {
       open.add(e);
@@ -172,7 +200,7 @@ Map<String, int> _groupsMissing(List<PaymentEntry> all, Set<String> settled) {
 /// Wie viele Zahlungen ohne Bestätigung der Schule und ohne eigene Marke
 /// sind – dieselben wie unter „Ohne Bestätigung“ und auf „Heute“, gezählt
 /// als Zahlungen, nicht Zeilen: je Gruppe die fehlenden Bestätigungen.
-int paymentsNeedingAttention(List<PaymentEntry> all, DateTime now) {
+int paymentsNeedingAttention(List<PaymentEntry> all) {
   final settled = _settled(all);
   final single = <String>{
     for (final e in all)
@@ -186,15 +214,18 @@ int paymentsNeedingAttention(List<PaymentEntry> all, DateTime now) {
 /// Bestätigung · 3 bestätigt“, dazu „· 1 als bezahlt markiert“, wenn man
 /// selbst markiert hat (das ist keine Bestätigung der Schule). Gezählt
 /// werden Zahlungen aller erkannten Aufforderungen (bis zu paymentKeepDays).
-String paymentsSummary(ForkL10n t, List<PaymentEntry> all, DateTime now) {
-  final open = paymentsNeedingAttention(all, now);
+String paymentsSummary(ForkL10n t, List<PaymentEntry> all) {
+  final open = paymentsNeedingAttention(all);
   final confirmed = <String>{};
   final marked = <String>{};
   final groups = <String, int>{};
   for (final e in all) {
     if (e.confirmedOn != null) {
       confirmed.add(e._payment);
-    } else if (e.paidOn != null) {
+    } else if (e.paidOn != null && e.groupKey == null) {
+      // In einer Gruppe zählt die Marke nicht extra: Die Gruppe zählt schon
+      // ihre Bestätigungen und die Zahlungen ohne (sonst „1 ohne · 1
+      // bestätigt · 1 markiert“ für zwei Zahlungen, Nachprüfung 09.12.26).
       marked.add(e._payment);
     }
     if (e.groupKey case final g?) groups[g] = e.groupConfirmed;
