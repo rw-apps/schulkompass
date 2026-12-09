@@ -432,7 +432,18 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
       a.navigationType == NavigationType.LINK_ACTIVATED ||
       (_gestureUntil?.isAfter(DateTime.now()) ?? false);
 
+  /// Jede Entscheidung abgesichert: Ein Fehler hieße im Android-Plugin
+  /// „erlauben“ (defaultBehaviour lädt die Adresse) – hier sperren
+  /// (Nachprüfung 9555).
   Future<NavigationActionPolicy> _navigate(NavigationAction a) async {
+    try {
+      return await _decide(a);
+    } catch (_) {
+      return NavigationActionPolicy.CANCEL;
+    }
+  }
+
+  Future<NavigationActionPolicy> _decide(NavigationAction a) async {
     final u = a.request.url;
     if (u == null || _leaving) return NavigationActionPolicy.CANCEL;
     final nav = portalNavigation(
@@ -449,8 +460,11 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     // Grenze: iOS meldet Weiterleitung und Skript gleich (OTHER) – dort
     // greift nur die Drossel.
     final prompted = _prompted(a);
-    // Ein angetipptes Fenster gilt nur für die erste Navigation danach
-    // (Nachprüfung 9555: sonst 2 s lang beliebig viele Starts).
+    // Ein angetipptes Fenster gilt nur für die erste Navigation nach außen
+    // (Nachprüfung 9555: sonst 2 s lang beliebig viele Starts). Grenze: Bei
+    // „bleibt“ wird es nicht verbraucht – sonst bräche unter iOS die
+    // Weiterleitungskette zur Videokonferenz; die neue Seite kann so binnen
+    // 2 s einmal nach außen starten, danach greift die Drossel.
     if (nav != PortalNav.stay && nav != PortalNav.block) _gestureUntil = null;
     if (nav != PortalNav.stay && nav != PortalNav.block && !prompted) {
       final last = _unpromptedAt;
@@ -976,6 +990,22 @@ return await new Promise((ok, no) => {
   );
 }
 
+/// Medientyp einer data:-Adresse, kleingeschrieben und getrimmt (auch
+/// Tabulatoren); ohne Typ text/plain wie im Browser; null = nicht lesbar
+/// (dann sperren).
+String? dataMimeType(Uri u) {
+  try {
+    final raw = u.toString();
+    final comma = raw.indexOf(',');
+    if (!raw.startsWith('data:') || comma < 0) return null;
+    final head = Uri.decodeComponent(raw.substring(5, comma));
+    final type = head.split(';').first.trim().toLowerCase();
+    return type.isEmpty ? 'text/plain' : type;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// data:-Typen, die im Hauptrahmen als Download durchgehen.
 const _dataDownloadTypes = {
   'text/plain',
@@ -1080,23 +1110,32 @@ PortalNav portalNavigation(
   // seitengesteuerte data:-Seiten im Hauptrahmen griff so nicht – eine
   // nachgebaute Anmeldeseite stünde ohne Host und Schloss unter dem
   // Namen des Angebots. Dateien kommen über onDownloadStarting.
-  // Andere data:-Typen (Exporte per location.href = 'data:…') bleiben: Die
-  // Ansicht kann sie nicht darstellen und gibt sie an onDownloadStarting
-  // (Nachprüfung 9555: sonst fiel der Download still aus).
-  // Erlaubnisliste statt Sperrliste (Nachprüfung 9555): Blink stellt auch
-  // text/xsl u. Ä. als Seite dar.
+  // data: im Hauptrahmen nur für Typen, die keine Seite mit Skript werden
+  // (Erlaubnisliste, Nachprüfung 9555: Blink stellt auch text/xsl als
+  // Seite dar). Erlaubte Typen lädt die Ansicht als Download
+  // (onDownloadStarting) oder zeigt sie selbst an (Text, Bilder, Audio,
+  // Video – harmlos). Der Typ wird selbst gelesen und getrimmt: Uri.data
+  // wirft bei kaputten Parametern („text/html;a“), und ein Leerzeichen am
+  // Ende („image/svg+xml “) entfernt Chromium (Nachprüfung 9555). Zweites
+  // Tor: alles mit html/xml/svg im Namen bleibt gesperrt.
   if (u.scheme == 'data') {
     if (!mainFrame) return PortalNav.stay;
-    final mime = (u.data?.mimeType ?? '').toLowerCase();
-    return _dataDownloadTypes.contains(mime) ||
-            mime.startsWith('image/') && mime != 'image/svg+xml' ||
-            mime.startsWith('audio/') ||
-            mime.startsWith('video/') ||
-            mime.startsWith('application/vnd.openxmlformats') ||
-            mime.startsWith('application/vnd.ms-') ||
-            mime.startsWith('application/vnd.oasis.opendocument')
-        ? PortalNav.stay
-        : PortalNav.block;
+    final mime = dataMimeType(u);
+    if (mime == null ||
+        mime.contains('html') ||
+        mime.contains('xml') ||
+        mime.contains('svg')) {
+      return PortalNav.block;
+    }
+    final ok =
+        _dataDownloadTypes.contains(mime) ||
+        mime.startsWith('image/') ||
+        mime.startsWith('audio/') ||
+        mime.startsWith('video/') ||
+        mime.startsWith('application/vnd.openxmlformats') ||
+        mime.startsWith('application/vnd.ms-') ||
+        mime.startsWith('application/vnd.oasis.opendocument');
+    return ok ? PortalNav.stay : PortalNav.block;
   }
   if (!mainFrame) return PortalNav.block;
   if (u.scheme == 'mailto' || u.scheme == 'tel') return PortalNav.device;

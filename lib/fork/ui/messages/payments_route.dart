@@ -227,14 +227,28 @@ Map<String, DateTime> paymentSinceByAddress(MailStore store, DateTime now) =>
   final match = storedPaymentMatch(store.settings, now: now);
   final k = PaymentMarks.key(address, id);
   final keys = paymentOwnerKeys(store);
+  final reg = PaymentRegister(store.settings);
+  // Altfälle wie in der Übersicht (livePaymentEntries): Gruppe ohne sie,
+  // eine allein übrige Zahlung gilt als bestätigt, ein Altfall steht nie in
+  // einer Gruppe (Nachprüfung 9555).
+  final since = paymentSinceByAddress(store, now ?? DateTime.now());
+  bool old(RegisteredPayment r) =>
+      paymentIsLegacy(r.due, r.received, since[r.address]);
+  final withRemoved = reg.entries(now: now, withRemoved: true);
+  final groupLegacy = paymentGroupLegacy(withRemoved, match, old);
+  final self = withRemoved
+      .where((r) => r.address == address && r.id == id)
+      .firstOrNull;
+  final legacy = self != null && old(self);
+  final g = match.groups[k];
   final on =
       match.confirmed[k] ??
-      confirmedByCopy(
-        PaymentRegister(store.settings).entries(now: now),
-        match,
-        (a) => keys[a] ?? a,
-      )[k];
-  return (confirmedOn: on, group: match.groups.containsKey(k));
+      confirmedByCopy(reg.entries(now: now), match, (a) => keys[a] ?? a)[k] ??
+      (legacy ? null : paymentDoneByGroup(g, groupLegacy));
+  return (
+    confirmedOn: on,
+    group: !legacy && trimmedPaymentGroup(g, groupLegacy) != null,
+  );
 }
 
 /// Zahlungen für die Zeile auf „Heute“ des Kontos [accountId]: jede
@@ -279,6 +293,9 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
     now: now,
     owner: (a) => keys[a] ?? a,
     legacy: (r) => paymentIsLegacy(r.due, r.received, since[r.address]),
+    legacyEntries: PaymentRegister(
+      store.settings,
+    ).entries(now: now, withRemoved: true),
   ).where((r) => addresses.contains(r.address));
   return [
     // owner wie in der Übersicht (livePaymentEntries): Ursache
@@ -334,27 +351,16 @@ List<PaymentEntry> livePaymentEntries(
   // je Gruppe (paymentGroupLegacy). Die Gruppe der übrigen Zahlungen ohne
   // die Altfälle: [trimmed] verkleinert sie, ist danach höchstens eine
   // Zahlung übrig, gilt sie als einzelne; reichen die Bestätigungen für die
-  // übrigen, gelten sie als bestätigt ([doneByGroup]). So zählt die
+  // übrigen, gelten sie als bestätigt (paymentDoneByGroup). So zählt die
   // Übersicht wie „Heute“, auch wo distinctPayments gleiche Kopien
   // zusammenlegt (Geschwister an einer Adresse, Nachprüfung 9555).
-  final groupLegacy = paymentGroupLegacy(all, match, old);
-  PaymentGroupState? trimmed(PaymentGroupState? g) {
-    if (g == null) return null;
-    final size = g.size - (groupLegacy[g.key] ?? 0);
-    if (size <= 1) return null;
-    return PaymentGroupState(
-      g.key,
-      size,
-      g.confirmed.clamp(0, size).toInt(),
-      g.last,
-    );
-  }
-
-  DateTime? doneByGroup(PaymentGroupState? g) {
-    if (g == null) return null;
-    final size = g.size - (groupLegacy[g.key] ?? 0);
-    return size == 1 && g.confirmed >= 1 ? g.last : null;
-  }
+  final groupLegacy = paymentGroupLegacy(
+    PaymentRegister(store.settings).entries(now: now, withRemoved: true),
+    match,
+    old,
+  );
+  PaymentGroupState? trimmed(PaymentGroupState? g) =>
+      trimmedPaymentGroup(g, groupLegacy);
 
   return [
     for (final r in distinctPayments(
@@ -406,12 +412,23 @@ List<PaymentEntry> livePaymentEntries(
               paidOn: paidOn(r),
               address: r.address,
               id: r.id,
+              // Altfälle ohne Gruppenangaben und ohne Bestätigung der Gruppe
+              // (Nachprüfung 9555: sonst „2 bestätigt“ bei einer Bestätigung
+              // und „bestätigt am …“ statt „vor dem Verbinden“).
               groupKey: legacy ? null : trimmed(match.groups[key])?.key,
-              groupConfirmed: trimmed(match.groups[key])?.confirmed ?? 0,
-              groupSize: trimmed(match.groups[key])?.size ?? 0,
-              groupConfirmedOn: trimmed(match.groups[key])?.last,
+              groupConfirmed: legacy
+                  ? 0
+                  : trimmed(match.groups[key])?.confirmed ?? 0,
+              groupSize: legacy ? 0 : trimmed(match.groups[key])?.size ?? 0,
+              groupConfirmedOn: legacy
+                  ? null
+                  : trimmed(match.groups[key])?.last,
               paymentKey: match.paymentOf[key],
-              confirmedOn: confirmedOn(r) ?? doneByGroup(match.groups[key]),
+              confirmedOn:
+                  confirmedOn(r) ??
+                  (legacy
+                      ? null
+                      : paymentDoneByGroup(match.groups[key], groupLegacy)),
               legacy: legacy,
             ),
   ];

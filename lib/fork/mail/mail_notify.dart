@@ -129,6 +129,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
           ],
           owners,
           now,
+          write: false,
         );
         out[owner]!.addAll([
           for (final i in messageSummaryItems(
@@ -190,6 +191,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
             marks: PaymentMarks(store.settings).all(),
             owners: owners,
             legacy: (r) => paymentIsLegacy(r.due, r.received, since[r.address]),
+            legacyEntries: withRemoved,
             unreadPayments: {
               for (final id in pays.keys) PaymentMarks.key(a.address, id),
             },
@@ -284,6 +286,7 @@ List<SummaryItem> dueSoonSummaryItems({
   Set<String> unreadPayments = const {},
   Set<String> active = const {},
   bool Function(RegisteredPayment)? legacy,
+  Iterable<RegisteredPayment>? legacyEntries,
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final end = DateTime(now.year, now.month, now.day + paymentDueSoonDays);
@@ -307,6 +310,7 @@ List<SummaryItem> dueSoonSummaryItems({
       // ohne zeigte die Meldung „Frist für Zahlung“ für eine Zahlung, die
       // auf „Heute“ als erledigt fehlte.
       legacy: legacy,
+      legacyEntries: legacyEntries,
     ))
       if (r.address == address && !shown.contains(payment(r)))
         if (r.due case final d? when !d.isBefore(today) && !d.isAfter(end))

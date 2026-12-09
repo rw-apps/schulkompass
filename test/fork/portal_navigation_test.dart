@@ -64,6 +64,23 @@ void main() {
     expect(nav('data:application/pdf;base64,JVBE'), PortalNav.stay);
     // Erlaubnisliste: text/xsl stellt Blink als Seite dar.
     expect(nav('data:text/xsl,<x/>'), PortalNav.block);
+    // Leerzeichen am Typ und kaputte Parameter sperren statt durchlassen
+    // (Nachprüfung 9555).
+    expect(nav('data:image/svg+xml ,<svg/>'), PortalNav.block);
+    expect(nav('data:image/svg+xml%20,<svg/>'), PortalNav.block);
+    // Uri.parse lehnt diese ab; WebUri reicht sie roh weiter.
+    for (final path in [
+      'text/html;a,<p>x',
+      'text/html;base64;x=y,PHA+',
+      'image/svg+xml;,<svg/>',
+    ]) {
+      expect(
+        portalNavigation(Uri(scheme: 'data', path: path), mainFrame: true),
+        PortalNav.block,
+        reason: path,
+      );
+    }
+    expect(nav('data:image/png;base64,iVBO'), PortalNav.stay);
     // Fremde Seite aus einem neuen Fenster: Videokonferenz an den Browser.
     expect(
       portalNavigation(

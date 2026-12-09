@@ -299,4 +299,61 @@ void main() {
     expect(items, isEmpty);
     expect(todayPayments(store, 1, now), isEmpty);
   });
+
+  test('Altfall zählt nicht als bestätigt, Mailansicht wie Übersicht '
+      '(Nachprüfung 9555)', () async {
+    final s = memSettings();
+    final store = MailStore(s, secrets: MemorySecretStore());
+    await store.link(1, a, 'rt');
+    PaymentSince(s).set(a, DateTime(2026, 12, 1));
+    final now = DateTime(2026, 12, 20, 9);
+    put(
+      s,
+      a,
+      'alt',
+      'Kopiergeld',
+      1200,
+      DateTime(2026, 9, 1),
+      DateTime(2026, 8, 20),
+      now,
+    );
+    put(s, a, 'neu', 'Werkstoff', 1200, null, DateTime(2026, 12, 10), now);
+    rcpt(s, a, 'r1', 1200, DateTime(2026, 12, 15), now);
+    final e = livePaymentEntries(de, store, const [], now: now);
+    final alt = e.singleWhere((x) => x.id == 'alt');
+    final neu = e.singleWhere((x) => x.id == 'neu');
+    expect(alt.confirmedOn, isNull);
+    expect(alt.groupSize, 0);
+    expect(neu.confirmedOn, DateTime(2026, 12, 15));
+    expect(paymentsSummary(de, e), isNot(contains('2')));
+    final c = paymentConfirmation(store, a, 'neu', now: now);
+    expect(c.confirmedOn, DateTime(2026, 12, 15));
+    expect(c.group, isFalse);
+    final cAlt = paymentConfirmation(store, a, 'alt', now: now);
+    expect(cAlt.confirmedOn, isNull);
+    expect(cAlt.group, isFalse);
+  });
+
+  test('Markierter, dann gelöschter Altfall bleibt abgezogen (R1)', () async {
+    final s = memSettings();
+    final store = MailStore(s, secrets: MemorySecretStore());
+    await store.link(1, a, 'rt');
+    PaymentSince(s).set(a, DateTime(2026, 12, 1));
+    final now = DateTime(2026, 12, 20, 9);
+    put(
+      s,
+      a,
+      'alt',
+      'Kopiergeld',
+      1200,
+      DateTime(2026, 9, 1),
+      DateTime(2026, 8, 20),
+      now,
+    );
+    put(s, a, 'neu', 'Werkstoff', 1200, null, DateTime(2026, 12, 10), now);
+    rcpt(s, a, 'r1', 1200, DateTime(2026, 12, 15), now);
+    PaymentMarks(s).mark(a, 'alt', DateTime(2026, 12, 20));
+    PaymentRegister(s).remove(a, 'alt');
+    expect(report('R1', store, now), isEmpty);
+  });
 }

@@ -546,13 +546,21 @@ class PaymentSince {
 /// (payments_route.dart paymentSinceByAddress) und die Benachrichtigung
 /// (mail_notify.dart), damit beide dieselben Altfälle sehen (Nachprüfung
 /// 9555: die Fristzeile der Meldung kannte die Altfall-Regel nicht).
+///
+/// [write] false (Hintergrund, mail_notify.dart): nur lesen, fehlende Tage
+/// nicht setzen – sonst schrieb ein zweites Isolate denselben Schlüssel
+/// (Nachprüfung 9555). Eine Adresse ohne Tag hat dort dann keine Altfälle,
+/// bis die Oberfläche oder die Suche (syncPayments) ihn setzt.
 Map<String, DateTime> paymentSinceFor(
   TypedSettings settings,
   List<String> parents,
   Map<String, String> ownerKeys,
-  DateTime now,
-) {
-  final days = PaymentSince(settings).ensure(parents, now);
+  DateTime now, {
+  bool write = true,
+}) {
+  final days = write
+      ? PaymentSince(settings).ensure(parents, now)
+      : {for (final a in parents) a: ?PaymentSince(settings).of(a)};
   final earliest = <String, DateTime>{};
   for (final a in parents) {
     final d = days[a];
@@ -594,6 +602,35 @@ Map<String, int> paymentGroupLegacy(
     if (g != null) out[g.key] = (out[g.key] ?? 0) + 1;
   }
   return out;
+}
+
+/// Gruppe ohne ihre Altfälle ([legacyIn], paymentGroupLegacy): kleiner;
+/// bleibt höchstens eine Zahlung, ist es keine Gruppe mehr (null). Für die
+/// Übersicht (livePaymentEntries) und die Mailansicht (paymentConfirmation)
+/// gleich (Nachprüfung 9555: die Mailansicht bot sonst „Als bezahlt
+/// markieren“ mit Gruppentext an, wo die Übersicht „bestätigt“ zeigte).
+PaymentGroupState? trimmedPaymentGroup(
+  PaymentGroupState? g,
+  Map<String, int> legacyIn,
+) {
+  if (g == null) return null;
+  final size = g.size - (legacyIn[g.key] ?? 0);
+  if (size <= 1) return null;
+  return PaymentGroupState(
+    g.key,
+    size,
+    g.confirmed.clamp(0, size).toInt(),
+    g.last,
+  );
+}
+
+/// Bleibt nach Abzug der Altfälle genau eine Zahlung und hat die Gruppe
+/// eine Bestätigung, gilt diese Zahlung als bestätigt (Tag der letzten
+/// Bestätigung). Nur für Mails, die selbst kein Altfall sind.
+DateTime? paymentDoneByGroup(PaymentGroupState? g, Map<String, int> legacyIn) {
+  if (g == null) return null;
+  final size = g.size - (legacyIn[g.key] ?? 0);
+  return size == 1 && g.confirmed >= 1 ? g.last : null;
 }
 
 /// Altfall (Abnahme 09.12.26): Die Mail lag schon beim Verbinden ([since])
@@ -1541,6 +1578,7 @@ List<RegisteredPayment> possiblyOpenPayments(
   String Function(String address)? owner,
   bool Function(String address)? active,
   bool Function(RegisteredPayment)? legacy,
+  Iterable<RegisteredPayment>? legacyEntries,
 }) {
   final n = now ?? DateTime.now();
   bool old(RegisteredPayment r) => legacy?.call(r) ?? false;
@@ -1574,7 +1612,11 @@ List<RegisteredPayment> possiblyOpenPayments(
   // Altfälle einer Gruppe gelten als erledigt (paymentGroupLegacy).
   final legacyIn = legacy == null
       ? const <String, int>{}
-      : paymentGroupLegacy(entries, match, legacy);
+      // Mit ausgeblendeten ([legacyEntries], PaymentRegister withRemoved):
+      // Die Gruppengröße aus storedPaymentMatch zählt sie mit; ein
+      // markierter, dann gelöschter Altfall fiele sonst aus dem Abzug
+      // (Nachprüfung 9555, Sonde R1).
+      : paymentGroupLegacy(legacyEntries ?? entries, match, legacy);
   for (final members in byPayment.values) {
     if (members.any(done)) continue;
     if (members.any((m) => markedIds.contains(identity(m)))) continue;
