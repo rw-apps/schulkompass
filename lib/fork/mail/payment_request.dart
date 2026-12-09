@@ -540,6 +540,62 @@ class PaymentSince {
   }
 }
 
+/// Tag des Verbindens je Elternadresse für Altfälle – je Kind (gleiche
+/// Konten, [ownerKeys]) der früheste Tag unter seinen Adressen. Fehlende
+/// Tage setzt [PaymentSince.ensure]. Gemeinsam für die Oberfläche
+/// (payments_route.dart paymentSinceByAddress) und die Benachrichtigung
+/// (mail_notify.dart), damit beide dieselben Altfälle sehen (Nachprüfung
+/// 9555: die Fristzeile der Meldung kannte die Altfall-Regel nicht).
+Map<String, DateTime> paymentSinceFor(
+  TypedSettings settings,
+  List<String> parents,
+  Map<String, String> ownerKeys,
+  DateTime now,
+) {
+  final days = PaymentSince(settings).ensure(parents, now);
+  final earliest = <String, DateTime>{};
+  for (final a in parents) {
+    final d = days[a];
+    if (d == null) continue;
+    final k = ownerKeys[a] ?? a;
+    if (earliest[k] == null || d.isBefore(earliest[k]!)) earliest[k] = d;
+  }
+  return {for (final a in parents) a: ?earliest[ownerKeys[a] ?? a]};
+}
+
+/// Altfälle je nicht eindeutiger Gruppe (PaymentGroupState.key): Zahlungen
+/// ([PaymentMatch.paymentOf]), deren Mails alle Altfälle sind ([legacy]),
+/// gleich ob markiert oder über eine Kopie bestätigt. Sie gelten als
+/// erledigt (Abnahme 09.12.26): Eine Bestätigung der Gruppe fällt auf die
+/// übrigen Zahlungen. Eine Quelle für „Heute“ ([possiblyOpenPayments]) und
+/// die Übersicht (payments_route.dart livePaymentEntries verkleinert die
+/// Gruppe um sie). Ursache (Nachprüfung 9555):
+/// Vorher zählte „Heute“ Zahlungen und die Übersicht Zeilen nach dem
+/// Zusammenlegen gleicher Kopien – bei Geschwistern an einer Adresse oder
+/// erneut geschickter Forderung zählten beide verschieden; und ein
+/// markierter Altfall fiel aus dem Abzug, die neue Zahlung erschien wieder.
+Map<String, int> paymentGroupLegacy(
+  Iterable<RegisteredPayment> entries,
+  PaymentMatch match,
+  bool Function(RegisteredPayment) legacy,
+) {
+  final byPayment = <String, List<RegisteredPayment>>{};
+  for (final r in entries) {
+    final k = PaymentMarks.key(r.address, r.id);
+    byPayment.putIfAbsent(match.paymentOf[k] ?? k, () => []).add(r);
+  }
+  final out = <String, int>{};
+  for (final members in byPayment.values) {
+    if (!members.every(legacy)) continue;
+    final g = members
+        .map((m) => match.groups[PaymentMarks.key(m.address, m.id)])
+        .whereType<PaymentGroupState>()
+        .firstOrNull;
+    if (g != null) out[g.key] = (out[g.key] ?? 0) + 1;
+  }
+  return out;
+}
+
 /// Altfall (Abnahme 09.12.26): Die Mail lag schon beim Verbinden ([since])
 /// im Postfach (Eingang am Tag des Verbindens oder früher; ohne Eingang
 /// ebenso) und ihre Frist liegt mehr als [paymentLegacyDays] Tage davor –
@@ -1151,7 +1207,8 @@ int _absDays(DateTime a, DateTime b) => DateTime.utc(
 /// Vorher werden Erinnerungen mit ihrer Aufforderung zusammengefasst
 /// ([isPaymentReminder] im Betreff; gleicher erster Posten, Fristen
 /// höchstens [reminderDays] Tage auseinander, ohne Fristen Eingang höchstens
-/// so weit) – sonst ergäbe „Aufforderung + Erinnerung + eine Überweisung“
+/// so weit, oder binnen [reminderDays] Tagen nach der alten Frist ohne
+/// Bestätigung dazwischen, [_chasesDue]) – sonst ergäbe „Aufforderung + Erinnerung + eine Überweisung“
 /// „eine fehlt“. Ebenso Kopien derselben Mail (gleiche Message-ID,
 /// RegisteredPayment.copyOf). Ganz gleiche Mails OHNE dieses Wort bleiben getrennt
 /// (Nachprüfung 05.12.26): Geschwister mit gemeinsamer Elternadresse
@@ -1372,23 +1429,29 @@ bool _remindsNear(RegisteredPayment f, RegisteredPayment r, int days) =>
           r.received != null &&
           _absDays(f.received!, r.received!) <= days;
 
+/// Eine Bestätigung kam nach [from] und spätestens am Tag [to] (beides
+/// Kalendertage; null = unbekannt → keine). Grenze: geprüft wird nur der
+/// Betrag, nicht, welcher Zahlung die Bestätigung galt – kreuzt eine
+/// Erinnerung die Bestätigung derselben Zahlung (bezahlt am Vortag), steht
+/// sie als eigene Zahlung da; fällt dazwischen die Bestätigung einer
+/// anderen gleich hohen Zahlung, bleibt die Erinnerung ebenso eigenständig
+/// (dann „1 von 2“ wie vor 9555).
+bool _receiptBetween(List<PaymentReceipt> recs, DateTime? from, DateTime? to) {
+  if (from == null || to == null) return false;
+  return recs.any((c) => c.received.isAfter(from) && !c.received.isAfter(to));
+}
+
 /// [r] kam nach [f] und höchstens [days] Tage nach dessen Frist – eine
 /// Erinnerung, die der abgelaufenen Frist nachläuft, auch wenn sie eine
 /// ganz neue Frist setzt. Ursache (Nachprüfung 09.12.26, Sonde S7): Frist
 /// 23.11., Erinnerung am 07.12. mit Frist 21.12. – 28 Tage Fristabstand,
 /// die Erinnerung zählte als zweite Zahlung; nach der Überweisung blieb
 /// „1 von 2“ und die Erinnerung auf „Heute“ (Gefahr des Doppelzahlens).
-/// Nur für Mails mit dem Wort im Betreff ([matchPaymentReceipts]). Grenze:
-/// Trägt die nächste Aufforderung eines Monatsbetrags „Erinnerung“ im
-/// Betreff und kommt binnen [days] Tagen nach der letzten Frist, gälte sie
-/// ebenso als Erinnerung.
-/// Eine Bestätigung kam nach [from] und spätestens am Tag [to] (beides
-/// Kalendertage; null = unbekannt → keine).
-bool _receiptBetween(List<PaymentReceipt> recs, DateTime? from, DateTime? to) {
-  if (from == null || to == null) return false;
-  return recs.any((c) => c.received.isAfter(from) && !c.received.isAfter(to));
-}
-
+/// Nur für Mails mit dem Wort im Betreff und ohne Bestätigung dazwischen
+/// ([matchPaymentReceipts], [_receiptBetween]). Grenze: Trägt die nächste
+/// Aufforderung eines Monatsbetrags „Erinnerung“ im Betreff und kommt
+/// binnen [days] Tagen nach der letzten Frist, gälte sie ebenso als
+/// Erinnerung.
 bool _chasesDue(RegisteredPayment f, RegisteredPayment r, int days) {
   final due = f.due, fr = f.received, rr = r.received;
   if (due == null || fr == null || rr == null || rr.isBefore(fr)) {
@@ -1508,7 +1571,10 @@ List<RegisteredPayment> possiblyOpenPayments(
   final limited = <String>{};
   final fromGroups = <RegisteredPayment>{};
   final grouped = <String, (PaymentGroupState, List<RegisteredPayment>)>{};
-  final legacyIn = <String, int>{};
+  // Altfälle einer Gruppe gelten als erledigt (paymentGroupLegacy).
+  final legacyIn = legacy == null
+      ? const <String, int>{}
+      : paymentGroupLegacy(entries, match, legacy);
   for (final members in byPayment.values) {
     if (members.any(done)) continue;
     if (members.any((m) => markedIds.contains(identity(m)))) continue;
@@ -1519,16 +1585,7 @@ List<RegisteredPayment> possiblyOpenPayments(
     // zulässt und dafür eine offene Mail verdrängt (Nachprüfung 09.12.26).
     // Für Bestätigungen, Kopien und Marken zählen Altfälle weiter mit.
     final fresh = members.where((m) => !old(m)).toList();
-    if (fresh.isEmpty) {
-      // Altfall in einer Gruppe gilt als erledigt (Abnahme 09.12.26, wie
-      // _groupsMissing in payments_page.dart): zählt nicht als fehlend.
-      final g = members
-          .map((m) => match.groups[PaymentMarks.key(m.address, m.id)])
-          .whereType<PaymentGroupState>()
-          .firstOrNull;
-      if (g != null) legacyIn[g.key] = (legacyIn[g.key] ?? 0) + 1;
-      continue;
-    }
+    if (fresh.isEmpty) continue;
     final rep = fresh.reduce(
       (a, b) =>
           (b.received?.isAfter(a.received ?? DateTime(0)) ?? false) ? b : a,

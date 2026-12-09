@@ -199,33 +199,24 @@ Set<String> _settled(List<PaymentEntry> all) => {
 
 /// Je Gruppe: wie viele Zahlungen noch ohne Bestätigung sind – fehlende
 /// Bestätigungen, höchstens so viele, wie Zahlungen der Gruppe nicht selbst
-/// markiert sind. Altfälle (paymentIsLegacy) gelten als erledigt (Abnahme
-/// 09.12.26): Sie zählen nicht als fehlend, eine Bestätigung fällt damit
-/// auf die übrigen. Ursache (Nachprüfung 09.12.26, Sonde S1): Altfall
-/// „Kopiergeld 12 €“ und neue „Werkstoff 12 €“ bildeten eine Gruppe, die
-/// neue, fast sicher bezahlte Zahlung blieb nach der Bestätigung auf
-/// „Heute“. Grenze: Galt die Bestätigung doch dem Altfall, steht die neue
-/// Zahlung als bestätigt da – die Übersicht zeigt sie mit der Gruppe.
-/// Wie possiblyOpenPayments (payment_request.dart).
+/// markiert sind. Altfälle (Abnahme 09.12.26: „als erledigt“) stehen nicht
+/// in der Gruppe; [PaymentEntry.groupSize] zählt sie schon nicht mit
+/// (payments_route.dart livePaymentEntries, paymentGroupLegacy) – so zählt
+/// die Übersicht wie „Heute“ (possiblyOpenPayments).
 Map<String, int> _groupsMissing(List<PaymentEntry> all, Set<String> settled) {
-  final groups = <String, (Set<String>, Set<String>, int, int)>{};
+  final groups = <String, (Set<String>, int, int)>{};
   for (final e in all) {
     final g = e.groupKey;
     if (g == null) continue;
-    final (keys, old, size, conf) =
-        groups[g] ?? (<String>{}, <String>{}, e.groupSize, e.groupConfirmed);
-    if (!settled.contains(e._payment)) {
-      (e.legacy ? old : keys).add(e._payment);
-    }
-    groups[g] = (keys, old, size, conf);
+    final (keys, size, conf) =
+        groups[g] ?? (<String>{}, e.groupSize, e.groupConfirmed);
+    if (!settled.contains(e._payment) && !e.legacy) keys.add(e._payment);
+    groups[g] = (keys, size, conf);
   }
   return {
-    for (final MapEntry(key: g, value: (keys, old, size, conf))
-        in groups.entries)
+    for (final MapEntry(key: g, value: (keys, size, conf)) in groups.entries)
       // Ältere Einträge ohne groupSize (Entwürfe): Zeilen zählen.
-      g: ((size > 0 ? size : keys.length + old.length) - conf - old.length)
-          .clamp(0, keys.length)
-          .toInt(),
+      g: ((size > 0 ? size : keys.length) - conf).clamp(0, keys.length).toInt(),
   };
 }
 

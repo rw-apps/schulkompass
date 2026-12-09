@@ -61,6 +61,9 @@ void main() {
     expect(nav('data:image/svg+xml,<svg/>'), PortalNav.block);
     // Andere Typen gehen an den Download.
     expect(nav('data:text/csv,a;b'), PortalNav.stay);
+    expect(nav('data:application/pdf;base64,JVBE'), PortalNav.stay);
+    // Erlaubnisliste: text/xsl stellt Blink als Seite dar.
+    expect(nav('data:text/xsl,<x/>'), PortalNav.block);
     // Fremde Seite aus einem neuen Fenster: Videokonferenz an den Browser.
     expect(
       portalNavigation(

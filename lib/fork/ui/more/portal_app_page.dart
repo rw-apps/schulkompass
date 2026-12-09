@@ -448,7 +448,11 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     // geht immer; alles andere höchstens einmal je [_unpromptedGap].
     // Grenze: iOS meldet Weiterleitung und Skript gleich (OTHER) – dort
     // greift nur die Drossel.
-    if (nav != PortalNav.stay && nav != PortalNav.block && !_prompted(a)) {
+    final prompted = _prompted(a);
+    // Ein angetipptes Fenster gilt nur für die erste Navigation danach
+    // (Nachprüfung 9555: sonst 2 s lang beliebig viele Starts).
+    if (nav != PortalNav.stay && nav != PortalNav.block) _gestureUntil = null;
+    if (nav != PortalNav.stay && nav != PortalNav.block && !prompted) {
       final last = _unpromptedAt;
       final now = DateTime.now();
       if (last != null && now.difference(last) < _unpromptedGap) {
@@ -972,6 +976,17 @@ return await new Promise((ok, no) => {
   );
 }
 
+/// data:-Typen, die im Hauptrahmen als Download durchgehen.
+const _dataDownloadTypes = {
+  'text/plain',
+  'text/csv',
+  'application/octet-stream',
+  'application/pdf',
+  'application/zip',
+  'application/json',
+  'text/calendar',
+};
+
 bool _isPortal(Uri u) =>
     u.host == 'schulportal.hessen.de' ||
     u.host.endsWith('.schulportal.hessen.de');
@@ -1068,12 +1083,20 @@ PortalNav portalNavigation(
   // Andere data:-Typen (Exporte per location.href = 'data:…') bleiben: Die
   // Ansicht kann sie nicht darstellen und gibt sie an onDownloadStarting
   // (Nachprüfung 9555: sonst fiel der Download still aus).
+  // Erlaubnisliste statt Sperrliste (Nachprüfung 9555): Blink stellt auch
+  // text/xsl u. Ä. als Seite dar.
   if (u.scheme == 'data') {
     if (!mainFrame) return PortalNav.stay;
     final mime = (u.data?.mimeType ?? '').toLowerCase();
-    final markup =
-        mime.contains('html') || mime.contains('xml') || mime.contains('svg');
-    return markup ? PortalNav.block : PortalNav.stay;
+    return _dataDownloadTypes.contains(mime) ||
+            mime.startsWith('image/') && mime != 'image/svg+xml' ||
+            mime.startsWith('audio/') ||
+            mime.startsWith('video/') ||
+            mime.startsWith('application/vnd.openxmlformats') ||
+            mime.startsWith('application/vnd.ms-') ||
+            mime.startsWith('application/vnd.oasis.opendocument')
+        ? PortalNav.stay
+        : PortalNav.block;
   }
   if (!mainFrame) return PortalNav.block;
   if (u.scheme == 'mailto' || u.scheme == 'tel') return PortalNav.device;

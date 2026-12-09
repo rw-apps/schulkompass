@@ -199,22 +199,16 @@ DateTime? similarPaidOn(
 /// Adresse desselben Kindes später dazu, wäre dieselbe Forderung an ihr ein
 /// Altfall, an der ersten nicht. Nur Adressen mit Zahlungssuche
 /// (MailStore.takesPayments); fehlende Tage setzt PaymentSince.ensure.
-Map<String, DateTime> paymentSinceByAddress(MailStore store, DateTime now) {
-  final parents = [
-    for (final a in store.accounts())
-      if (!a.student) a.address,
-  ];
-  final days = PaymentSince(store.settings).ensure(parents, now);
-  final keys = paymentOwnerKeys(store);
-  final earliest = <String, DateTime>{};
-  for (final a in parents) {
-    final d = days[a];
-    if (d == null) continue;
-    final k = keys[a] ?? a;
-    if (earliest[k] == null || d.isBefore(earliest[k]!)) earliest[k] = d;
-  }
-  return {for (final a in parents) a: ?earliest[keys[a] ?? a]};
-}
+Map<String, DateTime> paymentSinceByAddress(MailStore store, DateTime now) =>
+    paymentSinceFor(
+      store.settings,
+      [
+        for (final a in store.accounts())
+          if (!a.student) a.address,
+      ],
+      paymentOwnerKeys(store),
+      now,
+    );
 
 /// Stand der Schulbestätigung einer Zahlungsmail für die Mailansicht – wie
 /// livePaymentEntries: eindeutig bestätigt, sonst über eine bestätigte Kopie
@@ -334,6 +328,34 @@ List<PaymentEntry> livePaymentEntries(
   DateTime? paidOn(RegisteredPayment r) =>
       marks[PaymentMarks.key(r.address, r.id)];
   final since = paymentSinceByAddress(store, now ?? DateTime.now());
+  bool old(RegisteredPayment r) =>
+      paymentIsLegacy(r.due, r.received, since[r.address]);
+  // Wie possiblyOpenPayments (todayPayments): dieselbe Zählung der Altfälle
+  // je Gruppe (paymentGroupLegacy). Die Gruppe der übrigen Zahlungen ohne
+  // die Altfälle: [trimmed] verkleinert sie, ist danach höchstens eine
+  // Zahlung übrig, gilt sie als einzelne; reichen die Bestätigungen für die
+  // übrigen, gelten sie als bestätigt ([doneByGroup]). So zählt die
+  // Übersicht wie „Heute“, auch wo distinctPayments gleiche Kopien
+  // zusammenlegt (Geschwister an einer Adresse, Nachprüfung 9555).
+  final groupLegacy = paymentGroupLegacy(all, match, old);
+  PaymentGroupState? trimmed(PaymentGroupState? g) {
+    if (g == null) return null;
+    final size = g.size - (groupLegacy[g.key] ?? 0);
+    if (size <= 1) return null;
+    return PaymentGroupState(
+      g.key,
+      size,
+      g.confirmed.clamp(0, size).toInt(),
+      g.last,
+    );
+  }
+
+  DateTime? doneByGroup(PaymentGroupState? g) {
+    if (g == null) return null;
+    final size = g.size - (groupLegacy[g.key] ?? 0);
+    return size == 1 && g.confirmed >= 1 ? g.last : null;
+  }
+
   return [
     for (final r in distinctPayments(
       all,
@@ -353,8 +375,7 @@ List<PaymentEntry> livePaymentEntries(
             : match.groups.containsKey(k)
             ? 1
             : 0;
-        final fresh = !paymentIsLegacy(r.due, r.received, since[r.address]);
-        return rank * 2 + (fresh ? 1 : 0);
+        return rank * 2 + (old(r) ? 0 : 1);
       },
       // Nach zugeordneten Konten statt angezeigten Namen: stabil, auch
       // wenn ein Name fehlt (zwei Adressen am selben Kind fallen weiter
@@ -364,29 +385,35 @@ List<PaymentEntry> livePaymentEntries(
       // Nur verbundene Adressen (getrennte räumt MailStore.unlink ab).
       if (owners[r.address] case final o?)
         if (PaymentMarks.key(r.address, r.id) case final key)
-          PaymentEntry(
-            title: paymentTitle(t, r.items),
-            cents: r.cents,
-            due: r.due,
-            received: r.received,
-            kidName: o.names.isEmpty ? null : o.names,
-            kidColor: o.color,
-            paidOn: paidOn(r),
-            address: r.address,
-            id: r.id,
-            confirmedOn: confirmedOn(r),
-            groupKey: match.groups[key]?.key,
-            groupConfirmed: match.groups[key]?.confirmed ?? 0,
-            groupSize: match.groups[key]?.size ?? 0,
-            groupConfirmedOn: match.groups[key]?.last,
-            paymentKey: match.paymentOf[key],
-            legacy: paymentIsLegacy(
-              r.due,
-              r.received,
-              since[r.address],
-              confirmedOn: confirmedOn(r),
+          if (paymentIsLegacy(
+                r.due,
+                r.received,
+                since[r.address],
+                confirmedOn: confirmedOn(r),
+              )
+              case final legacy)
+            // Altfälle ohne Gruppe: Sie stehen einzeln im Archiv
+            // (Nachprüfung 9555 – sonst zeigte das Archiv eine Gruppenkarte
+            // „1 von 2“ mit fehlender Bestätigung für den Altfall). Die
+            // Gruppe der übrigen zählt sie nicht mit (trimmed).
+            PaymentEntry(
+              title: paymentTitle(t, r.items),
+              cents: r.cents,
+              due: r.due,
+              received: r.received,
+              kidName: o.names.isEmpty ? null : o.names,
+              kidColor: o.color,
+              paidOn: paidOn(r),
+              address: r.address,
+              id: r.id,
+              groupKey: legacy ? null : trimmed(match.groups[key])?.key,
+              groupConfirmed: trimmed(match.groups[key])?.confirmed ?? 0,
+              groupSize: trimmed(match.groups[key])?.size ?? 0,
+              groupConfirmedOn: trimmed(match.groups[key])?.last,
+              paymentKey: match.paymentOf[key],
+              confirmedOn: confirmedOn(r) ?? doneByGroup(match.groups[key]),
+              legacy: legacy,
             ),
-          ),
   ];
 }
 

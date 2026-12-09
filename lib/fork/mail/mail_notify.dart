@@ -117,6 +117,19 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         // wenn die Erinnerung kommt.
         final withRemoved = reg.entries(now: now, withRemoved: true);
         final match = storedPaymentMatch(store.settings, now: now);
+        final owners = {
+          for (final x in store.accounts())
+            x.address: ([...x.accountIds]..sort()).join(','),
+        };
+        final since = paymentSinceFor(
+          store.settings,
+          [
+            for (final x in store.accounts())
+              if (!x.student) x.address,
+          ],
+          owners,
+          now,
+        );
         out[owner]!.addAll([
           for (final i in messageSummaryItems(
             // Ergibt mailSummaryKey(address, id) – 'm|mail:<adresse>|<id>';
@@ -175,10 +188,8 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
             entries: all,
             match: match,
             marks: PaymentMarks(store.settings).all(),
-            owners: {
-              for (final x in store.accounts())
-                x.address: ([...x.accountIds]..sort()).join(','),
-            },
+            owners: owners,
+            legacy: (r) => paymentIsLegacy(r.due, r.received, since[r.address]),
             unreadPayments: {
               for (final id in pays.keys) PaymentMarks.key(a.address, id),
             },
@@ -272,6 +283,7 @@ List<SummaryItem> dueSoonSummaryItems({
   Map<String, String> owners = const {},
   Set<String> unreadPayments = const {},
   Set<String> active = const {},
+  bool Function(RegisteredPayment)? legacy,
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final end = DateTime(now.year, now.month, now.day + paymentDueSoonDays);
@@ -291,6 +303,10 @@ List<SummaryItem> dueSoonSummaryItems({
       now: now,
       owner: (a) => owners[a] ?? a,
       active: (a) => active.contains(a),
+      // Altfälle wie „Heute“ (todayPayments): Ursache (Nachprüfung 9555) –
+      // ohne zeigte die Meldung „Frist für Zahlung“ für eine Zahlung, die
+      // auf „Heute“ als erledigt fehlte.
+      legacy: legacy,
     ))
       if (r.address == address && !shown.contains(payment(r)))
         if (r.due case final d? when !d.isBefore(today) && !d.isAfter(end))
