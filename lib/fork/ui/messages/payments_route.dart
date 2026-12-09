@@ -259,7 +259,11 @@ Map<String, DateTime> paymentSinceByAddress(MailStore store, DateTime now) =>
       [
         for (final s in self)
           for (final r in withRemoved)
+            // Eine Altfall-Kopie vertritt nicht (wie prefer in
+            // livePaymentEntries; Nachprüfung 9555: sonst „bestätigt“ für
+            // eine neu geschickte Kopie, die Übersicht zeigt sie offen).
             if (r.address != address &&
+                !old(r) &&
                 (keys[r.address] ?? r.address) == (keys[address] ?? address) &&
                 paymentIdentity(r, keys[r.address] ?? r.address) ==
                     paymentIdentity(s, keys[address] ?? address))

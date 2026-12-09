@@ -394,4 +394,48 @@ void main() {
       expect(c.confirmedOn, c2.confirmedOn);
     },
   );
+
+  test('Mailansicht: neu geschickte Kopie an zweiter Adresse erbt keine '
+      'Altfall-Gruppe (Nachprüfung 9555, R1)', () async {
+    const b = 'b@example.org';
+    final s = memSettings();
+    final store = MailStore(s, secrets: MemorySecretStore());
+    await store.link(1, a, 'rt');
+    await store.link(1, b, 'rt');
+    PaymentSince(s).set(a, DateTime(2026, 12, 1));
+    PaymentSince(s).set(b, DateTime(2026, 12, 3));
+    final now = DateTime(2026, 12, 20, 9);
+    put(
+      s,
+      a,
+      'alt',
+      'Kopiergeld',
+      1200,
+      DateTime(2026, 10, 1),
+      DateTime(2026, 9, 20),
+      now,
+    );
+    put(
+      s,
+      b,
+      'altB',
+      'Kopiergeld',
+      1200,
+      DateTime(2026, 10, 1),
+      DateTime(2026, 12, 8),
+      now,
+    );
+    put(s, a, 'neu', 'Werkstoff', 1200, null, DateTime(2026, 12, 10), now);
+    rcpt(s, a, 'r1', 1200, DateTime(2026, 12, 15), now);
+    report('R1', store, now);
+    final row = livePaymentEntries(
+      de,
+      store,
+      const [],
+      now: now,
+    ).firstWhere((x) => x.id == 'altB');
+    final c = paymentConfirmation(store, b, 'altB', now: now);
+    expect(c.confirmedOn, row.confirmedOn);
+    expect(c.confirmedOn, isNull);
+  });
 }
