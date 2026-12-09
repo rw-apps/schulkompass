@@ -86,6 +86,7 @@ class OpenPayment {
     required this.due,
     required this.address,
     required this.id,
+    this.received,
     this.count = 1,
   });
 
@@ -96,7 +97,12 @@ class OpenPayment {
   /// paymentTitle).
   final int count;
   final int cents;
-  final DateTime due;
+
+  /// Frist; null = die Mail nennt keine (dann „ohne Frist“ auf „Heute“).
+  final DateTime? due;
+
+  /// Eingang der Mail – Reihenfolge ohne Frist.
+  final DateTime? received;
   final String address;
   final String id;
 
@@ -133,9 +139,9 @@ class ChildToday {
     this.payments = const [],
   });
 
-  /// Zahlungsaufforderungen der Elternadresse mit Frist in den nächsten
-  /// Tagen, nicht als bezahlt markiert (payments_route.dart todayPayments) – neutrale
-  /// Zeile an der Karte, die zur Übersicht „Zahlungen“ führt.
+  /// Zahlungsaufforderungen der Elternadresse ohne Eingangsbestätigung und
+  /// ohne eigene Marke (payments_route.dart todayPayments) – eigene Gruppe
+  /// „ZAHLUNG“ ganz oben in den Hinweisen, führt zur Übersicht „Zahlungen“.
   final List<OpenPayment> payments;
 
   /// Guthaben beim Caterer unter 15 € („12,50“), sonst null

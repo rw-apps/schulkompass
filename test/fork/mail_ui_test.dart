@@ -480,17 +480,9 @@ void main() {
     // Absender bleibt (Schutz vor fremden Mails mit eigener IBAN).
     expect(find.text('Sekretariat · bis $due'), findsOneWidget);
 
-    // Reiter „Zahlungen“ (Entwurf 05.12.26) mit Zahl; die Liste hat die
-    // Zahlung schon eingetragen (PaymentRegister).
-    final tabs = find.byType(PillSegments);
-    expect(find.descendant(of: tabs, matching: find.text('1')), findsOneWidget);
-    await t.tap(find.descendant(of: tabs, matching: find.text('Zahlungen')));
-    await settle(t);
-    expect(find.text('KOMMENDE FRISTEN'), findsOneWidget);
-    expect(find.text('Skifahrt Klasse 8'), findsOneWidget);
-    expect(find.text('bis $due'), findsOneWidget);
-    await t.tap(find.descendant(of: tabs, matching: find.text('Nachrichten')));
-    await settle(t);
+    // Kein Reiter „Nachrichten | Zahlungen“ mehr (Abnahme 09.12.26): die
+    // Übersicht liegt unter „Mehr“ und hinter der Zeile auf „Heute“.
+    expect(find.byType(PillSegments), findsNothing);
 
     await t.tap(find.text('Zahlung: Skifahrt Klasse 8 · 280,00 €'));
     await settle(t);
@@ -512,8 +504,22 @@ void main() {
     await t.tapAt(const Offset(20, 20));
     await settle(t);
 
+    // Rückfrage ohne Eingangsbestätigung (Abnahme 09.12.26): Abbrechen
+    // lässt alles, wie es war.
     await t.ensureVisible(find.text('Als bezahlt markieren'));
     await t.tap(find.text('Als bezahlt markieren'));
+    await settle(t);
+    expect(find.text('Als bezahlt markieren?'), findsOneWidget);
+    expect(
+      find.textContaining('noch keine Eingangsbestätigung'),
+      findsOneWidget,
+    );
+    await t.tap(find.text('Abbrechen'));
+    await settle(t);
+    expect(find.textContaining('Als bezahlt markiert am'), findsNothing);
+    await t.tap(find.text('Als bezahlt markieren'));
+    await settle(t);
+    await t.tap(find.text('Trotzdem markieren'));
     await settle(t);
     expect(find.textContaining('Als bezahlt markiert am'), findsOneWidget);
     expect(find.text('Doch nicht bezahlt'), findsOneWidget);

@@ -10,11 +10,6 @@ import '../today/today_model.dart' show OpenPayment;
 import 'mail_detail_page.dart';
 import 'payments_page.dart';
 
-/// Wie weit „Heute“ vorausschaut (Abnahme 04.12.26): Fristen der nächsten
-/// 14 Tage; ist die Frist vorbei, steht die Zahlung nur noch in der
-/// Übersicht – sie drängt niemanden, der schon überwiesen hat.
-const paymentTodayDays = 14;
-
 /// Zugeordnete Konten je Adresse („1,2“) – wer dasselbe Kind ist, für
 /// distinctPayments und possiblyOpenPayments.
 Map<String, String> paymentOwnerKeys(MailStore store) => {
@@ -188,27 +183,34 @@ DateTime? similarPaidOn(
   received: received,
 );
 
-/// Zahlungen für die Zeile auf „Heute“ des Kontos [accountId]: Frist heute
-/// bis in [paymentTodayDays] Tagen, nicht als bezahlt markiert, Adresse
-/// noch verbunden. Eine gemeinsame Adresse von Geschwistern zählt nur beim
-/// ersten zugeordneten Konto – wie die Benachrichtigung (mail_notify.dart);
-/// die Übersicht nennt beide Namen. Grenze: Die Benachrichtigung nimmt das
-/// erste Konto mit erlaubter Mail-Benachrichtigung, „Heute“ das erste
-/// verbundene; zeigt „Heute“ dieses Konto nicht als Karte, steht die Zeile
-/// nur in der Übersicht.
+/// Zahlungen für die Zeile auf „Heute“ des Kontos [accountId]: jede
+/// erkannte Aufforderung ohne Eingangsbestätigung der Schule und ohne
+/// eigene Marke (possiblyOpenPayments), Adresse noch verbunden – ab dem
+/// Eingang der Mail, auch nach der Frist und ohne Frist.
+///
+/// Ursache (Abnahme 09.12.26): Vorher nur Fristen der nächsten 14 Tage;
+/// wer nicht regelmäßig hineinschaut, sah eine überfällige Zahlung gar
+/// nicht mehr, und die Schule will säumige Eltern weiter erinnern. Die
+/// Zeile drängt trotzdem nicht: Sie sagt „Frist war …“, nie „offen“ – die
+/// App sieht das Konto nicht (kid_hints.dart).
+///
+/// Grenzen: Eine Schule ohne Eingangsbestätigung per Mail (nur der Satz aus
+/// parsePaymentReceipt wird erkannt) hinterlässt jede Zahlung hier, bis man
+/// sie markiert – höchstens [paymentKeepDays] Tage (PaymentRegister). Eine
+/// gemeinsame Adresse von Geschwistern zählt nur beim ersten zugeordneten
+/// Konto – wie die Benachrichtigung (mail_notify.dart); die Übersicht nennt
+/// beide Namen. Die Benachrichtigung nimmt das erste Konto mit erlaubter
+/// Mail-Benachrichtigung, „Heute“ das erste verbundene; zeigt „Heute“ dieses
+/// Konto nicht als Karte, steht die Zeile nur in der Übersicht.
 List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
   final addresses = {
     for (final a in store.accounts())
       if (a.accountIds.firstOrNull == accountId) a.address,
   };
   if (addresses.isEmpty) return const [];
-  // Kalendertage statt Duration: über die Zeitumstellung genau 14 Tage.
-  final t0 = DateTime(now.year, now.month, now.day);
-  final end = DateTime(now.year, now.month, now.day + paymentTodayDays);
   final marks = PaymentMarks(store.settings).all();
-  // Ohne Bestätigung der Schule und ohne Marke (Wunsch 05.12.26); aus
-  // einer nicht eindeutigen Gruppe nur so viele, wie Bestätigungen fehlen
-  // (possiblyOpenPayments).
+  // Aus einer nicht eindeutigen Gruppe nur so viele, wie Bestätigungen
+  // fehlen (possiblyOpenPayments).
   final keys = paymentOwnerKeys(store);
   // Alle Adressen hinein, erst danach auf die dieses Kontos: Eine markierte
   // Kopie an der zweiten Adresse desselben Kindes zählt mit.
@@ -221,15 +223,15 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
   ).where((r) => addresses.contains(r.address));
   return [
     for (final r in distinctPayments(open, (_) => false))
-      if (r.due != null && !r.due!.isBefore(t0) && !r.due!.isAfter(end))
-        OpenPayment(
-          title: r.firstLabel,
-          cents: r.cents,
-          due: r.due!,
-          address: r.address,
-          id: r.id,
-          count: r.count,
-        ),
+      OpenPayment(
+        title: r.firstLabel,
+        cents: r.cents,
+        due: r.due,
+        received: r.received,
+        address: r.address,
+        id: r.id,
+        count: r.count,
+      ),
   ];
 }
 
@@ -290,30 +292,16 @@ List<PaymentEntry> livePaymentEntries(
   ];
 }
 
-/// Übersicht „Zahlungen“ öffnen (von „Heute“ und aus „Nachrichten“).
+/// Übersicht „Zahlungen“ öffnen (von „Heute“, aus „Mehr“ und beim Tipp auf
+/// eine Sammelmeldung mit Zahlungen, preview_shell.dart).
 Future<void> openPayments(BuildContext context, List<FamilyMember> members) =>
-    pushInTab<void>(context, (_) => _LivePayments(members: members));
-
-class _LivePayments extends StatefulWidget {
-  const _LivePayments({required this.members});
-  final List<FamilyMember> members;
-
-  @override
-  State<_LivePayments> createState() => _LivePaymentsState();
-}
-
-class _LivePaymentsState extends State<_LivePayments> {
-  @override
-  Widget build(BuildContext context) =>
-      LivePayments(members: widget.members, embedded: false);
-}
+    pushInTab<void>(context, (_) => LivePayments(members: members));
 
 /// Übersicht „Zahlungen“ mit Daten aus dem Gerät; baut bei jeder Änderung
-/// (paymentRevision) neu auf. [embedded]: als Reiter in Post.
+/// (paymentRevision) neu auf.
 class LivePayments extends StatefulWidget {
-  const LivePayments({super.key, required this.members, this.embedded = true});
+  const LivePayments({super.key, required this.members});
   final List<FamilyMember> members;
-  final bool embedded;
 
   @override
   State<LivePayments> createState() => _LivePaymentsListState();
@@ -343,7 +331,6 @@ class _LivePaymentsListState extends State<LivePayments> {
     return PaymentsPage(
       entries: livePaymentEntries(t, store, widget.members),
       now: DateTime.now(),
-      embedded: widget.embedded,
       onOpen: (e) => pushInTab<bool>(
         context,
         (_) => MailDetailPage(

@@ -12,13 +12,11 @@ import '../../mail/mail_store.dart';
 import '../kit.dart';
 import '../live/family.dart';
 import '../nav.dart';
-import '../segments.dart';
 import 'mail_compose_page.dart';
 import 'mail_detail_page.dart';
 import 'mail_sources_sheet.dart';
 import 'messages_page.dart';
 import 'payment_card.dart';
-import 'payments_page.dart' show paymentsNeedingAttention;
 import 'payments_route.dart';
 import 'messages_request.dart';
 
@@ -233,9 +231,6 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   MailGraph get _graph => mailGraphOf(ref);
   PaymentMarks get _marks => PaymentMarks(_graph.store.settings);
 
-  /// Reiter „Nachrichten | Zahlungen“ (Entwurf 05.12.26); 1 = Zahlungen.
-  int _tab = 0;
-
   /// „Als bezahlt markiert“ in der geöffneten Mail: Zeile sofort anpassen.
   void _onPayment() {
     if (mounted) setState(() {});
@@ -262,22 +257,18 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
 
   /// Tipp auf die Sammelmeldung (messages_request.dart).
   void _takeRequest() {
-    final want = messagesRequest.value;
-    if (!mounted || want == null) return;
-    messagesRequest.value = null;
+    if (!mounted || !messagesRequest.value) return;
+    messagesRequest.value = false;
     final searching = _query != null;
     _search.clear();
-    setState(() {
-      // Ohne Adresse gibt es nur „Nachrichten“ (build: hasMail); „Zahlungen“
-      // nicht für später merken.
-      _tab = _graph.store.accounts().isNotEmpty ? want : 0;
-      // Neu laden nur, wenn ein Suchbegriff wegfällt – sonst lüde jeder Tipp
-      // alle Quellen erneut (Nachprüfung 08.12.26).
-      if (searching) {
+    // Neu laden nur, wenn ein Suchbegriff wegfällt – sonst lüde jeder Tipp
+    // alle Quellen erneut (Nachprüfung 08.12.26).
+    if (searching) {
+      setState(() {
         _query = null;
         _rebuild();
-      }
-    });
+      });
+    }
   }
 
   @override
@@ -813,36 +804,6 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     final items = [
       for (final e in entries) _item(t, e.data, now, owners, similar, match),
     ];
-    // Reiter „Nachrichten | Zahlungen“ (Entwurf 05.12.26, ersetzt den Knopf
-    // „Zahlungen“), sobald eine Elternadresse verbunden ist. Alle Kinder,
-    // nicht nur die dieser Seite: Sonst fehlten in der Übersicht die Namen
-    // der Geschwister und gleiche Forderungen verschmolzen (Gesamtprüfung
-    // 04.12.26). Die Zahl: offene oder möglicherweise offene Zahlungen
-    // (paymentsNeedingAttention) – sagt nie „offen“.
-    final family = FamilyData.of(context);
-    final hasMail = _graph.store.accounts().isNotEmpty;
-    final tab = hasMail ? _tab : 0;
-    final tabs = hasMail
-        ? PillSegments.strong(
-            labels: [t.postTabMessages, t.payOverviewTitle],
-            counts: [
-              0,
-              paymentsNeedingAttention(
-                livePaymentEntries(t, _graph.store, family),
-                now,
-              ),
-            ],
-            selected: tab,
-            onChanged: (i) => setState(() => _tab = i),
-          )
-        : null;
-    if (tab == 1) {
-      return MessagesPage(
-        items: const [],
-        toolbar: [tabs!],
-        body: LivePayments(members: family),
-      );
-    }
     final byId = {for (final (i, e) in entries.indexed) items[i].id: e.data};
     final unread = items.where((i) => i.unread).length;
     final page = widget.page;
@@ -869,7 +830,6 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
         loading: entries.isEmpty && (!_firstDone || page.loading),
         notes: _notes(t),
         toolbar: [
-          ?tabs,
           // Suche und Auswahl in einer Zeile (Entwurf Post-Kopf B, Reinhard
           // 08.12.26): Der Platzhalter nennt die gewählten Quellen, der
           // runde Knopf öffnet die Auswahl. Grenze: Während man tippt oder

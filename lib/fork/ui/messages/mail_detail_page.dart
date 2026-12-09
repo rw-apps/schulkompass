@@ -182,6 +182,42 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
 
   PaymentMarks get _marks => PaymentMarks(mailStoreOf(ref).settings);
 
+  /// „Als bezahlt markieren“ mit Rückfrage (Abnahme 09.12.26): Der Knopf
+  /// steht nur, solange die Schule den Eingang nicht bestätigt hat
+  /// (PaymentCard). Ursache: Eine Marke nimmt die Zahlung von „Heute“ und
+  /// aus „Ohne Bestätigung“ – wer sie aus Versehen oder vor dem Überweisen
+  /// setzt, verliert die Erinnerung. Die Bestätigung der Schule (Schulmanager-
+  /// Satz, parsePaymentReceipt) nimmt sie ohnehin von selbst weg. Ein Wort
+  /// für alle Schulen, auch ohne Bestätigungsmail: Die App weiß nicht, ob
+  /// eine Schule sie verschickt. „Doch noch nicht bezahlt“ fragt nicht nach.
+  Future<void> _setPaid(bool paid) async {
+    if (paid) {
+      final t = context.t;
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(t.payMarkAskTitle),
+          content: Text(t.payMarkAskText),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(false),
+              child: Text(t.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(true),
+              child: Text(t.payMarkAskYes),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
+    setState(
+      () =>
+          _marks.mark(widget.address, widget.id, paid ? DateTime.now() : null),
+    );
+  }
+
   /// Zahlung mit Kontoangaben, sonst nur Betrag/Frist (wie in der Liste),
   /// damit sich eine dort mit Frist gezeigte Zahlung immer markieren lässt.
   ({
@@ -469,13 +505,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
                       due: pay.due,
                       received: d.received,
                     ),
-                    onPaid: (paid) => setState(
-                      () => _marks.mark(
-                        widget.address,
-                        widget.id,
-                        paid ? DateTime.now() : null,
-                      ),
-                    ),
+                    onPaid: _setPaid,
                     onGiroCode: switch (_giroImage(d)) {
                       final a? => () => showGiroCodeSheet(
                         context,

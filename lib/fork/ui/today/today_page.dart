@@ -569,7 +569,9 @@ class KidCard extends StatelessWidget {
             for (final (i, g) in groupHints(shown, shownDay).indexed) ...[
               if (i > 0) const SizedBox(height: Sp.s),
               _HintGroup(
-                caption: hintDayCaption(t, g.day, now),
+                caption: g.payments
+                    ? upperFor(t, t.payOpenCaption(kid.payments.length))
+                    : hintDayCaption(t, g.day, now),
                 block: kid.lessons.any((l) => l.slot.contains('Block')),
                 hints: g.hints,
                 onTap: (h) => tapHint(h, g.day),

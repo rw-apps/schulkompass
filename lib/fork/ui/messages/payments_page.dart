@@ -62,18 +62,29 @@ class PaymentEntry {
 /// wandert (Wunsch 04.12.26: „bis zu 3 Monaten überfällig“).
 const paymentArchiveAfterDays = 92;
 
-/// Aufteilung der Übersicht (Wunsch 04.12.26): kommende Fristen, Fristen
-/// der letzten drei Monate, der Rest ins zugeklappte Archiv – dorthin auch,
-/// was als bezahlt markiert ist.
+/// Aufteilung der Übersicht (Abnahme 09.12.26, ersetzt „Kommende Fristen /
+/// Letzte 3 Monate“ vom 04.12.26):
+/// - [open] „Ohne Bestätigung“: weder von der Schule bestätigt noch als
+///   bezahlt markiert – genau die Zahlungen, die auch auf „Heute“ stehen
+///   (payments_route.dart todayPayments), gleich wie alt. Früheste Frist
+///   zuerst, überfällige also vorn; ohne Frist zuletzt nach Eingang.
+/// - [done] „Bestätigt oder markiert“: Bezugstag (Frist, sonst Eingang) in
+///   den letzten [paymentArchiveAfterDays] Tagen oder später, neueste
+///   zuerst. Ursache: Wer nachsehen will, ob die Schule den Eingang
+///   bestätigt hat, findet es ohne das Archiv aufzuklappen.
+/// - [archive]: erledigt und älter, oder ohne Bezugstag.
 ///
-/// Keine Aussage „offen“ (Rückmeldung 04.12.26): Die App sieht das Konto
-/// nicht; wer überwiesen, aber nicht markiert hat, läse sonst „offen“ und
-/// überwiese womöglich doppelt. Gezeigt wird nur die Frist.
-({
-  List<PaymentEntry> upcoming,
-  List<PaymentEntry> recent,
-  List<PaymentEntry> archive,
-})
+/// Ursache für „Ohne Bestätigung“ ganz oben (Entwurf 09.12.26): Vorher stand
+/// eine überfällige Zahlung unter „Letzte 3 Monate“ zwischen bestätigten.
+/// Keine Aussage „offen“: Die App sieht das Konto nicht; wer überwiesen,
+/// aber nicht markiert hat, läse sonst „offen“ und überwiese womöglich
+/// doppelt.
+///
+/// Gruppen gleich hoher Zahlungen (groupKey) stehen zusammen: unter „Ohne
+/// Bestätigung“, solange ihnen mehr Bestätigungen fehlen, als Mitglieder
+/// markiert sind (wie paymentsNeedingAttention), sonst bei den erledigten.
+/// Eine Erinnerung zählt wie ihre Aufforderung (paymentKey).
+({List<PaymentEntry> open, List<PaymentEntry> done, List<PaymentEntry> archive})
 splitPayments(List<PaymentEntry> all, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   // Kalendertage statt Duration: über die Zeitumstellung genau 92 Tage.
@@ -82,84 +93,121 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
     now.month,
     now.day - paymentArchiveAfterDays,
   );
-  final upcoming = <PaymentEntry>[];
-  final recent = <PaymentEntry>[];
+  final settled = _settled(all);
+  final openGroups = <String>{
+    for (final MapEntry(:key, value: n) in _groupsMissing(all, settled).entries)
+      if (n > 0) key,
+  };
+  bool isOpen(PaymentEntry e) {
+    final g = e.groupKey;
+    return g != null ? openGroups.contains(g) : !settled.contains(e._payment);
+  }
+
+  final open = <PaymentEntry>[];
+  final done = <PaymentEntry>[];
   final archive = <PaymentEntry>[];
   for (final e in all) {
     final d = e.day;
-    if (e.paidOn != null ||
-        e.confirmedOn != null ||
-        d == null ||
-        d.isBefore(limit)) {
-      archive.add(e);
-    } else if (e.due != null && !e.due!.isBefore(today)) {
-      upcoming.add(e);
+    if (isOpen(e)) {
+      open.add(e);
+    } else if (d != null && !d.isBefore(limit)) {
+      done.add(e);
     } else {
-      recent.add(e);
+      archive.add(e);
     }
   }
-  // Eine Gruppe steht zusammen im dringendsten Abschnitt ihrer Mitglieder
-  // (kommend vor zurückliegend vor Archiv) – sonst zerfiele die Karte „1
-  // von 2 bestätigt“ auf zwei Abschnitte.
-  final rank = <String, int>{};
-  for (final (i, l) in [upcoming, recent, archive].indexed) {
-    for (final e in l) {
-      if (e.groupKey case final g?) {
-        rank[g] = (rank[g] ?? i) < i ? rank[g]! : i;
-      }
-    }
+  // Eine erledigte Gruppe steht zusammen im jüngeren Abschnitt ihrer
+  // Mitglieder – sonst zerfiele die Karte „2 von 2 bestätigt“.
+  final recentGroups = {for (final e in done) ?e.groupKey};
+  final moved = [
+    for (final e in archive)
+      if (e.groupKey case final g? when recentGroups.contains(g)) e,
+  ];
+  for (final e in moved) {
+    archive.remove(e);
+    done.add(e);
   }
-  final sections = [upcoming, recent, archive];
-  for (final (i, l) in sections.indexed) {
-    final moved = [
-      for (final e in l)
-        if (e.groupKey case final g? when rank[g]! != i) e,
-    ];
-    for (final e in moved) {
-      l.remove(e);
-      sections[rank[e.groupKey]!].add(e);
-    }
+  final far = DateTime(9999);
+  int byDue(PaymentEntry a, PaymentEntry b) {
+    final c = (a.due ?? far).compareTo(b.due ?? far);
+    return c != 0 ? c : (a.received ?? far).compareTo(b.received ?? far);
   }
-  int asc(PaymentEntry a, PaymentEntry b) =>
-      (a.day ?? today).compareTo(b.day ?? today);
-  upcoming.sort(asc);
-  recent.sort((a, b) => asc(b, a));
-  archive.sort((a, b) => asc(b, a));
-  return (upcoming: upcoming, recent: recent, archive: archive);
+
+  int newest(PaymentEntry a, PaymentEntry b) =>
+      (b.day ?? today).compareTo(a.day ?? today);
+  open.sort(byDue);
+  done.sort(newest);
+  archive.sort(newest);
+  return (open: open, done: done, archive: archive);
 }
 
-/// Wie viele Zahlungen Aufmerksamkeit brauchen – die Zahl am Reiter
-/// „Zahlungen“ (Wunsch 05.12.26): kommende und letzte drei Monate, weder
-/// bestätigt noch als bezahlt markiert; je Gruppe abzüglich der
-/// Bestätigungen, die zu ihr passen.
-int paymentsNeedingAttention(List<PaymentEntry> all, DateTime now) {
-  final s = splitPayments(all, now);
-  // Ist eine Zeile der Zahlung markiert oder bestätigt (z. B. die
-  // Aufforderung), zählt auch ihre Erinnerung nicht – wie „Heute“
-  // (possiblyOpenPayments; Nachprüfung 05.12.26).
-  final settled = {
-    for (final e in all)
-      if (e.paidOn != null || e.confirmedOn != null) e._payment,
-  };
-  final single = <String>{};
+/// Zahlungen (paymentKey bzw. Adresse|Mail), von denen eine Zeile markiert
+/// oder bestätigt ist – dann zählt auch ihre Erinnerung als erledigt, wie
+/// auf „Heute“ (possiblyOpenPayments; Nachprüfung 05.12.26).
+Set<String> _settled(List<PaymentEntry> all) => {
+  for (final e in all)
+    if (e.paidOn != null || e.confirmedOn != null) e._payment,
+};
+
+/// Je Gruppe: wie viele Zahlungen noch ohne Bestätigung sind – fehlende
+/// Bestätigungen, höchstens so viele, wie Zahlungen der Gruppe nicht selbst
+/// markiert sind.
+Map<String, int> _groupsMissing(List<PaymentEntry> all, Set<String> settled) {
   final groups = <String, (Set<String>, int, int)>{};
-  for (final e in [...s.upcoming, ...s.recent]) {
-    if (settled.contains(e._payment)) continue;
+  for (final e in all) {
     final g = e.groupKey;
-    if (g == null) {
-      single.add(e._payment);
-    } else {
-      final (keys, size, conf) =
-          groups[g] ?? (<String>{}, e.groupSize, e.groupConfirmed);
-      groups[g] = (keys..add(e._payment), size, conf);
+    if (g == null) continue;
+    final (keys, size, conf) =
+        groups[g] ?? (<String>{}, e.groupSize, e.groupConfirmed);
+    if (!settled.contains(e._payment)) keys.add(e._payment);
+    groups[g] = (keys, size, conf);
+  }
+  return {
+    for (final MapEntry(key: g, value: (keys, size, conf)) in groups.entries)
+      // Ältere Einträge ohne groupSize (Entwürfe): Zeilen zählen.
+      g: ((size > 0 ? size : keys.length) - conf).clamp(0, keys.length).toInt(),
+  };
+}
+
+/// Wie viele Zahlungen ohne Bestätigung der Schule und ohne eigene Marke
+/// sind – dieselben wie unter „Ohne Bestätigung“ und auf „Heute“, gezählt
+/// als Zahlungen, nicht Zeilen: je Gruppe die fehlenden Bestätigungen.
+int paymentsNeedingAttention(List<PaymentEntry> all, DateTime now) {
+  final settled = _settled(all);
+  final single = <String>{
+    for (final e in all)
+      if (e.groupKey == null && !settled.contains(e._payment)) e._payment,
+  };
+  return single.length +
+      _groupsMissing(all, settled).values.fold<int>(0, (a, n) => a + n);
+}
+
+/// Zeile unter „Zahlungen“ in „Mehr“ (Entwurf 09.12.26): „2 ohne
+/// Bestätigung · 3 bestätigt“, dazu „· 1 als bezahlt markiert“, wenn man
+/// selbst markiert hat (das ist keine Bestätigung der Schule). Gezählt
+/// werden Zahlungen aller erkannten Aufforderungen (bis zu paymentKeepDays).
+String paymentsSummary(ForkL10n t, List<PaymentEntry> all, DateTime now) {
+  final open = paymentsNeedingAttention(all, now);
+  final confirmed = <String>{};
+  final marked = <String>{};
+  final groups = <String, int>{};
+  for (final e in all) {
+    if (e.confirmedOn != null) {
+      confirmed.add(e._payment);
+    } else if (e.paidOn != null) {
+      marked.add(e._payment);
     }
+    if (e.groupKey case final g?) groups[g] = e.groupConfirmed;
   }
-  var n = single.length;
-  for (final (keys, size, conf) in groups.values) {
-    // Nicht mehr als Zahlungen der Gruppe ohne eigene Marke sichtbar sind.
-    n += (size - conf).clamp(0, keys.length);
-  }
-  return n;
+  marked.removeAll(confirmed);
+  final nConfirmed =
+      confirmed.length + groups.values.fold<int>(0, (a, n) => a + n);
+  final parts = [
+    if (open > 0) t.payMoreOpen(open),
+    if (nConfirmed > 0) t.payMoreConfirmed(nConfirmed),
+    if (marked.isNotEmpty) t.payMoreMarked(marked.length),
+  ];
+  return parts.isEmpty ? t.payMoreNone : parts.join(' · ');
 }
 
 /// „Zahlungen“: alle erkannten Zahlungsaufforderungen der Elternadressen
@@ -171,7 +219,6 @@ class PaymentsPage extends StatefulWidget {
     required this.now,
     this.onOpen,
     this.archiveOpen = false,
-    this.embedded = false,
   });
 
   final List<PaymentEntry> entries;
@@ -180,9 +227,6 @@ class PaymentsPage extends StatefulWidget {
 
   /// Für Entwürfe/Tests: Archiv aufgeklappt starten.
   final bool archiveOpen;
-
-  /// Als Reiter in Post (ohne eigene Kopfzeile).
-  final bool embedded;
 
   @override
   State<PaymentsPage> createState() => _PaymentsPageState();
@@ -264,25 +308,15 @@ class _PaymentsPageState extends State<PaymentsPage> {
     }
 
     final list = ListView(
-      padding: EdgeInsets.fromLTRB(
-        Sp.page,
-        widget.embedded ? Sp.m : 0,
-        Sp.page,
-        // Als Reiter über der schwebenden Leiste (Scaffold extendBody).
-        Sp.xl + (widget.embedded ? MediaQuery.paddingOf(context).bottom : 0),
-      ),
+      padding: const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, Sp.xl),
       children: [
         Text(t.payOverviewNote, style: k.meta),
-        if (s.upcoming.isEmpty && s.recent.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: Sp.l),
-            child: Text(t.payOverviewEmpty, style: k.body),
-          ),
-        if (s.upcoming.isNotEmpty) ...[
-          caption(t.payUpcoming),
-          ...rows(s.upcoming),
-        ],
-        if (s.recent.isNotEmpty) ...[caption(t.payRecent), ...rows(s.recent)],
+        caption(t.payOpen),
+        if (s.open.isEmpty)
+          Text(t.payOverviewEmpty, style: k.body)
+        else
+          ...rows(s.open),
+        if (s.done.isNotEmpty) ...[caption(t.payDone), ...rows(s.done)],
         if (s.archive.isNotEmpty) ...[
           const SizedBox(height: Sp.l),
           Material(
@@ -306,7 +340,6 @@ class _PaymentsPageState extends State<PaymentsPage> {
         ],
       ],
     );
-    if (widget.embedded) return list;
     return Scaffold(
       backgroundColor: k.p.bg,
       appBar: AppBar(

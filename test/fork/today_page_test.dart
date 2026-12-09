@@ -163,6 +163,81 @@ void main() {
     }
   }
 
+  testWidgets('Zahlung: eigene Gruppe über HEUTE, Antippen öffnet Übersicht', (
+    t,
+  ) async {
+    final opened = <String>[];
+    final now = DateTime(2026, 12, 9, 10);
+    await _pixel(t);
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: ForkL10n.localizationsDelegates,
+        supportedLocales: ForkL10n.supportedLocales,
+        locale: const Locale('de'),
+        home: Scaffold(
+          body: TodayPage(
+            onOpenPayments: (c) => opened.add(c.firstName),
+            data: FamilyToday(
+              now: now,
+              week: const [],
+              kids: [
+                ChildToday(
+                  firstName: 'Lena',
+                  school: 'Musterschule',
+                  className: '7b',
+                  colorIndex: 0,
+                  lessons: const [
+                    DayLesson(
+                      slot: '3.',
+                      subject: 'Mathe',
+                      start: '09:50',
+                      end: '10:35',
+                    ),
+                    DayLesson(
+                      slot: '5.',
+                      subject: 'Englisch',
+                      start: '11:40',
+                      end: '12:25',
+                    ),
+                  ],
+                  changes: [
+                    ChangeItem(
+                      day: DateTime(2026, 12, 9),
+                      slot: '5.',
+                      subject: 'Englisch',
+                      kind: ChangeKind.substitution,
+                    ),
+                  ],
+                  payments: [
+                    OpenPayment(
+                      title: 'Skifahrt',
+                      cents: 28000,
+                      due: DateTime(2026, 12, 1),
+                      address: 'a',
+                      id: '1',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.text('ZAHLUNG'), findsOneWidget);
+    expect(find.text('HEUTE'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text('ZAHLUNG')).dy,
+      lessThan(t.getTopLeft(find.text('HEUTE')).dy),
+    );
+    final line = find.textContaining('Frist war', findRichText: true);
+    expect(line, findsOneWidget);
+    await t.tap(line);
+    expect(opened, ['Lena']);
+  });
+
   testWidgets('Krankmeldung nur bei Schule mit Modul', (t) async {
     await _pixel(t);
     await t.pumpWidget(_app(b: Brightness.dark));

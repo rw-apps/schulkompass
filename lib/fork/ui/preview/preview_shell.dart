@@ -49,7 +49,11 @@ import '../today/today_page.dart';
 import 'demo_courses.dart';
 import 'demo_family.dart';
 import 'demo_plan.dart';
+import '../../mail/mail_access.dart' show mailStoreIn;
+import '../../mail/payment_request.dart' show paymentRevision;
 import '../messages/messages_request.dart';
+import '../messages/payments_page.dart' show paymentsSummary;
+import '../messages/payments_route.dart' show livePaymentEntries, openPayments;
 import '../../portal_extras.dart' show electionModule;
 
 /// Bereiche der Leiste (Konzept 17.10.26, Variante A): jedes Ding hat genau
@@ -178,18 +182,31 @@ class _PreviewShellState extends State<PreviewShell> {
       case WidgetTarget.today:
         _navKeys[ShellTab.today]!.currentState?.popUntil((r) => r.isFirst);
         _select(ShellTab.today);
-      case WidgetTarget.messages || WidgetTarget.payments:
-        // Sammelmeldung nur mit neuen Nachrichten bzw. Zahlungsfristen
-        // (summary.dart, summaryLaunch; Rückmeldung/Wunsch 08.12.26).
+      case WidgetTarget.messages:
+        // Sammelmeldung nur mit neuen Nachrichten (summary.dart,
+        // summaryLaunch; Rückmeldung 08.12.26).
         _navKeys[ShellTab.messages]!.currentState?.popUntil((r) => r.isFirst);
         _select(ShellTab.messages);
         // Erst nach dem nächsten Bild: Die Kindwahl „Alle“ (widget_launch.dart)
         // baut die Liste neu auf; früher gesetzt, nähme die alte Liste des
-        // einen Kindes den Auftrag und die neue öffnete „Nachrichten“ statt
-        // „Zahlungen“ (Nachprüfung 08.12.26).
-        final tab = l.target == WidgetTarget.payments ? 1 : 0;
+        // einen Kindes den Auftrag (Nachprüfung 08.12.26).
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) messagesRequest.value = tab;
+          if (mounted) messagesRequest.value = true;
+        });
+      case WidgetTarget.payments:
+        // Sammelmeldung nur mit Zahlungen: gleich die Übersicht, unter
+        // „Mehr“ wie der Eintrag dort (Abnahme 09.12.26: der Reiter
+        // „Zahlungen“ in „Post“ entfiel). Alle Kinder der Familie – die
+        // Übersicht nennt je Zahlung das Kind. Nach dem nächsten Bild wie
+        // beim Dateispeicher: Ein noch nie geöffneter Reiter baut seinen
+        // Navigator erst jetzt (_visited).
+        final members = FamilyData.of(context);
+        _navKeys[ShellTab.more]!.currentState?.popUntil((r) => r.isFirst);
+        _select(ShellTab.more);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final nav = _navKeys[ShellTab.more]!.currentState;
+          if (!mounted || nav == null) return;
+          openPayments(nav.context, members);
         });
       case WidgetTarget.election:
         // „Wahl offen“ (notify_task.dart _electionNews, Wunsch 08.12.26):
@@ -413,7 +430,26 @@ class _PreviewShellState extends State<PreviewShell> {
   List<MoreEntry> _liveEntries(BuildContext context, LiveSnapshot? s) {
     if (s == null) return const [];
     final t = context.t;
+    final store = mailStoreIn(context);
+    final family = _familyOr(context, s);
     return [
+      // „Zahlungen“ ganz oben (Abnahme 09.12.26): ein fester Ort, den auch
+      // Eltern finden, die die App selten öffnen – mit Stand („2 ohne
+      // Bestätigung · 3 bestätigt“) und allen früheren Zahlungen. Sobald
+      // eine Elternadresse verbunden ist (MailStore.takesPayments), auch
+      // ohne erkannte Zahlung: Dann sagt die Zeile „Noch keine Zahlung
+      // erkannt“. Alle Kinder, nicht nur das gewählte – wie auf „Heute“.
+      if (store.accounts().any((a) => store.takesPayments(a.address)))
+        MoreEntry(
+          icon: Icons.euro_symbol,
+          label: t.payOverviewTitle,
+          detail: paymentsSummary(
+            t,
+            livePaymentEntries(t, store, family),
+            DateTime.now(),
+          ),
+          onTap: () => openPayments(context, family),
+        ),
       if (s.offers('abwesenheitsmeldung.php'))
         MoreEntry(
           icon: Icons.thermostat,
@@ -507,8 +543,11 @@ class _PreviewShellState extends State<PreviewShell> {
         child: const LiveMessagesPage(),
       ),
       ShellTab.more => FamilySwitch(
-        child: Builder(
-          builder: (c) => MorePage(
+        // Neu aufbauen bei neuer Zahlung, Bestätigung oder Marke: die Zeile
+        // „Zahlungen“ nennt den Stand (paymentRevision, payment_request.dart).
+        child: ValueListenableBuilder<int>(
+          valueListenable: paymentRevision,
+          builder: (c, _, _) => MorePage(
             entries: _liveEntries(c, LiveData.of(c)),
             sections: _schoolSections(c, LiveData.of(c)),
           ),

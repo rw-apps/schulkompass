@@ -501,8 +501,13 @@ void main() {
     },
   );
 
-  test('Übersicht: kommend, letzte 3 Monate, Archiv (bezahlt/alt)', () {
-    PaymentEntry e(String id, DateTime? due, {DateTime? paid}) => PaymentEntry(
+  test('Übersicht: ohne Bestätigung oben, erledigt, Archiv', () {
+    PaymentEntry e(
+      String id,
+      DateTime? due, {
+      DateTime? paid,
+      DateTime? confirmed,
+    }) => PaymentEntry(
       title: id,
       cents: 100,
       due: due,
@@ -510,6 +515,7 @@ void main() {
       kidName: null,
       kidColor: 0,
       paidOn: paid,
+      confirmedOn: confirmed,
       address: 'a',
       id: id,
     );
@@ -519,17 +525,105 @@ void main() {
       e('bald', DateTime(2027, 1, 15)),
       e('heute', DateTime(2027, 1, 12)),
       e('vorbei', DateTime(2026, 12, 1)),
-      e('bezahlt', DateTime(2027, 1, 20), paid: DateTime(2027, 1, 10)),
+      // Älter als 3 Monate, aber nie bestätigt: bleibt oben.
       e('alt', DateTime(2026, 9, 30)),
       e('ohneFrist', null),
+      e('bezahlt', DateTime(2027, 1, 20), paid: DateTime(2027, 1, 10)),
+      e(
+        'bestaetigt',
+        DateTime(2026, 12, 20),
+        confirmed: DateTime(2026, 12, 18),
+      ),
+      e(
+        'altBestaetigt',
+        DateTime(2026, 8, 1),
+        confirmed: DateTime(2026, 7, 30),
+      ),
     ], now);
-    expect(s.upcoming.map((x) => x.id), ['heute', 'bald', 'spaeter']);
-    expect(s.recent.map((x) => x.id), ['vorbei']);
-    expect(s.archive.map((x) => x.id).toSet(), {'bezahlt', 'alt', 'ohneFrist'});
+    expect(s.open.map((x) => x.id), [
+      'alt',
+      'vorbei',
+      'heute',
+      'bald',
+      'spaeter',
+      'ohneFrist',
+    ]);
+    expect(s.done.map((x) => x.id), ['bezahlt', 'bestaetigt']);
+    expect(s.archive.map((x) => x.id), ['altBestaetigt']);
+  });
+
+  test('Übersicht: Gruppe und Erinnerung wie auf Heute', () {
+    PaymentEntry e(
+      String id, {
+      String? group,
+      int conf = 0,
+      String? key,
+      DateTime? paid,
+    }) => PaymentEntry(
+      title: id,
+      cents: 1200,
+      due: DateTime(2027, 1, 5),
+      received: DateTime(2026, 12, 1),
+      kidName: null,
+      kidColor: 0,
+      paidOn: paid,
+      address: 'a',
+      id: id,
+      groupKey: group,
+      groupSize: group == null ? 0 : 2,
+      groupConfirmed: conf,
+      paymentKey: key,
+    );
+    final now = DateTime(2027, 1, 12, 9);
+    // 1 von 2 bestätigt: beide Zeilen oben, gezählt wird eine Zahlung.
+    final half = [e('g1', group: 'g', conf: 1), e('g2', group: 'g', conf: 1)];
+    expect(splitPayments(half, now).open.length, 2);
+    expect(paymentsNeedingAttention(half, now), 1);
+    // 2 von 2 bestätigt: erledigt.
+    final full = [e('g1', group: 'g', conf: 2), e('g2', group: 'g', conf: 2)];
+    expect(splitPayments(full, now).open, isEmpty);
+    expect(splitPayments(full, now).done.length, 2);
+    // Aufforderung markiert: ihre Erinnerung gilt mit.
+    final reminder = [
+      e('auf', key: 'p', paid: DateTime(2027, 1, 2)),
+      e('erinnerung', key: 'p'),
+    ];
+    expect(splitPayments(reminder, now).open, isEmpty);
+    expect(paymentsNeedingAttention(reminder, now), 0);
+  });
+
+  test('Mehr: Stand der Zahlungen in einer Zeile', () {
+    PaymentEntry e(String id, {DateTime? paid, DateTime? confirmed}) =>
+        PaymentEntry(
+          title: id,
+          cents: 100,
+          due: DateTime(2027, 1, 5),
+          received: null,
+          kidName: null,
+          kidColor: 0,
+          paidOn: paid,
+          confirmedOn: confirmed,
+          address: 'a',
+          id: id,
+        );
+    final now = DateTime(2027, 1, 12, 9);
+    final d = DateTime(2027, 1, 2);
+    expect(paymentsSummary(de, const [], now), 'Noch keine Zahlung erkannt');
+    expect(
+      paymentsSummary(de, [
+        e('1'),
+        e('2'),
+        e('3', confirmed: d),
+        e('4', confirmed: d),
+        e('5', confirmed: d, paid: d),
+        e('6', paid: d),
+      ], now),
+      '2 ohne Bestätigung · 3 bestätigt · 1 als bezahlt markiert',
+    );
   });
 
   test(
-    'Heute: nur Fristen der nächsten 14 Tage, nicht bezahlt, eigene Adresse',
+    'Heute: ohne Bestätigung und Marke, auch nach der Frist, eigene Adresse',
     () async {
       final s = memSettings();
       final store = MailStore(s, secrets: MemorySecretStore());
@@ -537,27 +631,31 @@ void main() {
       await store.link(2, 'b@example.org', 'rt');
       final reg = PaymentRegister(s);
       final now = DateTime(2027, 1, 12, 9);
-      void put(String addr, String id, DateTime due) => reg.put(
+      void put(String addr, String id, DateTime? due) => reg.put(
         addr,
         id,
         linked: true,
         items: [PaymentItem(id, 100)],
         cents: 100,
         due: due,
-        received: null,
+        received: DateTime(2027, 1, 2),
         now: now,
       );
       put('a@example.org', 'heute', DateTime(2027, 1, 12));
-      put('a@example.org', 'in14', DateTime(2027, 1, 26));
-      put('a@example.org', 'in15', DateTime(2027, 1, 27));
+      put('a@example.org', 'spaet', DateTime(2027, 3, 1));
       put('a@example.org', 'gestern', DateTime(2027, 1, 11));
+      put('a@example.org', 'ohneFrist', null);
       put('a@example.org', 'bezahlt', DateTime(2027, 1, 13));
       put('b@example.org', 'anderes', DateTime(2027, 1, 13));
       PaymentMarks(s).mark('a@example.org', 'bezahlt', now);
-      expect(todayPayments(store, 1, now).map((p) => p.id).toSet(), {
+      final got = todayPayments(store, 1, now);
+      expect(got.map((p) => p.id).toSet(), {
         'heute',
-        'in14',
+        'spaet',
+        'gestern',
+        'ohneFrist',
       });
+      expect(got.firstWhere((p) => p.id == 'ohneFrist').due, isNull);
     },
   );
 
@@ -609,6 +707,36 @@ void main() {
     expect(two.subject, '2 Zahlungen · 17,00 €');
     expect(two.what, startsWith('nächste bis '));
     expect(two.what, contains('19.1.'));
+    // Nach der Frist (Abnahme 09.12.26): sachlich „Frist war …“.
+    OpenPayment p(String id, DateTime? due) =>
+        OpenPayment(title: id, cents: 100, due: due, address: 'a', id: id);
+    String what(List<OpenPayment> l) => kidHints(
+      kid(l),
+      now,
+      de,
+    ).where((h) => h.kind == HintKind.payment).single.what;
+    expect(what([p('a', DateTime(2027, 1, 5))]), startsWith('Frist war '));
+    expect(
+      what([p('a', DateTime(2027, 1, 20)), p('b', DateTime(2027, 1, 5))]),
+      startsWith('erste Frist war '),
+    );
+    expect(what([p('a', null)]), 'ohne Frist');
+    expect(
+      what([p('a', null), p('b', DateTime(2027, 1, 20))]),
+      startsWith('nächste bis '),
+    );
+    // Eigene Gruppe „ZAHLUNG“ vor „HEUTE“ (groupHints).
+    final groups = groupHints([
+      KidHint(
+        kind: HintKind.substitution,
+        title: 'x',
+        subject: 'x',
+        what: 'x',
+        day: DateTime(2027, 1, 12),
+      ),
+      one,
+    ], DateTime(2027, 1, 12));
+    expect(groups.map((g) => g.payments), [true, false]);
     for (final h in [one, two]) {
       expect(h.title.toLowerCase(), isNot(contains('offen')));
     }
@@ -682,7 +810,8 @@ void main() {
     },
   );
 
-  testWidgets('Übersicht: Archiv zu, aufklappen zeigt bezahlte', (t) async {
+  testWidgets('Übersicht: ohne Bestätigung oben, erledigte sichtbar, '
+      'Archiv zu', (t) async {
     await t.pumpWidget(
       MaterialApp(
         localizationsDelegates: ForkL10n.localizationsDelegates,
@@ -714,17 +843,37 @@ void main() {
               address: 'b',
               id: '2',
             ),
+            PaymentEntry(
+              title: 'Wandertag 2026',
+              cents: 900,
+              due: DateTime(2026, 6, 20),
+              received: null,
+              kidName: 'Tim',
+              kidColor: 1,
+              paidOn: null,
+              confirmedOn: DateTime(2026, 6, 18),
+              address: 'b',
+              id: '3',
+            ),
           ],
         ),
       ),
     );
+    expect(find.text('OHNE BESTÄTIGUNG'), findsOneWidget);
+    expect(find.text('BESTÄTIGT ODER MARKIERT'), findsOneWidget);
     expect(find.text('Skifahrt'), findsOneWidget);
-    expect(find.text('Wandertag'), findsNothing);
+    // Markiert, Frist in den letzten 3 Monaten: sichtbar, nicht im Archiv.
+    expect(find.text('Wandertag'), findsOneWidget);
+    expect(find.text('Als bezahlt markiert'), findsOneWidget);
+    expect(
+      t.getTopLeft(find.text('Skifahrt')).dy,
+      lessThan(t.getTopLeft(find.text('Wandertag')).dy),
+    );
+    expect(find.text('Wandertag 2026'), findsNothing);
     expect(find.text('Archiv · 1'), findsOneWidget);
     await t.tap(find.text('Archiv · 1'));
     await t.pumpAndSettle();
-    expect(find.text('Wandertag'), findsOneWidget);
-    expect(find.text('Als bezahlt markiert'), findsOneWidget);
+    expect(find.text('Wandertag 2026'), findsOneWidget);
     expect(find.textContaining('ffen'), findsNothing);
   });
 }

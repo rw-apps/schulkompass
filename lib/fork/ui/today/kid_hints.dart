@@ -397,27 +397,45 @@ List<KidHint> kidHints(
       ),
     );
   }
-  // Zahlungen (Wunsch 04.12.26): eine neutrale Zeile je Kind für Fristen
-  // der nächsten Tage, Antippen öffnet die Übersicht „Zahlungen“. Ohne Tag
-  // wie das Guthaben. Grau: keine Planänderung (Farbregel _HintLine).
-  // Kein „offen“/„Frist vorbei“: Die App sieht das Konto nicht, wer schon
-  // überwiesen hat, soll nicht zum zweiten Mal gedrängt werden.
+  // Zahlungen (Wunsch 04.12.26, Abnahme 09.12.26): eine neutrale Zeile je
+  // Kind ab dem Eingang der Aufforderung bis zur Eingangsbestätigung der
+  // Schule oder zur eigenen Marke (payments_route.dart todayPayments), auch
+  // nach der Frist. Antippen öffnet die Übersicht „Zahlungen“. Ohne Tag;
+  // groupHints stellt sie als eigene Gruppe „ZAHLUNG“ über „HEUTE“.
+  // Grau: keine Planänderung (Farbregel _HintLine). Kein „offen“, nach der
+  // Frist sachlich „Frist war …“: Die App sieht das Konto nicht, wer schon
+  // überwiesen hat, soll nicht als säumig dastehen.
   if (kid.payments.isNotEmpty) {
-    final list = [...kid.payments]..sort((a, b) => a.due.compareTo(b.due));
+    // Früheste Frist zuerst (überfällige also vorn), ohne Frist zuletzt
+    // nach Eingang der Mail.
+    final far = DateTime(9999);
+    final list = [...kid.payments]
+      ..sort((a, b) {
+        final c = (a.due ?? far).compareTo(b.due ?? far);
+        return c != 0 ? c : (a.received ?? far).compareTo(b.received ?? far);
+      });
     final sum = list.fold(0, (a, p) => a + p.cents);
-    final date = formatDate(t, t.dateShort, list.first.due);
     final one = list.first;
     final subject = list.length == 1
         ? '${paymentTitle(t, [for (final l in one.labels) PaymentItem(l, 0)])} · ${formatCents(sum)} €'
         : t.payHintMany(list.length, formatCents(sum));
-    final what = list.length == 1 ? t.payDueUntil(date) : t.payHintNext(date);
+    final String what;
+    if (one.due case final due?) {
+      final date = formatDate(t, t.dateShort, due);
+      final past = due.isBefore(DateTime(now.year, now.month, now.day));
+      what = list.length == 1
+          ? (past ? t.payDueWas(date) : t.payDueUntil(date))
+          : (past ? t.payHintFirstWas(date) : t.payHintNext(date));
+    } else {
+      what = t.payNoDue;
+    }
     out.add(
       KidHint(
         kind: HintKind.payment,
         title: '$subject $what',
         subject: subject,
         what: what,
-        payment: list.first,
+        payment: one,
       ),
     );
   }
@@ -499,7 +517,13 @@ List<KidHint> kidHints(
 
 /// Hinweise eines Tages auf der Karte ([groupHints]).
 class HintGroup {
-  const HintGroup(this.day, this.hints);
+  const HintGroup(this.day, this.hints, {this.payments = false});
+
+  /// Zahlungen: eigene Gruppe ganz oben, Kopf „ZAHLUNG“ statt eines Tages
+  /// (KidCard). Ursache (Rückmeldung 09.12.26): Unter „HEUTE“ las sich
+  /// „Skifahrt · 280,00 €“, als müsse heute überwiesen werden oder sei
+  /// heute eingegangen. [day] ist dann der Tag der Karte (ohne Bedeutung).
+  final bool payments;
 
   /// Tag ohne Uhrzeit.
   final DateTime day;
@@ -507,7 +531,9 @@ class HintGroup {
 }
 
 /// Hinweise je Tag, Tage aufsteigend, innerhalb eines Tages in der
-/// Reihenfolge von [kidHints]. Hinweise ohne Tag (Guthaben) stehen beim Tag
+/// Reihenfolge von [kidHints]. Zahlungen stehen davor in einer eigenen
+/// Gruppe ([HintGroup.payments]). Übrige Hinweise ohne Tag (Guthaben – es
+/// betrifft die Bestellung des Tages) stehen beim Tag
 /// [home] – dem, den die Karte zeigt (heute bzw. nach Schulschluss der
 /// nächste Schultag, KidCard).
 ///
@@ -517,11 +543,19 @@ class HintGroup {
 List<HintGroup> groupHints(List<KidHint> hints, DateTime home) {
   DateTime key(DateTime d) => DateTime(d.year, d.month, d.day);
   final byDay = <DateTime, List<KidHint>>{};
+  final pay = <KidHint>[];
   for (final h in hints) {
+    if (h.kind == HintKind.payment && h.day == null) {
+      pay.add(h);
+      continue;
+    }
     byDay.putIfAbsent(key(h.day ?? home), () => []).add(h);
   }
   final days = byDay.keys.toList()..sort();
-  return [for (final d in days) HintGroup(d, byDay[d]!)];
+  return [
+    if (pay.isNotEmpty) HintGroup(key(home), pay, payments: true),
+    for (final d in days) HintGroup(d, byDay[d]!),
+  ];
 }
 
 /// Kopf einer Gruppe: „HEUTE“, sonst „MONTAG, 2. NOV.“ (hintsDayCaption der

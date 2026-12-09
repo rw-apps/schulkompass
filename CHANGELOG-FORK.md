@@ -1,5 +1,12 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9547** – Zahlungen leichter finden
+
+- „Zahlungen“ steht ganz oben unter „Mehr“, sobald eine Elternadresse verbunden ist, mit dem Stand in einer Zeile („2 ohne Bestätigung · 3 bestätigt“). Die Übersicht zeigt oben alle Zahlungen ohne Eingangsbestätigung der Schule, überfällige zuerst, darunter bestätigte und selbst markierte; ältere stehen im Archiv.
+- Auf „Heute“ steht eine Zahlung jetzt vom Eingang der Aufforderung an, bis die Schule den Eingang bestätigt oder du sie als bezahlt markierst – auch nach der Frist („Frist war Di 1.12.“). Sie steht als eigener Kasten „Zahlung“ über „Heute“, damit sie nicht wie heute fällig aussieht.
+- „Als bezahlt markieren“ fragt nach, solange die Schule den Eingang nicht bestätigt hat.
+- Der Reiter „Zahlungen“ in „Post“ entfällt; ein Tipp auf eine Meldung nur mit Zahlungen öffnet die Übersicht direkt.
+
 **4.1.0+9546** – E-Mail der Schule: einfacher, ohne eigenen Server
 
 - „Elternadresse verbinden“ steht jetzt bei jedem Eltern- und Schülerkonto. Nach der Anmeldung bei Microsoft zeigt die App nur noch: Anmeldung möglich, Freigabe fehlt oder Adresse nicht nutzbar. Fehlt die Freigabe, lassen sich die Infos für die Schule mit einem Tipp weitergeben.
