@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9548** – Alte Zahlungen beim Verbinden gleich ins Archiv
+
+- Beim ersten Verbinden einer Elternadresse holt die App auch frühere Zahlungsaufforderungen. Was damals schon bestätigt war oder dessen Frist mehr als 4 Wochen zurückliegt (ohne Frist: der Eingang), steht jetzt gleich im Archiv mit „vor dem Verbinden eingegangen“ – nicht auf „Heute“ und nicht unter „Ohne Bestätigung“. Erinnert die Schule danach an eine solche Zahlung, steht sie wieder auf „Heute“.
+- Für schon verbundene Adressen gilt der erste Start mit dieser Version als Verbinden.
+
 **4.1.0+9547** – Zahlungen leichter finden
 
 - „Zahlungen“ steht ganz oben unter „Mehr“, sobald eine Elternadresse verbunden ist, mit dem Stand in einer Zeile („2 ohne Bestätigung · 3 bestätigt“). Die Übersicht zeigt oben alle Zahlungen ohne Eingangsbestätigung der Schule, überfällige zuerst, darunter bestätigte und selbst markierte; ältere stehen im Archiv.

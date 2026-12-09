@@ -314,17 +314,21 @@ List<SummaryItem> dueSoonSummaryItems({
 /// die Liste nach. Grenze: Läuft nur für Konten, deren
 /// Nachrichten-Benachrichtigungen an sind (forkMailSummary bricht sonst
 /// vorher ab); dann füllt sich die Liste nur über „Nachrichten“.
-Future<void> syncPayments(MailStore store, MailGraph graph, String address) =>
-    // Schuladresse eines Schülerkontos: keine Zahlungssuche
-    // (MailStore.takesPayments, Entwurf 08.12.26) – spart die Abfragen.
-    !store.takesPayments(address)
-    ? Future<void>.value()
-    // Gleichzeitig: Beide zusammen bleiben im Zeitlimit [perAddress] (iOS
-    // gibt dem Hintergrundabruf 30 s).
-    : Future.wait([
-        _syncRequests(store, graph, address),
-        _syncReceipts(store, graph, address),
-      ]);
+Future<void> syncPayments(MailStore store, MailGraph graph, String address) {
+  // Schuladresse eines Schülerkontos: keine Zahlungssuche
+  // (MailStore.takesPayments, Entwurf 08.12.26) – spart die Abfragen.
+  if (!store.takesPayments(address)) return Future<void>.value();
+  // Tag des Verbindens vor dem ersten Eintrag festhalten: Für eine schon
+  // vor 9548 verbundene Adresse ist das der erste Abgleich mit der neuen
+  // Version (PaymentSince, Altfälle).
+  PaymentSince(store.settings).ensure([address], DateTime.now());
+  // Gleichzeitig: Beide zusammen bleiben im Zeitlimit [perAddress] (iOS
+  // gibt dem Hintergrundabruf 30 s).
+  return Future.wait([
+    _syncRequests(store, graph, address),
+    _syncReceipts(store, graph, address),
+  ]);
+}
 
 Future<void> _syncRequests(
   MailStore store,

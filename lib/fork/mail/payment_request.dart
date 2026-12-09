@@ -445,6 +445,116 @@ class PaymentMarks {
   }
 }
 
+// ---- Altfälle beim ersten Verbinden ---------------------------------------
+
+const paymentSinceKey = 'fork-mail/payment-since';
+
+/// Wie lange eine Frist (ohne Frist: der Eingang) vor dem Verbinden
+/// zurückliegen darf und trotzdem noch als möglicherweise offen gilt
+/// (Abnahme 09.12.26: 4 Wochen – in dieser Zeit erinnern Schulen meist).
+const paymentLegacyDays = 28;
+
+/// Seit wann eine Adresse verbunden ist – je Adresse ein Tag. Grundlage für
+/// Altfälle ([paymentIsLegacy]). Ursache (Abnahme 09.12.26): Beim ersten
+/// Verbinden holt die Suche bis zu 25 frühere Aufforderungen
+/// (MailGraph.paymentCandidates); längst bezahlte ohne erkannte
+/// Bestätigung (etwa aus der Zeit vor dem Schulmanager) stünden sonst auf
+/// „Heute“ mit „Frist war …“, bis man jede einzeln markiert.
+///
+/// Gesetzt beim Verbinden einer neuen Adresse (MailStore.link), entfernt
+/// beim Trennen. Für Adressen, die schon vor 9548 verbunden waren, setzt
+/// der erste Abruf ([ensure]) den Tag: Für sie gilt der erste Start mit der
+/// neuen Version als Verbinden. Grenze: Wer dort schon länger als 4 Wochen
+/// eine Zahlung schuldig ist, findet sie im Archiv statt auf „Heute“, bis
+/// die Schule erinnert.
+class PaymentSince {
+  const PaymentSince(this.settings);
+  final TypedSettings settings;
+
+  Map<String, String> _all() {
+    try {
+      final raw = settings.getString(paymentSinceKey);
+      final v = raw == null ? null : jsonDecode(raw);
+      if (v is! Map) return {};
+      return {
+        for (final e in v.entries)
+          if (e.key is String && e.value is String)
+            e.key as String: e.value as String,
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  static String _day(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  DateTime? of(String address) => DateTime.tryParse(_all()[address] ?? '');
+
+  /// Tag des Verbindens neu setzen (neue Adresse).
+  void set(String address, DateTime now) {
+    final m = _all()..[address] = _day(now);
+    settings.setString(paymentSinceKey, jsonEncode(m));
+  }
+
+  /// Tage aller [addresses]; fehlende werden auf [now] gesetzt (Umstieg).
+  Map<String, DateTime> ensure(Iterable<String> addresses, DateTime now) {
+    final m = _all();
+    var changed = false;
+    for (final a in addresses) {
+      if (DateTime.tryParse(m[a] ?? '') == null) {
+        m[a] = _day(now);
+        changed = true;
+      }
+    }
+    if (changed) settings.setString(paymentSinceKey, jsonEncode(m));
+    return {for (final e in m.entries) e.key: ?DateTime.tryParse(e.value)};
+  }
+
+  void dropAddress(String address) {
+    final m = _all();
+    if (m.remove(address) == null) return;
+    settings.setString(paymentSinceKey, m.isEmpty ? null : jsonEncode(m));
+  }
+}
+
+/// Altfall (Abnahme 09.12.26): Die Mail lag schon beim Verbinden ([since])
+/// im Postfach (Eingang am Tag des Verbindens oder früher; ohne Eingang
+/// ebenso) und ihre Frist liegt mehr als [paymentLegacyDays] Tage davor –
+/// ohne Frist ihr Eingang. Mit [confirmed] auch jede schon bestätigte Mail
+/// von vorher (Wunsch 09.12.26: bestätigte gleich ins Archiv).
+///
+/// Ein Altfall steht weder auf „Heute“ noch unter „Ohne Bestätigung“,
+/// sondern im Archiv mit „vor dem Verbinden“. Die Zahlung selbst bleibt
+/// erreichbar: Kommt nach dem Verbinden eine Erinnerung oder dieselbe
+/// Forderung erneut, ist diese Mail kein Altfall und steht wieder da.
+/// Grenze: Der Eingang ist nur als Tag gespeichert; eine Mail, die am Tag
+/// des Verbindens nach dem Verbinden kam, gilt als „vorher“ – mit einer
+/// so frischen Frist ist sie dennoch kein Altfall.
+bool paymentIsLegacy(
+  DateTime? due,
+  DateTime? received,
+  DateTime? since, {
+  bool confirmed = false,
+}) {
+  if (since == null) return false;
+  final start = DateTime(since.year, since.month, since.day);
+  if (received != null &&
+      DateTime(received.year, received.month, received.day).isAfter(start)) {
+    return false;
+  }
+  if (confirmed) return true;
+  final limit = DateTime(
+    since.year,
+    since.month,
+    since.day - paymentLegacyDays,
+  );
+  final day = due ?? received;
+  return day != null && day.isBefore(limit);
+}
+
 // ---- Liste der erkannten Zahlungen ---------------------------------------
 
 const paymentRegisterKey = 'fork-mail/payments';

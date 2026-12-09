@@ -223,6 +223,9 @@ class MailStore {
       if (own != null) {
         _store(_stored().hiddenPortals, {...own, FolderSource(a, inboxAlias)});
       }
+      // Ab heute verbunden: frühere Aufforderungen sind Altfälle
+      // (paymentIsLegacy, Abnahme 09.12.26).
+      PaymentSince(settings).set(a, DateTime.now());
     } else {
       list[i] = list[i].copyWith(
         accountIds: {...list[i].accountIds, accountId},
@@ -270,6 +273,7 @@ class MailStore {
     PaymentMarks(settings).dropAddress(address);
     PaymentRegister(settings).dropAddress(address);
     PaymentReceipts(settings).dropAddress(address);
+    PaymentSince(settings).dropAddress(address);
     final st = _stored();
     if (st.folders != null) {
       _store(st.hiddenPortals, {

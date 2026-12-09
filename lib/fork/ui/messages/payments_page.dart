@@ -23,6 +23,7 @@ class PaymentEntry {
     this.groupSize = 0,
     this.groupConfirmedOn,
     this.paymentKey,
+    this.legacy = false,
   });
   final String title;
   final int cents;
@@ -51,6 +52,11 @@ class PaymentEntry {
   /// Kennung der Zahlung (Erinnerung und Aufforderung gleich); null = die
   /// eigene Mail.
   final String? paymentKey;
+
+  /// Altfall: lag schon beim Verbinden im Postfach und ist alt oder schon
+  /// bestätigt (payment_request.dart paymentIsLegacy) – steht im Archiv mit
+  /// „vor dem Verbinden“, zählt nicht unter „Ohne Bestätigung“.
+  final bool legacy;
 
   String get _payment => paymentKey ?? '$address|$id';
 
@@ -107,11 +113,14 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
   // neueste Mail wie possiblyOpenPayments. Die übrigen Mails bleiben in
   // „Post“.
   final one = <String, PaymentEntry>{};
+  // Danach eine Mail von nach dem Verbinden vor einem Altfall.
   int doneRank(PaymentEntry e) => e.confirmedOn != null
-      ? 2
+      ? 3
       : e.paidOn != null
-      ? 1
-      : 0;
+      ? 2
+      : e.legacy
+      ? 0
+      : 1;
   for (final e in all) {
     final cur = one[e._payment];
     if (cur == null ||
@@ -128,7 +137,9 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
   };
   bool isOpen(PaymentEntry e) {
     final g = e.groupKey;
-    return g != null ? openGroups.contains(g) : !settled.contains(e._payment);
+    return g != null
+        ? openGroups.contains(g)
+        : !settled.contains(e._payment) && !e.legacy;
   }
 
   final open = <PaymentEntry>[];
@@ -138,6 +149,8 @@ splitPayments(List<PaymentEntry> all, DateTime now) {
     final d = e.day;
     if (isOpen(e)) {
       open.add(e);
+    } else if (e.legacy) {
+      archive.add(e);
     } else if (d != null && !d.isBefore(limit)) {
       done.add(e);
     } else {
@@ -187,7 +200,7 @@ Map<String, int> _groupsMissing(List<PaymentEntry> all, Set<String> settled) {
     if (g == null) continue;
     final (keys, size, conf) =
         groups[g] ?? (<String>{}, e.groupSize, e.groupConfirmed);
-    if (!settled.contains(e._payment)) keys.add(e._payment);
+    if (!settled.contains(e._payment) && !e.legacy) keys.add(e._payment);
     groups[g] = (keys, size, conf);
   }
   return {
@@ -204,7 +217,8 @@ int paymentsNeedingAttention(List<PaymentEntry> all) {
   final settled = _settled(all);
   final single = <String>{
     for (final e in all)
-      if (e.groupKey == null && !settled.contains(e._payment)) e._payment,
+      if (e.groupKey == null && !settled.contains(e._payment) && !e.legacy)
+        e._payment,
   };
   return single.length +
       _groupsMissing(all, settled).values.fold<int>(0, (a, n) => a + n);
@@ -289,11 +303,17 @@ class _PaymentsPageState extends State<PaymentsPage> {
       short: true,
       confirmedOn: e.confirmedOn,
     );
-    if (s.isNotEmpty) return s;
-    if (e.received case final r?) {
-      return t.payReceived(formatDate(t, t.dateShort, r));
+    final base = s.isNotEmpty
+        ? s
+        : e.received != null
+        ? t.payReceived(formatDate(t, t.dateShort, e.received!))
+        : '';
+    // Altfall ohne Bestätigung und Marke: nicht „bezahlt“ behaupten, nur
+    // sagen, warum er im Archiv steht (paymentIsLegacy).
+    if (e.legacy && e.paidOn == null && e.confirmedOn == null) {
+      return base.isEmpty ? t.payLegacyOnly : t.payLegacy(base);
     }
-    return '';
+    return base;
   }
 
   @override

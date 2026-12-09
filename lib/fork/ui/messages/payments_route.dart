@@ -231,7 +231,8 @@ DateTime? similarPaidOn(
 ///
 /// Grenzen: Eine Schule ohne Eingangsbestätigung per Mail (nur der Satz aus
 /// parsePaymentReceipt wird erkannt) hinterlässt jede Zahlung hier, bis man
-/// sie markiert – höchstens [paymentKeepDays] Tage (PaymentRegister). Eine
+/// sie markiert – höchstens [paymentKeepDays] Tage (PaymentRegister).
+/// Ausgenommen sind Altfälle von vor dem Verbinden (paymentIsLegacy). Eine
 /// gemeinsame Adresse von Geschwistern zählt nur beim ersten zugeordneten
 /// Konto – wie die Benachrichtigung (mail_notify.dart); die Übersicht nennt
 /// beide Namen. Die Benachrichtigung nimmt das erste Konto mit erlaubter
@@ -256,8 +257,20 @@ List<OpenPayment> todayPayments(MailStore store, int accountId, DateTime now) {
     now: now,
     owner: (a) => keys[a] ?? a,
   ).where((r) => addresses.contains(r.address));
+  // Altfälle (paymentIsLegacy, Abnahme 09.12.26) erst hier heraus, nicht
+  // vor possiblyOpenPayments: Dort zählen sie für Bestätigungen, Kopien und
+  // Marken weiter mit. Vertritt eine Erinnerung nach dem Verbinden die
+  // Zahlung (neueste Mail), ist sie kein Altfall und bleibt stehen.
+  // Grenze: Lässt eine Gruppe gerade den Altfall zu, fällt er weg, ohne
+  // dass ein anderes Mitglied nachrückt (eher eine Zeile zu wenig).
+  final since = PaymentSince(
+    store.settings,
+  ).ensure(store.accounts().map((a) => a.address), now);
   return [
-    for (final r in distinctPayments(open, (_) => false))
+    for (final r in distinctPayments(
+      open.where((r) => !paymentIsLegacy(r.due, r.received, since[r.address])),
+      (_) => false,
+    ))
       OpenPayment(
         title: r.firstLabel,
         cents: r.cents,
@@ -295,6 +308,9 @@ List<PaymentEntry> livePaymentEntries(
 
   DateTime? paidOn(RegisteredPayment r) =>
       marks[PaymentMarks.key(r.address, r.id)];
+  final since = PaymentSince(
+    store.settings,
+  ).ensure(store.accounts().map((a) => a.address), now ?? DateTime.now());
   return [
     for (final r in distinctPayments(
       all,
@@ -337,6 +353,12 @@ List<PaymentEntry> livePaymentEntries(
             groupSize: match.groups[key]?.size ?? 0,
             groupConfirmedOn: match.groups[key]?.last,
             paymentKey: match.paymentOf[key],
+            legacy: paymentIsLegacy(
+              r.due,
+              r.received,
+              since[r.address],
+              confirmed: confirmedOn(r) != null,
+            ),
           ),
   ];
 }

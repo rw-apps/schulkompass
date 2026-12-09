@@ -17,7 +17,9 @@ import 'package:lanis/fork_identity.dart';
 // gemeinsam mit mailPublic (fork/mail/mail_access.dart). Am selben Tag
 // (9546) entfiel der Statusdienst wieder und die Schüleradresse kam dazu;
 // weniger Empfänger, kein neues Datum (9544/9545 lief nur auf einem
-// Testgerät). Datum hier und in PRIVACY.md („Stand“) gleich halten.
+// Testgerät). 09.12.26 (9548): eine Zeile mehr in der Tabelle (Tag des
+// Verbindens, nur auf dem Gerät) – kein neuer Empfänger, kein neues Datum.
+// Datum hier und in PRIVACY.md („Stand“) gleich halten.
 const privacyPolicyPublishedAt = '2026-12-08';
 
 /// Canonical privacy policy URL (About + login + gate screen).

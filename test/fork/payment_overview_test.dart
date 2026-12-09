@@ -645,6 +645,10 @@ void main() {
           final store = MailStore(s, secrets: MemorySecretStore());
           await store.link(1, 'a@example.org', 'rt');
           await store.link(1, 'b@example.org', 'rt');
+          // Verbunden vor allen Mails: keine Altfälle (paymentIsLegacy).
+          for (final a in ['a@example.org', 'b@example.org']) {
+            PaymentSince(s).set(a, DateTime(2026, 9, 1));
+          }
           final reg = PaymentRegister(s);
           final now = DateTime(2027, 1, 12, 9);
           for (final (id, due, rec) in [
@@ -696,6 +700,7 @@ void main() {
         received: rec,
         now: now,
       );
+      PaymentSince(s).set('a@example.org', DateTime(2026, 9, 1));
       put('sep', DateTime(2026, 9, 30), DateTime(2026, 9, 10));
       put('okt', DateTime(2026, 10, 30), DateTime(2026, 10, 10));
       PaymentReceipts(s).put(
@@ -710,6 +715,112 @@ void main() {
       put('sep2', DateTime(2026, 9, 30), DateTime(2026, 11, 20));
       final e = livePaymentEntries(de, store, const [], now: now);
       expect(paymentsNeedingAttention(e), todayPayments(store, 1, now).length);
+    });
+  });
+
+  group('Altfälle beim ersten Verbinden (Abnahme 09.12.26)', () {
+    final since = DateTime(2027, 1, 12);
+    test(
+      'paymentIsLegacy: Frist, ohne Frist, bestätigt, nach dem Verbinden',
+      () {
+        bool legacy(DateTime? due, DateTime? rec, {bool confirmed = false}) =>
+            paymentIsLegacy(due, rec, since, confirmed: confirmed);
+        // Frist läuft noch bzw. höchstens 4 Wochen vorbei: weiter offen.
+        expect(legacy(DateTime(2027, 2, 1), DateTime(2027, 1, 2)), isFalse);
+        expect(legacy(DateTime(2026, 12, 15), DateTime(2026, 12, 1)), isFalse);
+        // Genau 28 Tage vorher noch nicht, 29 Tage schon.
+        expect(legacy(DateTime(2026, 12, 15), null), isFalse);
+        expect(legacy(DateTime(2026, 12, 14), null), isTrue);
+        // Ohne Frist zählt der Eingang.
+        expect(legacy(null, DateTime(2026, 12, 20)), isFalse);
+        expect(legacy(null, DateTime(2026, 11, 1)), isTrue);
+        // Schon bestätigt: Archiv, gleich wie alt.
+        expect(
+          legacy(DateTime(2027, 2, 1), DateTime(2027, 1, 5), confirmed: true),
+          isTrue,
+        );
+        // Nach dem Verbinden eingegangen: nie Altfall.
+        expect(legacy(DateTime(2026, 9, 1), DateTime(2027, 1, 13)), isFalse);
+        expect(legacy(null, DateTime(2027, 1, 13), confirmed: true), isFalse);
+        expect(paymentIsLegacy(DateTime(2020, 1, 1), null, null), isFalse);
+      },
+    );
+
+    test(
+      'Heute und Übersicht: alt ins Archiv, Erinnerung danach zählt',
+      () async {
+        final s = memSettings();
+        final store = MailStore(s, secrets: MemorySecretStore());
+        await store.link(1, 'a@example.org', 'rt');
+        PaymentSince(s).set('a@example.org', since);
+        final reg = PaymentRegister(s);
+        final now = DateTime(2027, 1, 20, 9);
+        void put(String id, String label, DateTime? due, DateTime rec) =>
+            reg.put(
+              'a@example.org',
+              id,
+              linked: true,
+              items: [PaymentItem(label, 1500)],
+              cents: 1500,
+              due: due,
+              received: rec,
+              now: now,
+            );
+        put('alt', 'Wandertag', DateTime(2026, 6, 1), DateTime(2026, 5, 10));
+        put('neu', 'Theater', DateTime(2027, 1, 5), DateTime(2026, 12, 20));
+        put('kino', 'Kino', DateTime(2026, 5, 1), DateTime(2026, 4, 10));
+        var e = livePaymentEntries(de, store, const [], now: now);
+        var sp = splitPayments(e, now);
+        expect(sp.open.map((x) => x.id), ['neu']);
+        expect(sp.archive.map((x) => x.id).toSet(), {'alt', 'kino'});
+        expect(paymentsNeedingAttention(e), 1);
+        expect(todayPayments(store, 1, now).map((p) => p.id), ['neu']);
+        // Die Schule erinnert nach dem Verbinden an den Wandertag.
+        reg.put(
+          'a@example.org',
+          'erinnerung',
+          linked: true,
+          items: const [PaymentItem('Wandertag', 1500)],
+          cents: 1500,
+          due: DateTime(2027, 1, 30),
+          received: DateTime(2027, 1, 15),
+          subject: 'Zahlungserinnerung Wandertag',
+          now: now,
+        );
+        e = livePaymentEntries(de, store, const [], now: now);
+        sp = splitPayments(e, now);
+        expect(sp.open.map((x) => x.id).toSet(), {'neu', 'erinnerung'});
+        expect(paymentsNeedingAttention(e), 2);
+        expect(todayPayments(store, 1, now).map((p) => p.id).toSet(), {
+          'neu',
+          'erinnerung',
+        });
+      },
+    );
+
+    test('Umstieg: ohne gespeicherten Tag gilt der erste Abruf', () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      // Wie eine vor 9548 verbundene Adresse: kein Tag gespeichert.
+      PaymentSince(s).dropAddress('a@example.org');
+      expect(PaymentSince(s).of('a@example.org'), isNull);
+      final now = DateTime(2027, 1, 20, 9);
+      PaymentRegister(s).put(
+        'a@example.org',
+        'alt',
+        linked: true,
+        items: const [PaymentItem('Ausflug', 900)],
+        cents: 900,
+        due: DateTime(2026, 10, 1),
+        received: DateTime(2026, 9, 10),
+        now: now,
+      );
+      expect(todayPayments(store, 1, now), isEmpty);
+      expect(PaymentSince(s).of('a@example.org'), DateTime(2027, 1, 20));
+      // Trennen räumt den Tag ab.
+      await store.unlink(1, 'a@example.org');
+      expect(PaymentSince(s).of('a@example.org'), isNull);
     });
   });
 
@@ -975,6 +1086,18 @@ void main() {
               address: 'b',
               id: '3',
             ),
+            PaymentEntry(
+              title: 'Kopiergeld alt',
+              cents: 500,
+              due: DateTime(2026, 5, 1),
+              received: null,
+              kidName: 'Tim',
+              kidColor: 1,
+              paidOn: null,
+              address: 'b',
+              id: '4',
+              legacy: true,
+            ),
           ],
         ),
       ),
@@ -990,10 +1113,17 @@ void main() {
       lessThan(t.getTopLeft(find.text('Wandertag')).dy),
     );
     expect(find.text('Wandertag 2026'), findsNothing);
-    expect(find.text('Archiv · 1'), findsOneWidget);
-    await t.tap(find.text('Archiv · 1'));
+    // Altfall: nicht oben, im Archiv mit „vor dem Verbinden“.
+    expect(find.text('Kopiergeld alt'), findsNothing);
+    expect(find.text('Archiv · 2'), findsOneWidget);
+    await t.tap(find.text('Archiv · 2'));
     await t.pumpAndSettle();
     expect(find.text('Wandertag 2026'), findsOneWidget);
+    expect(find.text('Kopiergeld alt'), findsOneWidget);
+    expect(
+      find.textContaining('· vor dem Verbinden eingegangen'),
+      findsOneWidget,
+    );
     expect(find.textContaining('ffen'), findsNothing);
   });
 }
