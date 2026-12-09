@@ -353,9 +353,6 @@
   "whatsNew": "Neu in dieser Version",
   "privacy": "Datenschutz",
   "privacyDetail": "Kein eigener Server – Fehlerberichte nur mit Zustimmung",
-  "sourceLicense": "Quellcode und Lizenz",
-  "sourceLicenseDetail": "Freie Software (GPL-3.0), Grundlage {upstream}",
-  "@sourceLicenseDetail": {
     "placeholders": {
       "upstream": {
         "type": "String"
@@ -1493,7 +1490,6 @@
   "reportDataTitle": "Gesammelte Berichtsdaten",
   "autoReportSettingOld": "Nur Fehler – tippen, um Fachbegriffe zu erlauben",
   "shareAppTitle": "App weitergeben",
-  "shareAppDetail": "QR-Code oder Link für andere Android-Handys",
   "shareAppIntro": "Für Android. Auf dem anderen Handy den Code mit der Kamera abscannen oder den Link schicken – er lädt immer die neueste Version.",
   "shareAppAction": "Link teilen",
   "shareAppSteps": "So geht es weiter: Datei öffnen und erlauben, dass Android sie installiert. Meldet Android „App nicht installiert“, die Datei mit „armeabi-v7a“ von der Release-Seite nehmen. Updates kommen am bequemsten über die kostenlose App Obtainium (Quelle: {repo}).",

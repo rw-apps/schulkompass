@@ -61,8 +61,11 @@ void main() {
         'Was und wann',
         'Darstellung',
         'Über die App',
-        // Seit 9552 (Wunsch 09.12.26) bei Kindern bzw. Benachrichtigungen.
-        'Zwischen Geräten übertragen',
+        // Seit 9554 (Wunsch 09.12.26) direkt unter „Anderes Gerät“.
+        'Anderes Gerät',
+        'App auf ein anderes Handy bringen',
+        'Konten von einem anderen Gerät holen',
+        'Konten an ein anderes Gerät senden',
       ]) {
         expect(seen, contains(s));
       }

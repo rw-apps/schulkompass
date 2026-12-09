@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9554** – Einstellungen: anderes Gerät, Lizenzen
+
+- Neuer Abschnitt „Anderes Gerät“ direkt in den Einstellungen: App auf ein anderes Handy bringen (QR-Code oder Link, auch für andere Eltern), Konten von einem anderen Gerät holen oder an eines senden, Eingaben per Datei. Die Unterseite „Zwischen Geräten übertragen“ und „App weitergeben“ in „Über die App“ entfallen.
+- „Quellcode und Lizenz“ und „Verwendete Bibliotheken“ sind zu einer Zeile „Lizenzen“ zusammengefasst; die Seite nennt Lizenz, Quellcode, Lizenztext und die Bibliotheken.
+
 **4.1.0+9553** – „Mehr“: Schulportal und Einstellungen oben
 
 - „Schulportal“ (im Browser öffnen) und das Zahnrad für die Einstellungen stehen jetzt in der Kopfzeile neben „Mehr“ statt als Zeilen in der Liste – die Liste rückt nach oben.

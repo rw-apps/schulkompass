@@ -20,9 +20,17 @@ void main() {
       child: const AboutSettingsPage(),
     );
     await t.pumpAndSettle();
-    expect(find.text('Quellcode und Lizenz'), findsOneWidget);
-    expect(find.text('Verwendete Bibliotheken'), findsOneWidget);
+    // Seit 9554 (Wunsch 09.12.26) eine Zeile „Lizenzen“ mit eigener Seite.
+    expect(find.text('Lizenzen'), findsOneWidget);
+    expect(find.text('App weitergeben'), findsNothing);
     expect(find.text('Fehlersuche'), findsOneWidget);
     expect(find.text('Debug-Export'), findsNothing);
+    await t.tap(find.text('Lizenzen'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('GPL-3.0'), findsWidgets);
+    expect(find.textContaining('ohne jede Gewähr'), findsOneWidget);
+    expect(find.text('Quellcode'), findsOneWidget);
+    expect(find.text('Lizenztext'), findsOneWidget);
+    expect(find.text('Verwendete Bibliotheken'), findsOneWidget);
   });
 }
