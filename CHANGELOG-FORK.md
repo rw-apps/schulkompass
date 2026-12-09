@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9551** – Angebote: Zurück in die App, Leiste zum Blättern
+
+- In Angeboten der Schule (bettermarks u. Ä.) führt der Pfeil oben jetzt mit einem Tipp zurück in die App. Zum Blättern innerhalb des Angebots gibt es eine schmale Leiste über der Seite: zurück, vor, die Adresse der angezeigten Seite und neu laden. Anmelde- und Weiterleitungsseiten stehen nicht mehr im Verlauf.
+- „Heute“ sucht die Zahlungsmails beim ersten Öffnen nach dem Start neu – eine schon bestätigte Zahlung verschwindet dort, ohne dass man erst die Übersicht öffnen muss.
+
 **4.1.0+9550** – Zahlungen: Kopien zählen einmal, Daten in der Übersicht
 
 - Liegt dieselbe Zahlungsaufforderung in zwei Ordnern (etwa Posteingang und Archiv), zählt sie jetzt als eine Zahlung. Vorher stand dann „1 von 2 Eingängen bestätigt“, obwohl es nur eine Aufforderung gab. Die App sucht die Zahlungen beim Öffnen der Übersicht einmal neu, damit das auch für schon gespeicherte Zahlungen gilt.
