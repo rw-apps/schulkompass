@@ -12,7 +12,7 @@ import 'package:lanis/fork/ui/messages/payments_route.dart';
 import 'package:liblanis/liblanis.dart';
 
 import 'mail_data_test.dart'
-    show FakeAdapter, memSettings, schoolHeaders, schoolSender, tokenPath;
+    show FakeAdapter, memSettings, schoolSender, tokenPath;
 
 // Erfundene Namen, Beträge, Adressen.
 final de = forkL10nFor('de');

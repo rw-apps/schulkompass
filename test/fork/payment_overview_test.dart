@@ -14,7 +14,7 @@ import 'package:lanis/fork/ui/today/kid_hints.dart';
 import 'package:lanis/fork/ui/today/today_model.dart';
 
 import 'mail_data_test.dart'
-    show FakeAdapter, memSettings, schoolHeaders, schoolSender, tokenPath;
+    show FakeAdapter, memSettings, schoolSender, tokenPath;
 import 'payment_test.dart' show lined;
 
 // Erfundene Namen, Beträge, Adressen.
