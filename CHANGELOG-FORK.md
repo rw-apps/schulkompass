@@ -1,5 +1,15 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9558** – Dateien im Unterricht, Neues, schlankere App
+
+- Unterricht: Dateien stehen als ganze Zeile mit lesbarem Namen, Art und Größe. Über die drei Punkte lassen sie sich öffnen, teilen oder speichern.
+- Anwesenheit steht als Zeile „Nicht da: …“ unter dem Datum statt als rote Pille. Rot ist sie nur bei echtem Fehlen, bei einer Schulveranstaltung grau.
+- „NEU“ markiert Einträge, Themen und Dateien seit dem letzten Besuch. Das gilt auch für Dateien, die nachträglich an alte Einträge kommen.
+- Webadressen in Einträgen und Hausaufgaben lassen sich antippen.
+- Nachrichten: Oben steht „Zum Kurs …“, wenn die Lehrkraft das Kind unterrichtet.
+- Chat: schlichtes Eingabefeld statt Formatierleiste.
+- 29 Pakete weniger in der App, die Lizenzliste wird kürzer.
+
 **4.1.0+9557** – Nachprüfung: ältere Fehler
 
 - Nachrichten: Antwortet das Portal nach dem Absenden nicht mehr, meldet die App „unklar“ statt „fehlgeschlagen“ und bittet, erst nachzusehen – so geht eine Nachricht nicht versehentlich doppelt raus. Im Verlauf lädt sie dazu gleich neu. Eine Fehlzeit gilt dann nicht als entschuldigt.
