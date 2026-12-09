@@ -60,17 +60,20 @@ void main() {
         'Benachrichtigungen',
         'Was und wann',
         'Darstellung',
-        'Daten',
         'Über die App',
+        // Seit 9552 (Wunsch 09.12.26) bei Kindern bzw. Benachrichtigungen.
+        'Zwischen Geräten übertragen',
       ]) {
         expect(seen, contains(s));
       }
+      expect(seen, isNot(contains('Daten')));
       final all = seen.join(' ');
       for (final gone in [
         'Moodle',
         'AMOLED',
         'Farbschema',
         'Stundenplan anpassen',
+        'Fotos aus dem Portal',
       ]) {
         expect(all, isNot(contains(gone)));
       }

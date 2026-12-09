@@ -274,6 +274,9 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
     final teacher = s.session.accountTypeOrNull == AccountType.teacher;
     final classTap = _classTap(m);
     final mails = mailStoreOf(ref).of(m.accountId);
+    // Vor dem Blatt lesen (Nachprüfung 09.12.26): Das Blatt liegt im
+    // Root-Navigator und kann die Seite überleben; ref danach wäre entsorgt.
+    final shared = ref.read(sharedOverAccountSettingsProvider);
     final action = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
@@ -445,14 +448,9 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                         icon: Icons.portrait_outlined,
                         label: t.photoKid,
                         detail: t.photoKidDetail,
-                        value: showPhotoFor(
-                          ref.read(sharedOverAccountSettingsProvider),
-                          m.accountId,
-                        ),
+                        value: showPhotoFor(shared, m.accountId),
                         onChanged: (v) {
-                          ref
-                              .read(sharedOverAccountSettingsProvider)
-                              .setBool(showPhotoKey(m.accountId), v);
+                          shared.setBool(showPhotoKey(m.accountId), v);
                           settingsRevision.value++;
                           setSheet(() {});
                         },

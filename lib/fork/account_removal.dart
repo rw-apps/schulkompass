@@ -24,7 +24,8 @@ import 'package:lanis/fork/notify/summary.dart'
         readSummaryAllowed,
         showSummary,
         writeSummaryAllowed;
-import 'package:lanis/fork/ui/live/live_data.dart' show mensaUrlsSetting;
+import 'package:lanis/fork/ui/live/live_data.dart'
+    show mensaUrlsSetting, showPhotoKey;
 import 'package:lanis/fork/ui/language.dart' show languageProvider;
 import 'package:lanis/fork/widget/home_widget_sync.dart'
     show removeHomeWidgetKid;
@@ -115,6 +116,14 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
       final id = n.id;
       if (id != null && id ~/ 1000000 == localId) await plugin.cancel(id: id);
     }
+  } catch (_) {}
+  // Foto-Wahl des Kontos (live_data.dart showPhotoKey): Sie liegt in den
+  // gemeinsamen Einstellungen; ein später unter derselben Nummer angelegtes
+  // Konto erbte sie sonst (Nachprüfung 09.12.26).
+  try {
+    ref
+        .read(sharedOverAccountSettingsProvider)
+        .setBool(showPhotoKey(localId), null);
   } catch (_) {}
   try {
     final shared = ref.read(sharedOverAccountSettingsProvider);
