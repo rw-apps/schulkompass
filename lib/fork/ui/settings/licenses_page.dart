@@ -41,7 +41,14 @@ class LicensesPage extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Sp.xs),
           child: Text(
-            t.licensesIntro(forkAppName, upstreamName),
+            // Hinweise nach GPL-3.0 § 0/§ 5 d: Lizenz, Recht zum Weitergeben
+            // und Ändern, keine Gewähr, Urheber (Nachprüfung 09.12.26).
+            // Inhaber der Änderungen: die GitHub-Organisation des Forks.
+            t.licensesIntro(
+              forkAppName,
+              upstreamName,
+              forkRepo.split('/').first,
+            ),
             style: k.body,
           ),
         ),

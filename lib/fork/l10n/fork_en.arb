@@ -142,7 +142,7 @@
   "privacyDetail": "No own server – error reports only with your consent",
   "licenses": "Licences",
   "licensesDetail": "Free software (GPL-3.0) · Source code · Libraries",
-  "licensesIntro": "{app} is free software under the GNU General Public License 3.0 (GPL-3.0) and comes without any warranty. It is based on {upstream}; rights belong to the respective authors.",
+  "licensesIntro": "{app} is free software: you may share and modify it under the terms of the GNU General Public License 3.0 (GPL-3.0). It comes without any warranty. © 2023–2026 the authors of {upstream}; changes © 2026 {owner}.",
   "sourceCode": "Source code",
   "licenseText": "Licence text",
   "devInstallFirst": "Get the app onto another phone",

@@ -353,16 +353,10 @@
   "whatsNew": "Neu in dieser Version",
   "privacy": "Datenschutz",
   "privacyDetail": "Kein eigener Server – Fehlerberichte nur mit Zustimmung",
-    "placeholders": {
-      "upstream": {
-        "type": "String"
-      }
-    }
-  },
   "licenses": "Lizenzen",
   "licensesDetail": "Freie Software (GPL-3.0) · Quellcode · Bibliotheken",
-  "licensesIntro": "{app} ist freie Software unter der GNU General Public License 3.0 (GPL-3.0) und wird ohne jede Gewähr bereitgestellt. Grundlage ist {upstream}; die Rechte liegen bei den jeweiligen Autorinnen und Autoren.",
-  "@licensesIntro": {"placeholders": {"app": {"type": "String"}, "upstream": {"type": "String"}}},
+  "licensesIntro": "{app} ist freie Software: Du darfst sie unter den Bedingungen der GNU General Public License 3.0 (GPL-3.0) weitergeben und verändern. Sie wird ohne jede Gewähr bereitgestellt. © 2023–2026 die Autorinnen und Autoren von {upstream}; Änderungen © 2026 {owner}.",
+  "@licensesIntro": {"placeholders": {"app": {"type": "String"}, "upstream": {"type": "String"}, "owner": {"type": "String"}}},
   "sourceCode": "Quellcode",
   "licenseText": "Lizenztext",
   "devInstallFirst": "App auf ein anderes Handy bringen",

@@ -142,7 +142,7 @@
   "privacyDetail": "Kendi sunucusu yok – hata raporları yalnızca onayınızla",
   "licenses": "Lisanslar",
   "licensesDetail": "Özgür yazılım (GPL-3.0) · Kaynak kodu · Kütüphaneler",
-  "licensesIntro": "{app}, GNU Genel Kamu Lisansı 3.0 (GPL-3.0) kapsamında özgür bir yazılımdır ve hiçbir garanti olmadan sunulur. {upstream} temel alınmıştır; haklar ilgili yazarlara aittir.",
+  "licensesIntro": "{app} özgür bir yazılımdır: GNU Genel Kamu Lisansı 3.0 (GPL-3.0) koşulları altında paylaşabilir ve değiştirebilirsin. Hiçbir garanti olmadan sunulur. © 2023–2026 {upstream} yazarları; değişiklikler © 2026 {owner}.",
   "sourceCode": "Kaynak kodu",
   "licenseText": "Lisans metni",
   "devInstallFirst": "Uygulamayı başka bir telefona aktar",
