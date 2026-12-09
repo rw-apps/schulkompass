@@ -154,6 +154,7 @@ class _FolderLoader extends FeedLoader<_Entry> {
         due: pay.due,
         received: m.received,
         subject: m.subject,
+        messageId: m.messageId,
       );
     }
     final store = PaymentReceipts(graph.store.settings);

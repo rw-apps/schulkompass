@@ -107,6 +107,7 @@ class _MailDetailPageState extends ConsumerState<MailDetailPage> {
         due: pay.due,
         received: d.received,
         subject: d.subject,
+        messageId: d.messageId,
       );
     }
     // Eingangsbestätigung (payment_request.dart PaymentReceipts); nicht aus

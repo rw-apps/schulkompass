@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9550** – Zahlungen: Kopien zählen einmal, Daten in der Übersicht
+
+- Liegt dieselbe Zahlungsaufforderung in zwei Ordnern (etwa Posteingang und Archiv), zählt sie jetzt als eine Zahlung. Vorher stand dann „1 von 2 Eingängen bestätigt“, obwohl es nur eine Aufforderung gab.
+- Die Übersicht „Zahlungen“ zeigt je Zahlung, wann die Mail kam und wann die Schule den Eingang bestätigt hat („Mail vom 12.10. · bestätigt am 26.10.“).
+
 **4.1.0+9549** – Angebote der Schule mit dem richtigen Kind
 
 - Angebote unter „Mehr“ wie bettermarks oder Matheretter öffnen sich jetzt in der App statt in Chrome. Die Anmeldung beim Anbieter läuft so über das gewählte Kind; vorher landete man in Chrome oft auf der Anmeldeseite der Schule eines Geschwisters.

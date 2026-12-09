@@ -294,22 +294,27 @@ class _PaymentsPageState extends State<PaymentsPage> {
   late bool _archive = widget.archiveOpen;
 
   /// Wie die Zeile der Liste (paymentStatus); ohne Frist der Eingangstag.
+  /// Zeile unter dem Titel: Eingang der Mail, dann Stand mit Datum
+  /// (Wunsch 09.12.26: „Datum des Eingangs der E-Mail sowie das Datum der
+  /// Bestätigung“) – „Mail vom 12.10. · bestätigt am 26.10.“, „Mail vom
+  /// 12.10. · Frist war Fr 13.11.“. Ein Altfall ohne Bestätigung und Marke
+  /// sagt dazu, warum er im Archiv steht (paymentIsLegacy), ohne „bezahlt“
+  /// zu behaupten.
   String _meta(ForkL10n t, PaymentEntry e) {
-    final s = paymentStatus(
-      t,
-      e.due,
-      e.paidOn,
-      widget.now,
-      short: true,
-      confirmedOn: e.confirmedOn,
-    );
-    final base = s.isNotEmpty
-        ? s
-        : e.received != null
-        ? t.payReceived(formatDate(t, t.dateShort, e.received!))
-        : '';
-    // Altfall ohne Bestätigung und Marke: nicht „bezahlt“ behaupten, nur
-    // sagen, warum er im Archiv steht (paymentIsLegacy).
+    String d(DateTime x) => formatDate(t, t.dateShort, x);
+    final String status;
+    if (e.confirmedOn case final c?) {
+      status = t.payConfirmedShort(d(c));
+    } else if (e.paidOn case final p?) {
+      status = t.payPaidShort(d(p));
+    } else {
+      status = paymentStatus(t, e.due, null, widget.now, short: true);
+    }
+    final parts = [
+      if (e.received case final r?) t.payMailOn(d(r)),
+      if (status.isNotEmpty) status,
+    ];
+    final base = parts.join(' · ');
     if (e.legacy && e.paidOn == null && e.confirmedOn == null) {
       return base.isEmpty ? t.payLegacyOnly : t.payLegacy(base);
     }

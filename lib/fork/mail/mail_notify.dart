@@ -97,6 +97,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
               due: p.due,
               received: m.received,
               subject: m.subject,
+              messageId: m.messageId,
             );
           } else if (parsePaymentReceipt(m.subject, m.preview) case final c?) {
             receiptIds[m.id] = c;
@@ -353,6 +354,7 @@ Future<void> _syncRequests(
         due: p.due,
         received: m.received,
         subject: m.subject,
+        messageId: m.messageId,
       );
     }
   } catch (e) {

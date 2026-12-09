@@ -933,6 +933,84 @@ void main() {
     });
   });
 
+  test(
+    'Kopie derselben Mail in zweitem Ordner: eine Zahlung (09.12.26)',
+    () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'a@example.org', 'rt');
+      PaymentSince(s).set('a@example.org', DateTime(2026, 9, 1));
+      final now = DateTime(2026, 12, 9, 9);
+      final reg = PaymentRegister(s);
+      for (final id in ['posteingang', 'archiv']) {
+        reg.put(
+          'a@example.org',
+          id,
+          linked: true,
+          items: const [PaymentItem('Probefahrt', 16500)],
+          cents: 16500,
+          due: DateTime(2026, 11, 13),
+          received: DateTime(2026, 10, 12),
+          messageId: '<abc@schule.example>',
+          now: now,
+        );
+      }
+      PaymentReceipts(s).put(
+        'a@example.org',
+        'r1',
+        linked: true,
+        cents: 16500,
+        received: DateTime(2026, 10, 26),
+        messageId: '<rc@schule.example>',
+        now: now,
+      );
+      final e = livePaymentEntries(de, store, const [], now: now);
+      expect(paymentsNeedingAttention(e), 0);
+      expect(e.every((x) => x.groupKey == null), isTrue);
+      expect(e.where((x) => x.confirmedOn != null), isNotEmpty);
+      expect(todayPayments(store, 1, now), isEmpty);
+    },
+  );
+
+  testWidgets('Übersicht nennt Eingang der Mail und Tag der Bestätigung', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: ForkL10n.localizationsDelegates,
+        supportedLocales: ForkL10n.supportedLocales,
+        locale: const Locale('de'),
+        theme: ThemeData(fontFamily: kitFont),
+        home: Scaffold(
+          body: PaymentsPage(
+            now: DateTime(2026, 12, 9),
+            onOpen: (_) {},
+            archiveOpen: true,
+            entries: [
+              PaymentEntry(
+                title: 'Probefahrt',
+                cents: 16500,
+                due: DateTime(2026, 11, 13),
+                received: DateTime(2026, 10, 12),
+                kidName: 'Tim',
+                kidColor: 1,
+                paidOn: null,
+                confirmedOn: DateTime(2026, 10, 26),
+                address: 'a',
+                id: '1',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('Mail vom'), findsOneWidget);
+    expect(find.textContaining('12.10.'), findsOneWidget);
+    expect(find.textContaining('bestätigt am'), findsOneWidget);
+    expect(find.textContaining('26.10.'), findsOneWidget);
+  });
+
   test('Mehr: Stand der Zahlungen in einer Zeile', () {
     PaymentEntry e(String id, {DateTime? paid, DateTime? confirmed}) =>
         PaymentEntry(
@@ -1216,7 +1294,7 @@ void main() {
     expect(find.text('Skifahrt'), findsOneWidget);
     // Markiert, Frist in den letzten 3 Monaten: sichtbar, nicht im Archiv.
     expect(find.text('Wandertag'), findsOneWidget);
-    expect(find.text('Als bezahlt markiert'), findsOneWidget);
+    expect(find.textContaining('markiert am'), findsOneWidget);
     expect(
       t.getTopLeft(find.text('Skifahrt')).dy,
       lessThan(t.getTopLeft(find.text('Wandertag')).dy),
@@ -1229,10 +1307,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Wandertag 2026'), findsOneWidget);
     expect(find.text('Kopiergeld alt'), findsOneWidget);
-    expect(
-      find.textContaining('· vor dem Verbinden eingegangen'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('· vor dem Verbinden'), findsOneWidget);
     expect(find.textContaining('ffen'), findsNothing);
   });
 }

@@ -579,9 +579,16 @@ class RegisteredPayment {
     required this.due,
     required this.received,
     this.reminder = false,
+    this.copyOf,
   });
   final String address;
   final String id;
+
+  /// Kürzel der Internet-Kennung der Mail (Message-ID,
+  /// PaymentReceipts.digest); null = unbekannt (Eintrag von vor 9550). Zwei
+  /// Einträge an derselben Adresse mit demselben Kürzel sind dieselbe Mail
+  /// in zwei Ordnern ([matchPaymentReceipts]).
+  final String? copyOf;
 
   /// Betreff nannte eine Erinnerung ([isPaymentReminder]).
   final bool reminder;
@@ -660,6 +667,10 @@ class PaymentRegister {
                     due: _parseDay(e.value['d']),
                     received: _parseDay(e.value['r']),
                     reminder: e.value['e'] == true,
+                    copyOf: switch (e.value['m']) {
+                      final String m when m.isNotEmpty => m,
+                      _ => null,
+                    },
                   ),
       ];
 
@@ -687,6 +698,9 @@ class PaymentRegister {
   /// [subject]: Nennt er eine Erinnerung ([isPaymentReminder]), bleibt das
   /// vermerkt ('e') – für die Zuordnung der Eingangsbestätigungen
   /// ([matchPaymentReceipts]) und die Zeile „Zahlungserinnerung“.
+  /// [messageId]: Internet-Kennung der Mail, als Kürzel gespeichert ('m',
+  /// nicht umkehrbar wie bei den Bestätigungen) – erkennt dieselbe Mail in
+  /// einem zweiten Ordner (RegisteredPayment.copyOf).
   void put(
     String address,
     String id, {
@@ -696,12 +710,14 @@ class PaymentRegister {
     required DateTime? due,
     required DateTime? received,
     String? subject,
+    String messageId = '',
     bool full = false,
     DateTime? now,
   }) {
     if (!linked) return;
     final n = now ?? DateTime.now();
     final limit = DateTime(n.year, n.month, n.day - paymentKeepDays);
+    final digest = PaymentReceipts.digest(messageId);
     bool stale(Map<String, dynamic> e) =>
         _parseDay(e['d'] ?? e['r'])?.isBefore(limit) ?? false;
     final m = _all();
@@ -719,6 +735,8 @@ class PaymentRegister {
           ?((subject != null && isPaymentReminder(subject)) || old?['e'] == true
           ? true
           : null),
+      // Kürzel der Message-ID; ein Aufruf ohne (Mailansicht) behält das alte.
+      'm': ?(digest ?? old?['m']),
     };
     if (old != null && !full && oldFull) {
       v['l'] = old['l'];
@@ -1058,7 +1076,8 @@ int _absDays(DateTime a, DateTime b) => DateTime.utc(
 /// ([isPaymentReminder] im Betreff; gleicher erster Posten, Fristen
 /// höchstens [reminderDays] Tage auseinander, ohne Fristen Eingang höchstens
 /// so weit) – sonst ergäbe „Aufforderung + Erinnerung + eine Überweisung“
-/// „eine fehlt“. Ganz gleiche Mails OHNE dieses Wort bleiben getrennt
+/// „eine fehlt“. Ebenso Kopien derselben Mail (gleiche Message-ID,
+/// RegisteredPayment.copyOf). Ganz gleiche Mails OHNE dieses Wort bleiben getrennt
 /// (Nachprüfung 05.12.26): Geschwister mit gemeinsamer Elternadresse
 /// bekommen gleiche Aufforderungen (die Vorlage rechnet mit mehreren
 /// Kindern), und eine Überweisung machte sonst beide „bestätigt“. Lieber
@@ -1110,7 +1129,20 @@ PaymentMatch matchPaymentReceipts(
     final payments = <_Payment>[];
     for (final r in reqs) {
       _Payment? base;
-      if (r.reminder) {
+      // Dieselbe Mail in einem zweiten Ordner (gleiche Message-ID, etwa
+      // Posteingang und Archiv) ist dieselbe Zahlung. Ursache (Rückmeldung
+      // 09.12.26): Sonst bildeten Mail und Kopie eine Gruppe „1 von 2
+      // Eingängen bestätigt“, obwohl es nur eine Aufforderung gab – die
+      // Übersicht zeigte eine Zeile, „Heute“ eine offene Zahlung.
+      if (r.copyOf case final m?) {
+        for (final p in payments) {
+          if (p.members.any((x) => x.copyOf == m)) {
+            base = p;
+            break;
+          }
+        }
+      }
+      if (base == null && r.reminder) {
         for (final p in payments.reversed) {
           final f = p.first;
           if (f.firstLabel != r.firstLabel) continue;
