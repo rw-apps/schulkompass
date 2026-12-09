@@ -79,22 +79,40 @@ class MorePage extends StatelessWidget {
       header: [
         Row(
           children: [
-            Expanded(child: Text(t.navMore, style: k.pageTitle)),
+            // Eine Zeile, notfalls kleiner (Nachprüfung 09.12.26: bei
+            // großer Schrift brach „Mehr“ neben den Knöpfen mitten im Wort).
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(t.navMore, style: k.pageTitle, maxLines: 1),
+              ),
+            ),
             // Schulportal mit Wort, nicht nur Symbol (Entwurf A, Abnahme
             // 09.12.26): Das Symbol allein erklärt sich nicht, das Zahnrad
-            // schon.
+            // schon. Ab großer Schrift (über ×1,3) nur das Symbol – sonst
+            // reicht die Zeile auf schmalen Geräten nicht (Nachprüfung
+            // 09.12.26: Überlauf bei ×1,8 auf 360 dp); der Name steht dann
+            // im Tooltip und in der Bedienungshilfe.
             if (onPortal case final portal?)
-              _HeaderPill(
-                icon: Icons.open_in_browser,
-                label: t.portalShort,
-                tooltip: t.portalInBrowser,
-                onTap: portal,
-              ),
+              MediaQuery.textScalerOf(context).scale(1) > 1.3
+                  ? _HeaderRound(
+                      icon: Icons.open_in_browser,
+                      label: t.portalShort,
+                      hint: t.portalInBrowser,
+                      onTap: portal,
+                    )
+                  : _HeaderPill(
+                      icon: Icons.open_in_browser,
+                      label: t.portalShort,
+                      hint: t.portalInBrowser,
+                      onTap: portal,
+                    ),
             if (onSettings case final settings?) ...[
               const SizedBox(width: Sp.s),
               _HeaderRound(
                 icon: Icons.settings_outlined,
-                tooltip: t.settings,
+                label: t.settings,
                 onTap: settings,
               ),
             ],
@@ -149,22 +167,30 @@ class MorePage extends StatelessWidget {
 class _HeaderRound extends StatelessWidget {
   const _HeaderRound({
     required this.icon,
-    required this.tooltip,
+    required this.label,
     required this.onTap,
+    this.hint,
   });
 
   final IconData icon;
-  final String tooltip;
+
+  /// Name für Tooltip und Bedienungshilfe; [hint] ergänzt ihn dort.
+  final String label;
+  final String? hint;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
+    // Tooltip ohne eigene Ansage: Sonst läse TalkBack den Namen zweimal
+    // (Nachprüfung 09.12.26).
     return Tooltip(
-      message: tooltip,
+      message: hint ?? label,
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: tooltip,
+        label: label,
+        hint: hint,
         excludeSemantics: true,
         child: Material(
           color: k.p.card,
@@ -189,23 +215,30 @@ class _HeaderPill extends StatelessWidget {
   const _HeaderPill({
     required this.icon,
     required this.label,
-    required this.tooltip,
     required this.onTap,
+    this.hint,
   });
 
   final IconData icon;
+
+  /// Sichtbares Wort, zugleich Name für die Bedienungshilfe (Sprachsteuerung
+  /// tippt, was sichtbar ist); [hint] als Tooltip und Hinweis.
   final String label;
-  final String tooltip;
+  final String? hint;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
+    // Tooltip ohne eigene Ansage: Sonst läse TalkBack den Namen zweimal
+    // (Nachprüfung 09.12.26).
     return Tooltip(
-      message: tooltip,
+      message: hint ?? label,
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
-        label: tooltip,
+        label: label,
+        hint: hint,
         excludeSemantics: true,
         child: Material(
           color: k.p.card,

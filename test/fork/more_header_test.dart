@@ -23,6 +23,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Schulportal'), findsOneWidget);
     expect(find.byTooltip('Einstellungen'), findsOneWidget);
+    expect(find.byTooltip('Schulportal im Browser'), findsOneWidget);
     await t.tap(find.text('Schulportal'));
     await t.tap(find.byTooltip('Einstellungen'));
     expect(tapped, ['portal', 'settings']);
@@ -37,4 +38,33 @@ void main() {
     );
     expect(find.text('Schulportal'), findsNothing);
   });
+
+  for (final width in [320.0, 360.0]) {
+    testWidgets('Große Schrift ×1,8 auf $width dp: kein Überlauf', (t) async {
+      t.view.physicalSize = Size(width * 2, 1400);
+      t.view.devicePixelRatio = 2;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: ForkL10n.localizationsDelegates,
+          supportedLocales: ForkL10n.supportedLocales,
+          locale: const Locale('de'),
+          builder: (c, child) => MediaQuery(
+            data: MediaQuery.of(
+              c,
+            ).copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: MorePage(onPortal: () {}, onSettings: () {}),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      // Ab großer Schrift nur das Symbol, Name im Tooltip.
+      expect(find.text('Schulportal'), findsNothing);
+      expect(find.byTooltip('Schulportal im Browser'), findsOneWidget);
+    });
+  }
 }
