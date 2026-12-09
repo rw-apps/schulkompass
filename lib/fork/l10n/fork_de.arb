@@ -1288,13 +1288,11 @@
       }
     }
   },
-  "devTitle": "Zwischen Geräten übertragen",
-  "devDetail": "App weitergeben, Konten senden oder empfangen",
-  "devIntro": "Beide Geräte liegen nebeneinander. Das neue Gerät zeigt zuerst einen Code, das alte scannt ihn und zeigt dann die verschlüsselten Daten, die das neue Gerät scannt.",
-  "devIsNew": "Dieses Gerät ist das neue",
-  "devIsNewDetail": "Zeigt einen Code für das alte Gerät",
-  "devIsOld": "Daten an ein neues Gerät senden",
-  "devIsOldDetail": "Scannt den Code des neuen Geräts",
+  "sectionOtherDevice": "Anderes Gerät",
+  "devFetch": "Konten von einem anderen Gerät holen",
+  "devFetchDetail": "Dieses Gerät zeigt einen Code, das andere scannt ihn",
+  "devIsOld": "Konten an ein anderes Gerät senden",
+  "devIsOldDetail": "Scannt den Code des neuen Geräts – beide liegen nebeneinander",
   "devFileOnly": "Nur Eingaben per Datei",
   "devStep1": "Schritt 1 von 2",
   "devStep2": "Schritt 2 von 2",

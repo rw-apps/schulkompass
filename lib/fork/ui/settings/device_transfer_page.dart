@@ -27,85 +27,6 @@ import '../../settings_transfer.dart';
 import '../kit.dart';
 import '../live/live_data.dart' show settingsRevision;
 import 'settings_widgets.dart';
-import 'share_app_page.dart';
-import 'transfer_page.dart';
-
-/// „Zwischen Geräten übertragen“ (bis 9475 „Auf neues Gerät übertragen“;
-/// umbenannt 04.11.26, weil die Seite auch sendet und Dateien kann)
-/// (device_transfer.dart, Wunsch 20.10.26):
-/// Wahl, ob dieses Gerät das neue oder das alte ist; dazu die bisherige
-/// Übertragung nur der Eingaben per Datei.
-class DeviceTransferPage extends StatelessWidget {
-  const DeviceTransferPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final k = Kit.of(context);
-    final t = context.t;
-    return SettingsScaffold(
-      title: t.devTitle,
-      children: [
-        const SizedBox(height: Sp.s),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Sp.xs),
-          child: Text(t.devIntro, style: k.body),
-        ),
-        const SizedBox(height: Sp.l),
-        // Zuerst die App aufs andere Gerät (Wunsch 09.12.26: „App
-        // weitergeben“ stand getrennt in „Über die App“ und wirkte doppelt).
-        // Dieselbe Seite auch für andere Eltern (Link teilen).
-        SettingsGroup(
-          children: [
-            SettingsRow(
-              icon: Icons.install_mobile_outlined,
-              label: t.devInstallFirst,
-              detail: t.devInstallFirstDetail,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const ShareAppPage()),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Sp.l),
-        SettingsGroup(
-          children: [
-            SettingsRow(
-              icon: Icons.qr_code_2,
-              label: t.devIsNew,
-              detail: t.devIsNewDetail,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const DeviceReceivePage(),
-                ),
-              ),
-            ),
-            SettingsRow(
-              icon: Icons.qr_code_scanner,
-              label: t.devIsOld,
-              detail: t.devIsOldDetail,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const DeviceSendPage()),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Sp.l),
-        SettingsGroup(
-          children: [
-            SettingsRow(
-              icon: Icons.insert_drive_file_outlined,
-              label: t.devFileOnly,
-              detail: t.transferDetail,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const TransferPage()),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
 
 // ---- Bausteine ----------------------------------------------------------------
 
@@ -603,7 +524,7 @@ class _DeviceReceivePageState extends ConsumerState<DeviceReceivePage> {
       ]);
     }
     return SettingsScaffold(
-      title: widget.firstSetup ? t.devFromOther : t.devIsNew,
+      title: widget.firstSetup ? t.devFromOther : t.devFetch,
       children: children,
     );
   }

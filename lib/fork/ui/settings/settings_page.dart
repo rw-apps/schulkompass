@@ -48,7 +48,9 @@ import '../../widget/home_widget_sync.dart'
 import 'notify_settings_page.dart';
 import 'settings_widgets.dart';
 import 'widget_kids_sheet.dart';
-import 'device_transfer_page.dart';
+import 'device_transfer_page.dart' show DeviceReceivePage, DeviceSendPage;
+import 'share_app_page.dart';
+import 'transfer_page.dart';
 
 /// Einstellungen im Stil der neuen Oberfläche (Entscheidung 17.10.26).
 ///
@@ -772,16 +774,47 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
               label: t.switchAccount,
               onTap: () => GoRouter.of(context).push('/accounts'),
             ),
-            // „Zwischen Geräten übertragen“ bei den Konten (Wunsch
-            // 09.12.26): Es überträgt Konten; der Abschnitt „Daten“ entfiel.
+          ],
+        ),
+        // Gerätewechsel direkt in den Einstellungen statt auf einer Unterseite
+        // (Wunsch 09.12.26: „eine Ebene höher“); eigener Abschnitt unter
+        // „Kinder“, damit dieser kurz bleibt. Zuerst die App aufs andere
+        // Handy (vorher „App weitergeben“ in „Über die App“).
+        SettingsSection(
+          title: t.sectionOtherDevice,
+          children: [
+            SettingsRow(
+              icon: Icons.install_mobile_outlined,
+              label: t.devInstallFirst,
+              detail: t.devInstallFirstDetail,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const ShareAppPage()),
+              ),
+            ),
             SettingsRow(
               icon: Icons.qr_code_2,
-              label: t.devTitle,
-              detail: t.devDetail,
+              label: t.devFetch,
+              detail: t.devFetchDetail,
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const DeviceTransferPage(),
+                  builder: (_) => const DeviceReceivePage(),
                 ),
+              ),
+            ),
+            SettingsRow(
+              icon: Icons.qr_code_scanner,
+              label: t.devIsOld,
+              detail: t.devIsOldDetail,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const DeviceSendPage()),
+              ),
+            ),
+            SettingsRow(
+              icon: Icons.insert_drive_file_outlined,
+              label: t.devFileOnly,
+              detail: t.transferDetail,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const TransferPage()),
               ),
             ),
           ],
