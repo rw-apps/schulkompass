@@ -1,13 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_quill/flutter_quill.dart';
-import 'package:flutter_quill/quill_delta.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/applets/conversations/view/shared.dart'
     show ConversationSettings;
-import 'package:lanis/applets/conversations/view/components/rich_chat_text_editor.dart';
-import 'package:lanis/applets/conversations/view/send.dart';
+import 'package:lanis/applets/conversations/view/components/chat_composer.dart';
 import 'package:lanis/applets/lessons/student/upload_dates.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/courses/upload_view.dart';
@@ -18,7 +15,7 @@ import 'package:lanis/utils/file_picker.dart' show pickedPhotoName;
 import '../helpers/test_app.dart' show testLocalizationsDelegates;
 
 /// Prüfung 27.10.26: Abgabeseite (upload_page.dart) und Unterhaltung
-/// (chat.dart, rich_chat_text_editor.dart). Synthetische Werte.
+/// (chat.dart, chat_composer.dart). Synthetische Werte.
 void main() {
   group('UploadDates (fehlende Felder)', () {
     test('fehlender Start lässt die übrigen Felder stehen', () {
@@ -103,43 +100,26 @@ void main() {
     });
   });
 
-  group('ConversationMessageText', () {
-    test('nur Leerzeichen und Zeilen gelten als leer', () {
-      final text = ConversationMessageText.parseText(
-        Delta()..insert('   \n\n'),
-      );
-      expect(ConversationMessageText.isBlank(text), isTrue);
-    });
-    test('Fettschrift bleibt erhalten', () {
-      final text = ConversationMessageText.parseText(
-        Delta()
-          ..insert('Hallo', {'bold': true})
-          ..insert('\n'),
-      );
-      expect(text, '**Hallo**');
-      expect(ConversationMessageText.isBlank(text), isFalse);
-    });
+  test('nur Leerzeichen und Zeilen gelten als leer', () {
+    expect(chatTextIsBlank('   \n\n'), isTrue);
+    expect(chatTextIsBlank('**Hallo**'), isFalse);
   });
 
-  group('RichChatTextEditor', () {
-    Future<QuillController> pumpEditor(
+  group('ChatComposer', () {
+    Future<void> pumpEditor(
       WidgetTester tester,
       SendMessageCallback send,
     ) async {
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('de'),
-          localizationsDelegates: [
-            ...testLocalizationsDelegates,
-            FlutterQuillLocalizations.delegate,
-          ],
+          localizationsDelegates: testLocalizationsDelegates,
           supportedLocales: AppLocalizations.delegate.supportedLocales,
           home: Scaffold(
             body: Align(
               alignment: Alignment.bottomCenter,
-              child: RichChatTextEditor(
+              child: ChatComposer(
                 tooltip: 'Nachricht',
-                sending: true,
                 sendMessage: send,
                 scrollToBottom: () {},
                 editorSizeChangeCallback: (_) {},
@@ -149,34 +129,41 @@ void main() {
         ),
       );
       await tester.pump();
-      return tester.widget<QuillEditor>(find.byType(QuillEditor)).controller;
     }
 
+    String field(WidgetTester t) =>
+        t.widget<TextField>(find.byType(TextField)).controller!.text;
+
     testWidgets('Fehlschlag lässt den Text stehen', (tester) async {
-      final controller = await pumpEditor(tester, (_) async => false);
-      controller.replaceText(0, 0, 'Synthetisch', null);
+      await pumpEditor(tester, (_) async => false);
+      await tester.enterText(find.byType(TextField), 'Synthetisch');
       await tester.pump();
       await tester.tap(find.byIcon(Icons.send));
       await tester.pump();
-      expect(controller.document.toPlainText(), 'Synthetisch\n');
+      expect(field(tester), 'Synthetisch');
     });
 
-    testWidgets('Erfolg leert den Editor', (tester) async {
-      final controller = await pumpEditor(tester, (_) async => true);
-      controller.replaceText(0, 0, 'Synthetisch', null);
+    testWidgets('Erfolg leert das Feld, Text geht unverändert', (tester) async {
+      final sent = <String>[];
+      await pumpEditor(tester, (m) async {
+        sent.add(m);
+        return true;
+      });
+      await tester.enterText(find.byType(TextField), 'Zeile 1\n**fett**\n');
       await tester.pump();
       await tester.tap(find.byIcon(Icons.send));
       await tester.pump();
-      expect(controller.document.toPlainText(), '\n');
+      expect(sent, ['Zeile 1\n**fett**']);
+      expect(field(tester), '');
     });
 
     testWidgets('nur Leerzeichen wird nicht gesendet', (tester) async {
       var calls = 0;
-      final controller = await pumpEditor(tester, (_) async {
+      await pumpEditor(tester, (_) async {
         calls++;
         return true;
       });
-      controller.replaceText(0, 0, '   ', null);
+      await tester.enterText(find.byType(TextField), '   ');
       await tester.pump();
       await tester.tap(find.byIcon(Icons.send));
       await tester.pump();
@@ -186,15 +173,16 @@ void main() {
     testWidgets('während des Sendens gesperrt', (tester) async {
       var calls = 0;
       final pending = Completer<bool>();
-      final controller = await pumpEditor(tester, (_) {
+      await pumpEditor(tester, (_) {
         calls++;
         return pending.future;
       });
-      controller.replaceText(0, 0, 'Synthetisch', null);
+      await tester.enterText(find.byType(TextField), 'Synthetisch');
       await tester.pump();
       await tester.tap(find.byIcon(Icons.send));
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.send));
+      expect(find.byIcon(Icons.send), findsNothing, reason: 'Ladekreis');
+      await tester.tap(find.byType(IconButton));
       await tester.pump();
       expect(calls, 1);
       pending.complete(true);

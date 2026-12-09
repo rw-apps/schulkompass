@@ -41,6 +41,13 @@ class MainActivity: FlutterActivity() {
         // 09.12.26): FLAG_SECURE lässt die Vorschau leer und sperrt
         // Bildschirmfotos.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WINDOW_CHANNEL).setMethodCallHandler { call, result ->
+            // Android-Version für den randlosen Start (main.dart,
+            // enableTransparentNavigationBar) – ersetzt device_info_plus
+            // (Paketabbau 09.12.26).
+            if (call.method == "sdkInt") {
+                result.success(android.os.Build.VERSION.SDK_INT)
+                return@setMethodCallHandler
+            }
             if (call.method != "secure") {
                 result.notImplemented()
                 return@setMethodCallHandler

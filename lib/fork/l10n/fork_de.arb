@@ -1693,7 +1693,6 @@
   },
   "substitutionsFailedTitle": "Der Vertretungsplan ließ sich nicht laden",
   "substitutionsFailedText": "Ausfälle und Vertretungen fehlen.",
-  "chatFormattingTooltip": "Textformatierung",
   "devPasswordTitle": "Passwort für {name} übernehmen?",
   "@devPasswordTitle": {
     "placeholders": {

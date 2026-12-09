@@ -1,7 +1,9 @@
-import 'package:colored_logger/colored_logger.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
+/// Fork (Paketabbau 09.12.26): schlichtes debugPrint statt colored_logger –
+/// Farben brauchte nur die Konsole beim Entwickeln; ein Paket weniger in
+/// App und Lizenzen. Ausgabe weiter nur im Debug-Build (kDebugMode).
 class Logger {
   final DateFormat _dateFormat = DateFormat('yyyy-MM-dd HH:mm:ss');
   final String? _name;
@@ -21,9 +23,8 @@ class Logger {
   void i(dynamic message) {
     if (kDebugMode) {
       final msg = message.toString();
-      ColoredLogger.info(
-        msg,
-        prefix: '${_dateFormat.format(DateTime.now())}    [INFO] $_name: ',
+      debugPrint(
+        '${_dateFormat.format(DateTime.now())}    [INFO] $_name: $msg',
       );
       _addToHistory('[INFO] $msg');
     }
@@ -32,9 +33,8 @@ class Logger {
   void e(dynamic message, {StackTrace? stackTrace}) {
     if (kDebugMode) {
       final msg = message.toString();
-      ColoredLogger.error(
-        msg,
-        prefix: '${_dateFormat.format(DateTime.now())}   [ERROR] $_name: ',
+      debugPrint(
+        '${_dateFormat.format(DateTime.now())}   [ERROR] $_name: $msg',
       );
       _addToHistory('[ERROR] $msg');
       if (stackTrace != null) {
@@ -47,9 +47,8 @@ class Logger {
   void w(dynamic message) {
     if (kDebugMode) {
       final msg = message.toString();
-      ColoredLogger.warning(
-        msg,
-        prefix: '${_dateFormat.format(DateTime.now())} [WARNING] $_name: ',
+      debugPrint(
+        '${_dateFormat.format(DateTime.now())} [WARNING] $_name: $msg',
       );
       _addToHistory('[WARNING] $msg');
     }
@@ -58,10 +57,8 @@ class Logger {
   void d(dynamic message) {
     if (kDebugMode) {
       final msg = message.toString();
-      ColoredLogger.colorize(
-        msg,
-        prefix: '${_dateFormat.format(DateTime.now())}   [DEBUG] $_name: ',
-        styles: [Ansi.bold, Ansi.brightBlue],
+      debugPrint(
+        '${_dateFormat.format(DateTime.now())}   [DEBUG] $_name: $msg',
       );
       _addToHistory('[DEBUG] $msg');
     }

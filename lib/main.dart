@@ -1,12 +1,9 @@
 import 'dart:io';
 
-import 'package:device_info_plus/device_info_plus.dart';
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lanis/fork/update_check.dart';
@@ -139,8 +136,19 @@ Future<void> _relaunch({DemoChoice? demo}) async {
 
 Future<void> enableTransparentNavigationBar() async {
   if (Platform.isAndroid) {
-    final androidInfo = await DeviceInfoPlugin().androidInfo;
-    if (androidInfo.version.sdkInt >= 29) {
+    // Android-Version über den eigenen Fensterkanal (MainActivity, „sdkInt“)
+    // statt device_info_plus (Paketabbau 09.12.26: drei Pakete weniger in
+    // der App und in den Lizenzen). Fehlt die Antwort, bleibt die Leiste
+    // wie vom System vorgegeben – sicherer als randlos auf alten Geräten.
+    int sdk = 0;
+    try {
+      sdk =
+          await const MethodChannel(
+            'schulportal/window',
+          ).invokeMethod<int>('sdkInt') ??
+          0;
+    } catch (_) {}
+    if (sdk >= 29) {
       SystemChrome.setSystemUIOverlayStyle(
         const SystemUiOverlayStyle(
           systemNavigationBarColor: Colors.transparent,
@@ -196,68 +204,47 @@ class App extends ConsumerWidget {
       theme = Themes.getAmoledThemes(theme);
     }
 
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) {
-        if (lightDynamic != null && darkDynamic != null) {
-          Themes.dynamicTheme = Themes.getNewTheme(lightDynamic.primary);
-        }
-        if (snapshot['color'] == 'dynamic') {
-          final dynamicTheme = Themes.dynamicTheme;
-          // DynamicColorBuilder may call this before platform colors exist;
-          // keep the already-selected fallback theme instead of null themes.
-          if (dynamicTheme.lightTheme != null) {
-            var darkTheme = dynamicTheme.darkTheme;
-            if (snapshot['is-amoled'] == true) {
-              darkTheme = Themes.getAmoledThemes(dynamicTheme).darkTheme;
-            }
-            theme = Themes(dynamicTheme.lightTheme, darkTheme);
-          }
-        }
+    // Fork (Paketabbau 09.12.26): Ohne dynamic_color. „Farben des
+    // Hintergrundbilds“ (color = dynamic) bot nur die alte Oberfläche an;
+    // die neue hat keinen Schalter dafür (theme_settings.dart liest den
+    // Wert noch). Ein alter Wert „dynamic“ ergibt das Standardthema.
+    final lightTheme = theme.lightTheme ?? Themes.standardTheme.lightTheme!;
+    final darkTheme = theme.darkTheme ?? Themes.standardTheme.darkTheme!;
+    if (mode == ThemeMode.light ||
+        (mode == ThemeMode.system &&
+            MediaQuery.of(context).platformBrightness == Brightness.light)) {
+      BubbleStyles.init(lightTheme);
+    } else if (mode == ThemeMode.dark ||
+        (mode == ThemeMode.system &&
+            MediaQuery.of(context).platformBrightness == Brightness.dark)) {
+      BubbleStyles.init(darkTheme);
+    }
 
-        final lightTheme = theme.lightTheme ?? Themes.standardTheme.lightTheme!;
-        final darkTheme = theme.darkTheme ?? Themes.standardTheme.darkTheme!;
-        if (mode == ThemeMode.light ||
-            (mode == ThemeMode.system &&
-                MediaQuery.of(context).platformBrightness ==
-                    Brightness.light)) {
-          BubbleStyles.init(lightTheme);
-        } else if (mode == ThemeMode.dark ||
-            (mode == ThemeMode.system &&
-                MediaQuery.of(context).platformBrightness == Brightness.dark)) {
-          BubbleStyles.init(darkTheme);
-        }
-
-        return MaterialApp.router(
-          title: forkAppName,
-          theme: lightTheme,
-          darkTheme: darkTheme,
-          themeMode: mode,
-          routerConfig: router,
-          // Fork: Sprache aus Einstellungen → Darstellung (fork/ui/language.dart);
-          // null = wie das Handy.
-          locale: _emergencyLocale(localeFor(ref.watch(languageProvider))),
-          // Fork: Schriftgröße für alle Seiten (fork/ui/font_step.dart).
-          builder: (context, child) => MediaQuery(
-            data: scaledFor(
-              MediaQuery.of(context),
-              ref.watch(fontStepProvider),
-            ),
-            child: child ?? const SizedBox.shrink(),
-          ),
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            ForkL10n.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-            FlutterQuillLocalizations.delegate,
-          ],
-          // Fork: feste Liste statt der Lanis-Sprachen, damit Oberfläche und
-          // Lanis-Seiten dieselben drei Sprachen haben; Englisch zuerst als
-          // Ausweichsprache (fork/l10n/l10n.dart, fallbackLanguage).
-          supportedLocales: appLocales,
-        );
-      },
+    return MaterialApp.router(
+      title: forkAppName,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: mode,
+      routerConfig: router,
+      // Fork: Sprache aus Einstellungen → Darstellung (fork/ui/language.dart);
+      // null = wie das Handy.
+      locale: _emergencyLocale(localeFor(ref.watch(languageProvider))),
+      // Fork: Schriftgröße für alle Seiten (fork/ui/font_step.dart).
+      builder: (context, child) => MediaQuery(
+        data: scaledFor(MediaQuery.of(context), ref.watch(fontStepProvider)),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        ForkL10n.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      // Fork: feste Liste statt der Lanis-Sprachen, damit Oberfläche und
+      // Lanis-Seiten dieselben drei Sprachen haben; Englisch zuerst als
+      // Ausweichsprache (fork/l10n/l10n.dart, fallbackLanguage).
+      supportedLocales: appLocales,
     );
   }
 }

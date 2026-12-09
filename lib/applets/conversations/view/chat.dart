@@ -1,4 +1,3 @@
-import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:lanis/fork/demo/demo_entry.dart' show blockedInDemo;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,13 +10,12 @@ import 'package:lanis/applets/conversations/view/chat_scroll_to_bottom_fab.dart'
 import 'package:lanis/applets/conversations/view/chat_triangle_pattern.dart';
 import 'package:lanis/applets/conversations/view/components/date_header_widget.dart';
 import 'package:lanis/applets/conversations/view/components/message_widget.dart';
-import 'package:lanis/applets/conversations/view/components/rich_chat_text_editor.dart';
+import 'package:lanis/applets/conversations/view/components/chat_composer.dart';
 import 'package:lanis/applets/conversations/view/conversation_date.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
-import '../../../utils/fetch_more_indicator.dart';
 import '../../../utils/logger.dart';
 import '../../../widgets/error_view.dart';
 import 'shared.dart';
@@ -73,8 +71,6 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
   final ValueNotifier<bool> isScrollToBottomVisible = ValueNotifier<bool>(
     false,
   );
-
-  final IndicatorController refreshIndicatorController = IndicatorController();
 
   final Map<String, TextStyle> textStyles = {};
 
@@ -153,7 +149,6 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
     // wurden nie freigegeben (Speicher bleibt bis zum Prozessende).
     isSendVisible.dispose();
     isScrollToBottomVisible.dispose();
-    refreshIndicatorController.dispose();
     super.dispose();
   }
 
@@ -268,7 +263,7 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
   }
 
   /// Fork: true = gesendet; false lässt den Text im Editor stehen
-  /// (rich_chat_text_editor.dart).
+  /// (chat_composer.dart).
   Future<bool> sendMessage(String text) async {
     // Fork: in der Demo nichts senden (fork/demo/demo_entry.dart).
     if (blockedInDemo(context)) return false;
@@ -564,9 +559,12 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
                               toggleScrollToBottomFab();
                               return false;
                             },
-                            child: FetchMoreIndicator(
-                              controller: refreshIndicatorController,
-                              onAction: refreshConversation,
+                            // Fork (Paketabbau 09.12.26): Flutter-eigener
+                            // RefreshIndicator statt custom_refresh_indicator.
+                            // Die Liste läuft umgekehrt; gezogen wird wie
+                            // bisher an der neuesten Nachricht (unten).
+                            child: RefreshIndicator(
+                              onRefresh: refreshConversation,
                               child: CustomScrollView(
                                 controller: scrollController,
                                 reverse: true,
@@ -616,12 +614,15 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
                           visible: settings.own || !settings.noReply,
                           child: Align(
                             alignment: Alignment.bottomCenter,
-                            child: RichChatTextEditor(
+                            child: ChatComposer(
                               scrollToBottom: scrollToBottom,
                               sendMessage: sendMessage,
                               tooltip: tooltipMessage,
-                              sending: isSendVisible.value,
                               editorSizeChangeCallback: (height) {
+                                if (!scrollController.hasClients) {
+                                  setState(() => richTextEditorSize = height);
+                                  return;
+                                }
                                 bool wasScrolledToBottom =
                                     scrollController.position.pixels <= 40;
                                 setState(() {

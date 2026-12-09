@@ -1,4 +1,3 @@
-import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
@@ -108,7 +107,10 @@ class _StartupScreenState extends ConsumerState<StartupScreen> {
             ),
             TextButton(
               onPressed: () {
-                AppSettings.openAppSettings();
+                // permission_handler statt app_settings (Paketabbau
+                // 09.12.26): dieselbe App-Einstellungsseite, ein Paket
+                // weniger.
+                openAppSettings();
                 Navigator.pop(context);
               },
               child: Text(AppLocalizations.of(context).settings),
