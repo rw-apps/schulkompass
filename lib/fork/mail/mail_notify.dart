@@ -132,8 +132,19 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         pays.removeWhere((id, _) => reg.trustOf(a.address, id) != true);
         // Bestätigungen ebenso (Nachprüfung 9556: sonst „Eingang einer
         // Zahlung bestätigt“ für eine gefälschte Mail).
+        // Eine Kopie wird nicht eigens gespeichert – dann zählt das
+        // gespeicherte Original (keyFor, wie die Liste; Nachprüfung 9556).
         receiptIds.removeWhere(
-          (id, _) => receipts.trustOf(a.address, id) != true,
+          (id, cents) =>
+              receipts.trustOfKey(
+                receipts.keyFor(
+                  a.address,
+                  id,
+                  unread.firstWhere((m) => m.id == id).messageId,
+                  cents,
+                ),
+              ) !=
+              true,
         );
         final all = reg.entries(now: now);
         // Mit ausgeblendeten: Die erste Aufforderung ist oft schon gelöscht,

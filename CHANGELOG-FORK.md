@@ -2,8 +2,8 @@
 
 **4.1.0+9556** – Absenderprüfung für Zahlungen, mehr Schutz
 
-- Zahlungsmails: Zahlungskarte, Kopierknöpfe, GiroCode, die Zeile auf „Heute“ und die Meldung „Zahlung“ gibt es nur noch für Mails, die nachweislich vom Schulmanager kommen (Microsoft hat den Absender geprüft). Sieht eine Mail nur so aus, zeigt die App eine Warnung statt der Karte. Eingangsbestätigungen zählen ebenso nur mit geprüftem Absender. Unter dem Namen steht in jeder Mail die Absenderadresse.
-- Antworten: Geht die Antwort an eine andere Domain als die des Absenders, weist die App darauf hin; bei einem Empfänger steht seine Adresse da.
+- Zahlungsmails: Zahlungskarte, Kopierknöpfe, GiroCode, die Zeile auf „Heute“ und die Meldung „Zahlung“ gibt es nur noch für Mails, die nachweislich vom Schulmanager kommen (Microsoft hat Absender und Unterschrift des Schulmanagers geprüft). Sieht eine Mail nur so aus, zeigt die App eine Warnung statt der Karte. Eingangsbestätigungen zählen ebenso nur mit geprüftem Absender. Unter dem Namen steht in jeder Mail die Absenderadresse.
+- Antworten: Geht die Antwort an eine andere Domain als die des Absenders und nicht an die eigene Schule, weist die App darauf hin; bei einem Empfänger steht seine Adresse da.
 - Essen: Über der Bestellseite steht eine Leiste wie bei den Angeboten der Schule – zurück, vor, Adresse mit Schloss, neu laden.
 - Eingaben per Datei: Setzt die Datei eine andere Bestellseite für „Essen“, fragt die App einzeln nach und kann die bisherige behalten.
 - Neuer Schalter „Im App-Wechsler verbergen“ unter Darstellung (Android): leere Vorschau, keine Bildschirmfotos.

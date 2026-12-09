@@ -418,7 +418,8 @@ class _MailComposePageState extends ConsumerState<MailComposePage>
                     const SizedBox(height: Sp.m),
                     _recipientRow(k, t, cc: false),
                     if (widget.original case final o?)
-                      if (replyElsewhere(o, _chosen(_to)) case final from?) ...[
+                      if (replyElsewhere(o, _chosen(_to), own: _from.address)
+                          case final from?) ...[
                         const SizedBox(height: Sp.s),
                         _ReplyWarning(
                           title: t.replyElsewhereTitle,

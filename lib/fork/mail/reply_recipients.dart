@@ -106,8 +106,17 @@ bool plausibleAddress(String s) =>
 /// Mail mit Namen „Sekretariat“ und fremder Antwortadresse leitete die
 /// Antwort mit Kinderdaten oder Krankmeldung an Fremde. Grenze: Antwortet
 /// die Schule bewusst über eine zweite Domain (Schulträger), erscheint der
-/// Hinweis ebenso – er sperrt nichts.
-String? replyElsewhere(MailDetail d, Iterable<MailRecipient> chosen) {
+/// Hinweis ebenso – er sperrt nichts. Kein Hinweis, wenn die Antwort an
+/// die Domain des eigenen Postfachs [own] geht oder an deren übergeordnete
+/// (Elternadresse eltern.schule.example, Antwort an schule.example): So
+/// antworten die Zahlungsmails des Schulmanagers ans Sekretariat
+/// (Kopfzeilen einer echten Mail, 09.12.26) – sonst stünde der Hinweis an
+/// jeder echten Zahlungsmail.
+String? replyElsewhere(
+  MailDetail d,
+  Iterable<MailRecipient> chosen, {
+  required String own,
+}) {
   final from = d.fromRecipient;
   if (from == null) return null;
   String dom(String a) {
@@ -117,8 +126,13 @@ String? replyElsewhere(MailDetail d, Iterable<MailRecipient> chosen) {
 
   final replyKeys = {for (final r in d.replyTo) r.key};
   final home = dom(from.address);
+  final mine = dom(own);
+  bool ownSchool(String x) =>
+      x.isNotEmpty &&
+      (x == mine || mine.endsWith('.$x') || x.endsWith('.$mine'));
   for (final r in chosen) {
-    if (replyKeys.contains(r.key) && dom(r.address) != home) {
+    final x = dom(r.address);
+    if (replyKeys.contains(r.key) && x != home && !ownSchool(x)) {
       return from.address;
     }
   }

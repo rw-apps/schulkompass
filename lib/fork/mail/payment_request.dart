@@ -371,8 +371,8 @@ bool paymentSenderAllowed(String? address) =>
 /// belegt). DMARC besteht auch über SPF allein: Die Domain erlaubt den
 /// Versand über einen gemeinsam genutzten Hoster (SPF-Eintrag, Stand
 /// 09.12.26); erlaubt der Hoster einem anderen Kunden diese Absenderdomain,
-/// käme dessen Mail durch. Strenger wäre zusätzlich dkim=pass mit
-/// header.d = Domain – erst an echten Mails bestätigen (Nachprüfung 9556).
+/// käme dessen Mail durch – deshalb zusätzlich dkim=pass mit header.d =
+/// Domain (an einer echten Mail bestätigt, 09.12.26).
 bool paymentSenderAuthentic(
   String? address,
   List<({String name, String value})> headers,
@@ -384,10 +384,19 @@ bool paymentSenderAuthentic(
       .firstOrNull;
   if (top == null) return false;
   final v = top.value.toLowerCase();
-  final m = RegExp(
+  final dmarc = RegExp(
     r'(?:^|[;\s])dmarc=pass\b[^;]*?header\.from=([a-z0-9.-]+)',
   ).firstMatch(v);
-  return m != null && m.group(1) == domain;
+  // Dazu die Unterschrift genau dieser Domain (DKIM) in derselben Zeile.
+  // Ursache: DMARC besteht auch über SPF allein, und die Domain versendet
+  // über einen gemeinsam genutzten Hoster (Nachprüfung 9556). Beleg: Die
+  // echten Zahlungsmails tragen „dkim=pass … header.d=<Domain>“ (Kopfzeilen
+  // einer echten Mail, 09.12.26, nicht im Repo). Grenze: Bricht eine
+  // Weiterleitung die Unterschrift, erscheint die Warnung.
+  final dkim = RegExp(
+    r'(?:^|[;\s])dkim=pass\b[^;]*?header\.d=([a-z0-9.-]+)',
+  ).firstMatch(v);
+  return dmarc?.group(1) == domain && dkim?.group(1) == domain;
 }
 
 PaymentRequest? parsePaymentRequest(String subject, String body) {
@@ -945,9 +954,11 @@ class PaymentRegister {
     final k = PaymentMarks.key(address, id);
     final e = m[k];
     if (e == null) return;
-    if (e['x'] == true) {
-      if (e['s'] == 'gone') return;
-      m[k] = {...e, 's': 'gone'};
+    // Auch ohne 'x', wenn markiert (Mail direkt endgültig gelöscht, ohne
+    // Papierkorb; Nachprüfung 9556): wie remove() die Marke prüfen.
+    if (e['x'] == true || PaymentMarks(settings).paidOn(address, id) != null) {
+      if (e['s'] == 'gone' && e['x'] == true) return;
+      m[k] = {...e, 'x': true, 's': 'gone'};
     } else {
       m.remove(k);
     }

@@ -125,6 +125,10 @@ Future<void> _relaunch({DemoChoice? demo}) async {
   // update_check.dart, Prüfbefund 19.11.26.
   UpdateCheck.instance.reset();
   if (demo == null) leaveDemo();
+  // „Im App-Wechsler verbergen“ der echten bzw. der Demo-Einstellung neu
+  // anwenden (App._privacyApplied; Nachprüfung 9556: sonst blieb ein in
+  // der Demo geänderter Schalter bis zum Neustart wirksam).
+  App._privacyApplied = false;
   final overrides = demo == null
       ? await bootstrapLanisClient()
       : await bootstrapDemoClient(demo);

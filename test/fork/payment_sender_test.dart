@@ -31,6 +31,53 @@ void main() {
     expect(paymentSenderAllowed(null), isFalse);
   });
 
+  test('Aufbau einer echten Schulmanager-Mail (anonymisiert): erkannt', () {
+    // Gleicher Aufbau wie die Kopfzeilen einer echten Zahlungsmail
+    // (09.12.26), Adressen und Kennungen erfunden.
+    expect(
+      paymentSenderAuthentic(from, [
+        (name: 'Received', value: 'from a.example by b.example with HTTPS'),
+        (
+          name: 'Authentication-Results',
+          value:
+              'mx.microsoft.com 1; spf=pass (sender IP is 192.0.2.7) '
+              'smtp.mailfrom=schulmanager-mail1.de; dkim=pass (signature was '
+              'verified) header.d=schulmanager-mail1.de;dmarc=pass '
+              'action=none header.from=schulmanager-mail1.de;compauth=pass '
+              'reason=100',
+        ),
+        (name: 'Received-SPF', value: 'Pass'),
+        (name: 'DKIM-Signature', value: 'v=1; d=schulmanager-mail1.de; s=x'),
+      ]),
+      isTrue,
+    );
+  });
+
+  test('ohne DKIM der Domain nicht echt, auch bei DMARC pass', () {
+    expect(
+      paymentSenderAuthentic(from, [
+        (
+          name: 'Authentication-Results',
+          value:
+              'spf=pass smtp.mailfrom=schulmanager-mail1.de; dkim=none; '
+              'dmarc=pass action=none header.from=schulmanager-mail1.de',
+        ),
+      ]),
+      isFalse,
+    );
+    expect(
+      paymentSenderAuthentic(from, [
+        (
+          name: 'Authentication-Results',
+          value:
+              'dkim=pass header.d=anderer-kunde.example;dmarc=pass '
+              'header.from=schulmanager-mail1.de',
+        ),
+      ]),
+      isFalse,
+    );
+  });
+
   test('echt nur mit DMARC pass für dieselbe Domain in der obersten Zeile', () {
     expect(paymentSenderAuthentic(from, h([pass])), isTrue);
     expect(
@@ -158,6 +205,21 @@ void main() {
         store.settings,
       ).entries(now: now, withRemoved: true);
       expect(all.map((e) => e.id), ['zx']);
+    });
+
+    test('markiert, ohne Papierkorb endgültig gelöscht: bleibt für den '
+        'Erinnerungs-Hinweis', () async {
+      final (store, g, _) = await setup({
+        'GET /v1.0/me/messages/zm': (o) => (404, {'error': {}}),
+      });
+      putReq(store, 'zm');
+      PaymentMarks(store.settings).mark(a, 'zm', DateTime(2026, 12, 2));
+      await verifyPaymentSenders(store, g, a);
+      final all = PaymentRegister(
+        store.settings,
+      ).entries(now: now, withRemoved: true);
+      expect(all.map((e) => e.id), ['zm']);
+      expect(PaymentRegister(store.settings).entries(now: now), isEmpty);
     });
 
     test('Fehler: bleibt ungeprüft und meldet false', () async {

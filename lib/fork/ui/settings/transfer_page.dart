@@ -165,10 +165,11 @@ class _TransferPageState extends ConsumerState<TransferPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Benutzername dazu: zwei Konten derselben Schule wären sonst
+                // nicht zu unterscheiden (Nachprüfung 9556).
                 Text(
-                  ch.account.schoolName.isEmpty
-                      ? '${ch.account.schoolID}'
-                      : ch.account.schoolName,
+                  '${ch.account.username} · '
+                  '${ch.account.schoolName.isEmpty ? '${ch.account.schoolID}' : ch.account.schoolName}',
                   style: k.body,
                 ),
                 if (ch.before.isNotEmpty) ...[

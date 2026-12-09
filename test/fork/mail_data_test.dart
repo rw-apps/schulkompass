@@ -796,9 +796,28 @@ void main() {
         'sekretariat@schul-post.example',
       );
       const same = MailRecipient('Sekretariat', 'sekretariat@schule.example');
-      expect(replyElsewhere(d([other]), [other]), 'verwaltung@schule.example');
-      expect(replyElsewhere(d([same]), [same]), isNull);
-      expect(replyElsewhere(d([]), [other]), isNull);
+      const own = 'eltern.lena@eltern.schule.example';
+      expect(
+        replyElsewhere(d([other]), [other], own: own),
+        'verwaltung@schule.example',
+      );
+      expect(replyElsewhere(d([same]), [same], own: own), isNull);
+      expect(replyElsewhere(d([]), [other], own: own), isNull);
+      // Wie beim Schulmanager: Absender fremd, Antwort an die eigene Schule.
+      final sm = MailDetail(
+        id: 'm',
+        subject: 's',
+        from: 'Musterschule via Schulmanager Online',
+        to: const [],
+        cc: const [],
+        received: null,
+        body: '',
+        read: true,
+        attachments: const [],
+        fromRecipient: const MailRecipient('x', 'mail@schulmanager-mail1.de'),
+        replyTo: const [same],
+      );
+      expect(replyElsewhere(sm, [same], own: own), isNull);
     });
 
     test('eigene Mail (Gesendet): an die ursprünglichen Empfänger, direkt', () {
