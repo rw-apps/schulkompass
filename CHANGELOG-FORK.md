@@ -7,6 +7,10 @@
 - Zahlungen: „Eingang bestätigt“ steht als Fläche wie die Frist und fällt so mehr auf.
 - Knöpfe und Häkchen überall in denselben Farben.
 - Abgabe: Der Satz zur Löschung nennt das Schulportal.
+- Gründliche Prüfung aller Änderungen seit 9557:
+  - Fotografierte Seiten und angefangene Chat-Nachrichten bleiben, wenn man auf eine Benachrichtigung oder das Widget tippt.
+  - Angebote der Schule: Knöpfe, die per „#“ oder „javascript:“ ein Fenster öffnen, funktionieren; neue Fenster gehen auf langsamen Handys nicht mehr verloren.
+  - Chat quer mit Tastatur läuft nicht mehr über; Fehlerberichte lassen sich wieder öffnen und sind überall geschwärzt.
 
 **4.1.0+9561** – Abgabe: Datei vor dem Abgeben ansehen
 
