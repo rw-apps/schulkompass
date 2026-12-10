@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../utils/logger.dart';
 import '../l10n/l10n.dart';
 import '../ui/kit.dart';
 import 'scan_pdf.dart';
@@ -98,7 +99,7 @@ Future<List<ScanFile>> buildScanFiles(
   final max = o.maxBytes;
   final last = scanLevels.length - 1;
   Future<ScanJpeg> page(ScanPage p, int level) async {
-    final (side, quality) = scanLevels[level];
+    final (side, quality, _) = scanLevels[level];
     final r = await _encodeInIsolate(p.path, p.turns, side, quality);
     if (r == null) throw const ScanBuildException(ScanBuildError.unreadable);
     return r;
@@ -239,7 +240,8 @@ class _ScanReviewPageState extends State<ScanReviewPage> {
         ScanBuildError.tooBig => t.scanTooBig,
         ScanBuildError.imageTooBig => t.scanImageTooBig,
       });
-    } catch (_) {
+    } catch (e) {
+      logger.w('Scan build failed: ${e.runtimeType}');
       if (mounted) _snack(t.scanFailed);
     } finally {
       if (mounted) {
@@ -249,6 +251,31 @@ class _ScanReviewPageState extends State<ScanReviewPage> {
         });
       }
     }
+  }
+
+  /// Ab 2 Seiten erst fragen (Entscheidung 10.12.26): Eine versehentliche
+  /// Zurück-Geste löschte sonst alle Fotos ohne Rückfrage.
+  Future<void> _leave() async {
+    if (_busy) return;
+    final k = Kit.of(context);
+    final t = context.t;
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(t.scanDiscardQuestion, style: k.sheetTitle),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(t.cancel, style: k.link),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(t.scanDiscard, style: k.link),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted && !_busy) Navigator.of(context).pop();
   }
 
   void _snack(String text) =>
@@ -263,7 +290,10 @@ class _ScanReviewPageState extends State<ScanReviewPage> {
     // Während des Bauens nicht verlassen (Nachprüfung 10.12.26): Die Seite
     // schlösse, das Bauen liefe ungesehen weiter.
     return PopScope(
-      canPop: !_busy,
+      canPop: !_busy && _pages.length < 2,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
       child: Scaffold(
         backgroundColor: k.p.bg,
         appBar: AppBar(
@@ -426,6 +456,8 @@ class _Thumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final t = context.t;
+    final cache = (Sz.scanThumb * MediaQuery.devicePixelRatioOf(context))
+        .round();
     return Padding(
       padding: const EdgeInsets.only(right: Sp.m),
       child: Column(
@@ -433,6 +465,9 @@ class _Thumb extends StatelessWidget {
         children: [
           ReorderableDelayedDragStartListener(
             index: index,
+            // Während des Bauens nicht sortieren: Gebaut wird die Reihenfolge
+            // vom Tipp auf „Übernehmen“, die Anzeige wiche sonst ab.
+            enabled: onRotate != null,
             child: SizedBox(
               height: Sz.scanThumb,
               child: ClipRRect(
@@ -443,9 +478,11 @@ class _Thumb extends StatelessWidget {
                     File(page.path),
                     // Nur so groß wie nötig dekodieren (Speicher bei vielen
                     // Seiten in Kameraauflösung).
-                    cacheHeight:
-                        (Sz.scanThumb * MediaQuery.devicePixelRatioOf(context))
-                            .round(),
+                    // Gedreht (ungerade Viertel) wird die Bildbreite zur
+                    // Höhe – dann die Breite begrenzen, sonst wäre die
+                    // Vorschau hochskaliert und unscharf.
+                    cacheHeight: page.turns.isOdd ? null : cache,
+                    cacheWidth: page.turns.isOdd ? cache : null,
                     fit: BoxFit.contain,
                     // Platzhalter, solange das Bild lädt – sonst hätte die
                     // Seite noch keine Breite und die Leiste spränge.

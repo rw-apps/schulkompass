@@ -1182,5 +1182,8 @@
   "scanImageTooBig": "Bir resim bu teslim için çok büyük.",
   "scanProgress": "Sayfa {current} / {total}",
   "scanFailed": "Olmadı. Lütfen tekrar deneyin.",
+  "scanOpenSettings": "Ayarlar",
+  "scanDiscardQuestion": "Sayfalar silinsin mi?",
+  "scanDiscard": "Sil",
   "scanNoCamera": "Fotoğraf çekmek için kamera izni gerekli."
 }

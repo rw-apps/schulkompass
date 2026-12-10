@@ -114,7 +114,7 @@ Future<List<PickedFile>> showPickerUI(
                     Icons.photo_camera_outlined,
                     context.t.scanPhoto,
                     () async => pickedFiles.addAll(
-                      await pickFilesUsingScanner(context, scan),
+                      await pickFilesUsingCameraPages(context, scan),
                     ),
                   )
                 else if (allowedMethods[1])
@@ -209,26 +209,59 @@ Future<PickedFile?> pickFileUsingCamera(BuildContext context) async {
 /// Fork: Seiten fotografieren und als ein PDF bzw. Einzelbilder in den
 /// Abgabe-Ordner legen ([pickedUploadDirName], aufgeräumt von
 /// clearPickedUploadFiles).
-Future<List<PickedFile>> pickFilesUsingScanner(
+///
+/// Die Fotos werden verschoben, nicht kopiert (Nachprüfung 10.12.26):
+/// image_picker lässt seine verkleinerte Datei („scaled_…jpg“) sonst im
+/// Cache liegen, außerhalb von clearPickedUploadFiles. Nach dem Bauen
+/// werden die Seitenfotos gelöscht – gebraucht wird nur das Ergebnis.
+Future<List<PickedFile>> pickFilesUsingCameraPages(
   BuildContext context,
   ScanUploadOptions scan,
 ) async {
-  final files = await scanForUpload(
-    context,
-    scan,
-    copy: (path, i) async {
-      final dst = await _uniquePickPath('seite_${i + 1}.jpg');
-      await File(path).copy(dst);
-      return dst;
-    },
-  );
-  final out = <PickedFile>[];
-  for (final f in files) {
-    final path = await _uniquePickPath(safeFileName(f.name, 'scan.pdf'));
-    await File(path).writeAsBytes(f.bytes, flush: true);
-    out.add(
-      PickedFile(name: path.split('/').last, path: path, size: f.bytes.length),
+  final photos = <String>[];
+  final List<ScanFile> files;
+  try {
+    files = await scanForUpload(
+      context,
+      scan,
+      copy: (path, i) async {
+        final dst = await _uniquePickPath('seite_${i + 1}.jpg');
+        await moveFile(path, dst);
+        photos.add(dst);
+        return dst;
+      },
     );
+  } finally {
+    for (final p in photos) {
+      try {
+        await File(p).delete();
+      } catch (_) {
+        // Schon weg oder gesperrt: clearPickedUploadFiles räumt später auf.
+      }
+    }
+  }
+  final out = <PickedFile>[];
+  try {
+    for (final f in files) {
+      final path = await _uniquePickPath(safeFileName(f.name, 'scan.pdf'));
+      await File(path).writeAsBytes(f.bytes, flush: true);
+      out.add(
+        PickedFile(
+          name: path.split('/').last,
+          path: path,
+          size: f.bytes.length,
+        ),
+      );
+    }
+  } on FileSystemException catch (e) {
+    // Speicher voll o. Ä.: was geschrieben ist, zurückgeben statt alles
+    // ungefangen bis onTap durchzureichen.
+    logger.w('Writing scan result failed: ${e.osError?.errorCode}');
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(context.t.scanFailed)));
+    }
   }
   return out;
 }

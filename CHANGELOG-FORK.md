@@ -1,5 +1,14 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9560** – Abgabe: mehrere Seiten als PDF
+
+- Abgabe: „Fotografieren“ nimmt Seite für Seite mit der Kamera auf („Seite dazu“). In der Vorschau lassen sich Seiten drehen, löschen und durch Halten und Ziehen sortieren.
+- „Übernehmen“ macht daraus ein PDF, jede Seite hoch oder quer wie das Foto. Es wird verkleinert, bis es unter die Grenze der Abgabe passt. Nimmt die Abgabe kein PDF, gehen die Seiten als einzelne Bilder.
+- Name aus Fach und Datum, änderbar. Gleiche Namen bekommen „(2)“.
+- Ort und Kameradaten werden aus den Fotos entfernt. Die Fotos bleiben nicht im Speicher liegen.
+- Ab 2 Seiten fragt „Zurück“, ob die Seiten verworfen werden sollen.
+- Ohne Google-Dienste; der Datenschutzhinweis bleibt unverändert.
+
 **4.1.0+9559** – Offene Punkte aus den Prüfungen
 
 - Angebote der Schule: Knöpfe, die ein neues Fenster öffnen, funktionieren jetzt auch auf Android. „Zurück“ hängt nicht mehr an Weiterleitungen fest. Abmelde-Links sind auch in eingebetteten Rahmen gesperrt.

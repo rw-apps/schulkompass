@@ -1182,5 +1182,8 @@
   "scanImageTooBig": "An image is too large for this submission.",
   "scanProgress": "Page {current} of {total}",
   "scanFailed": "That didn’t work. Please try again.",
+  "scanOpenSettings": "Settings",
+  "scanDiscardQuestion": "Discard pages?",
+  "scanDiscard": "Discard",
   "scanNoCamera": "Taking photos needs camera permission."
 }

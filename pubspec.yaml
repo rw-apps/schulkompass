@@ -20,7 +20,7 @@ publish_to: 'none'
 # Upstream-Ständen denselben Code. 9301 = Upstream-Build 93, Fork-Ausgabe 01.
 # Grenze: Die Test-APK vom 14.10.26 (arm64, --split-per-abi) hatte 2093;
 # 9301 > 2093, das Update darüber klappt also.
-version: 4.1.0+9559
+version: 4.1.0+9560
 
 environment:
   sdk: ^3.10.0
@@ -88,6 +88,10 @@ dependencies:
   # unbemerkt ändert.
   home_widget: 0.9.4
   flutter_appauth: ^13.1.0
+  # Abgabe „Fotografieren“ (fork/upload/scan_pdf.dart). pdf exakt 3.12.0:
+  # 3.13 verlangt xml ^7, styled_text hält xml ^6. pdf 3.12 begrenzt archive
+  # auf <4.1.0; image 4.11.0 kompilierte damit nicht (decodeLazy, Probebau
+  # 10.12.26), daher image unter 4.11.
   pdf: 3.12.0
   image: ">=4.5.0 <4.11.0"
 

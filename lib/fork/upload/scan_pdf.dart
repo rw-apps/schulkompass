@@ -18,7 +18,8 @@ class ScanPage {
 }
 
 /// Stufen für Größe und Qualität: erst gut lesbar, dann kleiner, bis die
-/// Grenze der Abgabe passt (lange Seite in Pixeln, JPEG-Qualität).
+/// Grenze der Abgabe passt (lange Seite in Pixeln, JPEG-Qualität, ungefähre
+/// Dateigröße gegenüber gleicher Fläche bei Qualität 80 – für pickLevel).
 ///
 /// Ursache: Abgaben haben oft eine Grenze (z. B. „5 MB“, upload_dates.dart
 /// parseMaxFileSizeBytes); ein Foto in voller Kameraauflösung liegt bei
@@ -26,15 +27,20 @@ class ScanPage {
 /// 1600 px rund 137 dpi. Grenze (Nachprüfung 10.12.26): Die kleinste Stufe
 /// (800 px, rund 68 dpi) ist für Handschrift kaum noch lesbar – lieber
 /// weniger Seiten je Abgabe.
-const scanLevels = [(2000, 80), (1600, 72), (1300, 62), (1000, 55), (800, 50)];
+const scanLevels = [
+  (2000, 80, 1.0),
+  (1600, 72, 0.85),
+  (1300, 62, 0.7),
+  (1000, 55, 0.6),
+  (800, 50, 0.55),
+];
 
 /// Ungefährer Anteil der Dateigröße einer Stufe an Stufe 1 (Pixelfläche
 /// mal Qualitätsfaktor) – zum Überspringen von Stufen statt alle zu bauen.
 double levelShare(int level) {
-  final (side, quality) = scanLevels[level];
-  final (side0, _) = scanLevels.first;
-  const q = {80: 1.0, 72: 0.85, 62: 0.7, 55: 0.6, 50: 0.55};
-  return math.pow(side / side0, 2) * (q[quality] ?? 1.0);
+  final (side, _, factor) = scanLevels[level];
+  final (side0, _, factor0) = scanLevels.first;
+  return math.pow(side / side0, 2) * factor / factor0;
 }
 
 /// Erste Stufe, die nach Schätzung unter [maxBytes] bleibt, wenn Stufe 1
@@ -77,16 +83,34 @@ Future<ScanJpeg?> encodeScanPage(
     return null;
   }
   if (im == null) return null;
-  // EXIF-Drehung nur, wenn eine gesetzt ist – bakeOrientation kopiert
-  // sonst das ganze Bild umsonst.
+  // EXIF-Drehung: Der JPEG-Decoder (image 4.10, _jpeg_quantize_io.dart)
+  // dreht schon selbst und löscht das Feld; das hier greift nur bei anderen
+  // Formaten, falls die Kamera-App etwa PNG liefert. Android lässt die
+  // Pixel ungedreht (image_picker übernimmt nur das Feld).
   final o = im.exif.imageIfd.orientation;
   if (o != null && o != 1) im = img.bakeOrientation(im);
+  // EXIF ganz weg (Nachprüfung 10.12.26): image_picker kopiert beim
+  // Verkleinern alle EXIF-Felder mit, auch GPS (ExifDataCopier), und
+  // encodeJpg schriebe sie wieder hinein – die Lehrkraft bekäme den
+  // Aufnahmeort, wenn die Kamera-App ihn speichert.
+  im.exif = img.ExifData();
   if (turns % 4 != 0) im = img.copyRotate(im, angle: 90 * (turns % 4));
   final long = math.max(im.width, im.height);
   if (long > side) {
+    // average statt nearest (Vorgabe von copyResize): nearest ließ beim
+    // Verkleinern 2400 → 800 px ein Drittel dünner Striche verschwinden
+    // (Nachprüfung 10.12.26, Messung mit 343 Linien zu 2 px).
     im = im.width >= im.height
-        ? img.copyResize(im, width: side)
-        : img.copyResize(im, height: side);
+        ? img.copyResize(
+            im,
+            width: side,
+            interpolation: img.Interpolation.average,
+          )
+        : img.copyResize(
+            im,
+            height: side,
+            interpolation: img.Interpolation.average,
+          );
   }
   return (
     bytes: img.encodeJpg(im, quality: quality),

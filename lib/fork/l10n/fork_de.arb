@@ -2648,5 +2648,8 @@
   "scanProgress": "Seite {current} von {total}",
   "@scanProgress": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
   "scanFailed": "Das hat nicht geklappt. Bitte noch einmal.",
+  "scanOpenSettings": "Einstellungen",
+  "scanDiscardQuestion": "Seiten verwerfen?",
+  "scanDiscard": "Verwerfen",
   "scanNoCamera": "Ohne Kamera-Erlaubnis geht Fotografieren nicht."
 }

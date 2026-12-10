@@ -69,10 +69,10 @@ void main() {
       picked: 0,
       name: 'Mathe',
       now: now,
-      taken: {'Mathe 10.12..pdf'},
+      taken: {'Mathe 10.12.pdf'},
     )!;
     expect(o.pdf, isTrue, reason: 'keine Typen genannt');
-    expect(o.taken, {'Mathe 10.12..pdf'});
+    expect(o.taken, {'Mathe 10.12.pdf'});
   });
 
   test('Leere Typliste erlaubt alles, sonst ohne Groß/klein', () {
@@ -256,7 +256,7 @@ void main() {
     // Dateien lesen und Bauen im Isolate brauchen echte Zeit.
     await t.runAsync(() async {
       await t.tap(find.text('Übernehmen'));
-      for (var i = 0; i < 50 && result == null; i++) {
+      for (var i = 0; i < 150 && result == null; i++) {
         await Future.delayed(const Duration(milliseconds: 100));
       }
     });
@@ -266,6 +266,65 @@ void main() {
     final pdf = String.fromCharCodes(result!.single.bytes);
     expect(pdf.startsWith('%PDF'), isTrue);
     expect(Uint8List.fromList(result!.single.bytes).length, greaterThan(100));
+  });
+  testWidgets('Zurück fragt ab 2 Seiten nach', (t) async {
+    final dir = await t.runAsync(
+      () => Directory.systemTemp.createTemp('scan_leave'),
+    );
+    addTearDown(() => dir!.deleteSync(recursive: true));
+    final paths = (await t.runAsync(() async {
+      final out = <String>[];
+      for (final n in ['a', 'b']) {
+        final f = File('${dir!.path}/$n.jpg');
+        await f.writeAsBytes(img.encodeJpg(img.Image(width: 30, height: 40)));
+        out.add(f.path);
+      }
+      return out;
+    }))!;
+    var closed = false;
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: ForkL10n.localizationsDelegates,
+        supportedLocales: ForkL10n.supportedLocales,
+        locale: const Locale('de'),
+        home: Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () async {
+              await Navigator.of(ctx).push<List<ScanFile>>(
+                MaterialPageRoute(
+                  builder: (_) => ScanReviewPage(
+                    initial: paths,
+                    options: const ScanUploadOptions(
+                      pdf: true,
+                      imageExtension: 'jpg',
+                      maxFiles: 1,
+                      name: 'A',
+                    ),
+                    addPage: () async => null,
+                  ),
+                ),
+              );
+              closed = true;
+            },
+            child: const Text('öffnen'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('öffnen'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    expect(find.text('Seiten verwerfen?'), findsOneWidget);
+    await t.tap(find.text('Abbrechen'));
+    await t.pumpAndSettle();
+    expect(closed, isFalse);
+    expect(find.text('2 Seiten · PDF'), findsOneWidget);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Verwerfen'));
+    await t.pumpAndSettle();
+    expect(closed, isTrue);
   });
 }
 

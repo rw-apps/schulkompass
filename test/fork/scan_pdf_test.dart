@@ -50,7 +50,65 @@ void main() {
     expect((same.width, same.height), (2400, 1600), reason: '4 = 0');
   });
 
-  test('Seite: EXIF-Drehung wird übernommen', () async {
+  test(
+    'Seite: Aufnahmeort und Kamera fliegen raus, auch aus dem PDF',
+    () async {
+      final im = img.Image(width: 300, height: 200);
+      im.exif.imageIfd['Model'] = img.IfdValueAscii('TestCam');
+      im.exif.gpsIfd['GPSLatitude'] = img.IfdValueRational(50, 1);
+      im.exif.gpsIfd['GPSLatitudeRef'] = img.IfdValueAscii('N');
+      final r = (await encodeScanPage(
+        file('gps.jpg', img.encodeJpg(im)),
+        0,
+        2000,
+        80,
+      ))!;
+      final back = img.decodeJpg(r.bytes)!;
+      expect(back.exif.gpsIfd.isEmpty, isTrue);
+      expect(back.exif.imageIfd['Model'], isNull);
+      final pdf = String.fromCharCodes(
+        await assembleScanPdf([r], compress: false),
+      );
+      expect(pdf.contains('TestCam'), isFalse);
+      expect(pdf.contains('Exif'), isFalse);
+    },
+  );
+
+  test('Dünne Striche überleben das Verkleinern (average)', () async {
+    // 2 px breite schwarze Linien alle 7 px; nearest träfe manche nicht.
+    final im = img.Image(width: 2100, height: 100);
+    img.fill(im, color: img.ColorRgb8(255, 255, 255));
+    for (var x = 0; x < 2100; x += 7) {
+      img.fillRect(
+        im,
+        x1: x,
+        y1: 0,
+        x2: x + 1,
+        y2: 99,
+        color: img.ColorRgb8(0, 0, 0),
+      );
+    }
+    final r = (await encodeScanPage(
+      file('linien.png', img.encodePng(im)),
+      0,
+      700,
+      95,
+    ))!;
+    final back = img.decodeJpg(r.bytes)!;
+    // Jede der 300 Linien bleibt als dunklerer Streifen zählbar.
+    var lines = 0;
+    var inLine = false;
+    for (var x = 0; x < back.width; x++) {
+      final dark = back.getPixel(x, back.height ~/ 2).r < 200;
+      if (dark && !inLine) lines++;
+      inLine = dark;
+    }
+    expect(lines, 300);
+  });
+
+  // Bei JPEG dreht schon der Decoder (image) – geprüft wird, dass nicht
+  // doppelt gedreht wird.
+  test('Seite: EXIF-Drehung wird genau einmal übernommen', () async {
     final im = img.Image(width: 40, height: 30)..exif.imageIfd.orientation = 6;
     final r = (await encodeScanPage(
       file('e.jpg', img.encodeJpg(im)),

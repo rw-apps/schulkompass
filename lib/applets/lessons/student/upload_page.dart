@@ -145,7 +145,12 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
         picked: _picked.length,
         name: widget.subject ?? widget.name,
         now: DateTime.now(),
-        taken: {for (final p in _picked) p.view.name},
+        // Auch schon hochgeladene: Gleiche Namen benennt sonst der Server
+        // um (Nachprüfung 10.12.26).
+        taken: {
+          for (final p in _picked) p.view.name,
+          for (final f in info.ownFiles) f.name,
+        },
       ),
     );
 
@@ -561,6 +566,10 @@ ScanUploadOptions? scanOptionsFor(
 /// Fork: Nimmt die Abgabe diese Endung? Eine leere Typliste heißt „keine
 /// Einschränkung genannt“ (Nachprüfung 10.12.26): Vorher lehnte _add dann
 /// jede Datei ab, während „Fotografieren“ schon ein PDF anbot.
+/// Grenze: Anders als bei unbekannten Wahrheitswerten (UploadInfo.fromPortal,
+/// „das Strengere gilt“) – eine leere Liste ist keine unbekannte Angabe,
+/// und alles abzulehnen machte die Abgabe unbenutzbar; der Server prüft
+/// ohnehin.
 bool uploadTypeAllowed(List<String> types, String extension) =>
     types.isEmpty ||
     types.any((t) => t.toUpperCase() == extension.toUpperCase());

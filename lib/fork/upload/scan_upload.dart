@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart'
+    show openAppSettings;
 
+import '../../utils/logger.dart';
 import '../l10n/l10n.dart';
+import 'scan_pdf.dart' show scanLevels;
 import 'scan_review_page.dart';
 
 export 'scan_review_page.dart' show ScanUploadOptions, ScanFile;
@@ -19,6 +23,10 @@ export 'scan_review_page.dart' show ScanUploadOptions, ScanFile;
 /// (android/app/build.gradle), und dessen Bibliothek meldet Diagnosedaten
 /// an Google. Grenze: keine Kantenerkennung oder Entzerrung – das Blatt
 /// möglichst gerade fotografieren.
+/// Grenze (Nachprüfung 10.12.26): Beendet Android die App, während die
+/// Kamera vorne ist (wenig Speicher), sind die bisherigen Seiten weg –
+/// image_picker.retrieveLostData holt nur das letzte Foto, und die Liste
+/// lebt nur in der Vorschau.
 ///
 /// [copy] legt ein Foto in den Abgabe-Ordner der App (file_picker.dart,
 /// damit clearPickedUploadFiles es aufräumt) und gibt den neuen Pfad
@@ -37,26 +45,38 @@ Future<List<ScanFile>> scanForUpload(
     final messenger = ScaffoldMessenger.maybeOf(context);
     Future<String?> capture() async {
       try {
-        // Schon beim Aufnehmen verkleinern (nativ, schnell): größer als die
-        // erste Stufe (scan_pdf.dart scanLevels, 2000 px) braucht es nicht.
+        // Schon beim Aufnehmen auf die erste Stufe verkleinern (nativ,
+        // schnell; scan_pdf.dart scanLevels): größer wird es nie, und bei
+        // genau dieser Größe verkleinert encodeScanPage nicht ein zweites
+        // Mal (Android skaliert ohne Filter, ImageResizer).
+        final side = scanLevels.first.$1.toDouble();
         final x = await ImagePicker().pickImage(
           source: ImageSource.camera,
-          maxWidth: 2400,
-          maxHeight: 2400,
+          maxWidth: side,
+          maxHeight: side,
           imageQuality: 90,
         );
         if (x == null) return null;
         return await copy(x.path, seq++);
       } on PlatformException catch (e) {
+        logger.w('Scan camera failed: ${e.code}');
+        final denied = e.code == 'camera_access_denied';
         messenger?.showSnackBar(
           SnackBar(
-            content: Text(
-              e.code == 'camera_access_denied' ? t.scanNoCamera : t.scanFailed,
-            ),
+            content: Text(denied ? t.scanNoCamera : t.scanFailed),
+            // Einmal abgelehnt fragt Android nicht mehr – der Weg zur
+            // Erlaubnis führt dann nur über die App-Einstellungen.
+            action: denied
+                ? SnackBarAction(
+                    label: t.scanOpenSettings,
+                    onPressed: openAppSettings,
+                  )
+                : null,
           ),
         );
         return null;
-      } catch (_) {
+      } catch (e) {
+        logger.w('Scan camera failed: ${e.runtimeType}');
         messenger?.showSnackBar(SnackBar(content: Text(t.scanFailed)));
         return null;
       }
