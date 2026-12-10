@@ -2628,5 +2628,7 @@
   "fileShare": "Teilen",
   "fileSave": "Speichern",
   "toCourse": "Zum Kurs {name}",
-  "@toCourse": {"placeholders": {"name": {"type": "String"}}}
+  "@toCourse": {"placeholders": {"name": {"type": "String"}}},
+  "mailRevokeHint": "Getrennt. Zugriff ganz entziehen: bei Microsoft unter „Meine Apps“.",
+  "mailRevokeOpen": "Öffnen"
 }

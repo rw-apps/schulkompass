@@ -872,6 +872,10 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
     if (!mounted) return;
     final showPhotos = showPhotoFor(
       ref.read(sharedOverAccountSettingsProvider),
+      TypedSettings.account(
+        ref.read(lanisDatabaseProvider),
+        session.account.localId,
+      ),
       session.account.localId,
     );
     if (!showPhotos) {
@@ -1076,17 +1080,41 @@ String liveClassName(LiveSnapshot s) =>
 /// eigene Wahl ([showPhotoFor]).
 const showPhotosSetting = 'fork/show-photos';
 
-/// Eigene Wahl je Konto (Einstellungen → Kind, Wunsch 09.12.26).
+/// Eigene Wahl je Konto (Einstellungen → Kind, Wunsch 09.12.26) in den
+/// Einstellungen des Kontos. Ursache für den Ort (Prüfung 09.12.26): In den
+/// geräteweiten Einstellungen (9556–9558, [showPhotoKey]) ging die Wahl
+/// beim Gerätewechsel verloren – übertragen werden nur Konto-Einstellungen
+/// (settings_transfer.dart transferKeys).
+const showPhotoSetting = 'fork/show-photo';
+
+/// Frühere Ablage je Konto in den geräteweiten Einstellungen (9556–9558);
+/// nur noch gelesen und beim Ändern oder Abmelden gelöscht.
 String showPhotoKey(int accountId) => 'fork/show-photo/$accountId';
 
-/// Profilfoto dieses Kontos zeigen? Eigene Wahl, sonst die frühere
-/// Einstellung für alle, sonst an. Ursache (Wunsch 09.12.26): Ein Kind will
-/// sein Foto vielleicht nicht in der App sehen, das Geschwister schon. Nur
-/// Schülerkonten haben ein Foto (portal_extras.dart loadProfilePhoto).
-bool showPhotoFor(TypedSettings shared, int accountId) =>
+/// Profilfoto dieses Kontos zeigen? Eigene Wahl (Konto, sonst frühere
+/// Ablage), sonst die frühere Einstellung für alle, sonst an. Ursache
+/// (Wunsch 09.12.26): Ein Kind will sein Foto vielleicht nicht in der App
+/// sehen, das Geschwister schon. Nur Schülerkonten haben ein Foto.
+bool showPhotoFor(
+  TypedSettings shared,
+  TypedSettings? account,
+  int accountId,
+) =>
+    account?.getBool(showPhotoSetting) ??
     shared.getBool(showPhotoKey(accountId)) ??
     shared.getBool(showPhotosSetting) ??
     true;
+
+/// Wahl speichern: am Konto, die frühere Ablage weg.
+void storeShowPhoto(
+  TypedSettings shared,
+  TypedSettings account,
+  int accountId,
+  bool v,
+) {
+  account.setBool(showPhotoSetting, v);
+  shared.setBool(showPhotoKey(accountId), null);
+}
 
 /// Von der App erkannte Klasse: aus den Benutzerdaten, sonst aus den
 /// Kursnamen (classFromCourses, Ursache dort); '' = unbekannt.

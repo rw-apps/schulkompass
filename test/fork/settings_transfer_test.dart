@@ -5,7 +5,14 @@ import 'package:lanis/fork/absences.dart';
 import 'package:lanis/fork/homework_ledger.dart';
 import 'package:lanis/fork/settings_transfer.dart';
 import 'package:lanis/fork/ui/live/live_data.dart'
-    show lessonTimesCatalogSetting, mensaUrlSetting;
+    show
+        lessonTimesCatalogSetting,
+        mensaUrlSetting,
+        showPhotoFor,
+        showPhotoKey,
+        showPhotoSetting,
+        showPhotosSetting,
+        storeShowPhoto;
 import 'package:liblanis/liblanis.dart';
 
 import '../helpers/test_app.dart';
@@ -170,6 +177,77 @@ void main() {
     );
     expect(db.getAccountSetting(id, lessonTimesCatalogSetting), isNull);
   });
+
+  test(
+    'Foto-Wahl je Kind geht mit aufs neue Gerät (Prüfung 09.12.26)',
+    () async {
+      final db = LanisDatabase.open();
+      addTearDown(db.dispose);
+      final shared = TypedSettings.shared(db);
+      Future<AccountSummary> add(String user) async {
+        final id = await db.addAccount(
+          schoolId: 1234,
+          schoolName: 'Muster-Gymnasium',
+          username: user,
+          password: 'x',
+        );
+        return AccountSummary(
+          localId: id,
+          schoolID: 1234,
+          username: user,
+          schoolName: '',
+          creationDate: DateTime(2026),
+        );
+      }
+
+      final a = await add('max.muster');
+      final acc = TypedSettings.account(db, a.localId);
+      // Frühere Ablage (9556–9558) gilt weiter …
+      shared.setBool(showPhotoKey(a.localId), false);
+      expect(showPhotoFor(shared, acc, a.localId), isFalse);
+      // … neue Wahl landet am Konto, die frühere verschwindet.
+      storeShowPhoto(shared, acc, a.localId, false);
+      expect(shared.getBool(showPhotoKey(a.localId)), isNull);
+      expect(showPhotoFor(shared, acc, a.localId), isFalse);
+      // Übertragen: Datei trägt die Wahl, das neue Gerät übernimmt sie.
+      final file = buildTransfer(collectTransferValues(db, [a]), now: now);
+      final db2 = LanisDatabase.open();
+      addTearDown(db2.dispose);
+      final id2 = await db2.addAccount(
+        schoolId: 1234,
+        schoolName: 'Muster-Gymnasium',
+        username: 'max.muster',
+        password: 'x',
+      );
+      applyTransferValues(db2, parseTransfer(file)!, [
+        AccountSummary(
+          localId: id2,
+          schoolID: 1234,
+          username: 'max.muster',
+          schoolName: '',
+          creationDate: DateTime(2026),
+        ),
+      ]);
+      expect(
+        showPhotoFor(
+          TypedSettings.shared(db2),
+          TypedSettings.account(db2, id2),
+          id2,
+        ),
+        isFalse,
+      );
+      expect(
+        TypedSettings.account(db2, id2).getBool(showPhotoSetting),
+        isFalse,
+      );
+      // Ohne eigene Wahl: frühere Einstellung für alle, sonst an.
+      final b = await add('erika.muster');
+      final accB = TypedSettings.account(db, b.localId);
+      expect(showPhotoFor(shared, accB, b.localId), isTrue);
+      shared.setBool(showPhotosSetting, false);
+      expect(showPhotoFor(shared, accB, b.localId), isFalse);
+    },
+  );
 
   test('Andere Essensseite aus der Datei: erkannt und beim Behalten '
       'übersprungen (Sicherheitsprüfung 09.12.26)', () async {

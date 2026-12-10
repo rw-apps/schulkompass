@@ -54,11 +54,11 @@ void main() {
 
   test('Foto je Kind: eigene Wahl, sonst frühere Vorgabe, sonst an', () {
     final s = memSettings();
-    expect(showPhotoFor(s, 1), isTrue);
+    expect(showPhotoFor(s, null, 1), isTrue);
     s.setBool(showPhotosSetting, false);
-    expect(showPhotoFor(s, 1), isFalse);
+    expect(showPhotoFor(s, null, 1), isFalse);
     s.setBool(showPhotoKey(1), true);
-    expect(showPhotoFor(s, 1), isTrue);
-    expect(showPhotoFor(s, 2), isFalse);
+    expect(showPhotoFor(s, null, 1), isTrue);
+    expect(showPhotoFor(s, null, 2), isFalse);
   });
 }

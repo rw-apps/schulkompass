@@ -8,6 +8,7 @@ import 'package:lanis/utils/safe_launch.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:lanis/fork_identity.dart';
+import 'package:lanis/fork/crash_redact.dart';
 import 'package:lanis/fork/l10n/emergency_text.dart';
 
 /// This view is only rendered, if an error in the main function is thrown as a last resort to show the error to the user.
@@ -112,7 +113,10 @@ Future<String> generateErrorReport(FlutterErrorDetails errorDetails) async {
   errorReport += "Installer Store: ${packageInfo.installerStore}\n";
   errorReport += "Build Signature: ${packageInfo.buildSignature}\n";
   errorReport += "[TIME]: $now\n";
-  return errorReport;
+  // Fork (Prüfung 09.12.26): vor Kopieren und Mail schwärzen
+  // (crash_redact.dart). Der Schirm selbst zeigt weiter alles – er bleibt
+  // auf dem Gerät.
+  return redactCrashReport(errorReport);
 }
 
 /// Delete all user data and close/kill the app.

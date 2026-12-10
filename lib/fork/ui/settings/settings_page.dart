@@ -37,7 +37,7 @@ import '../live/live_data.dart'
         detectedClassName,
         settingsRevision,
         showPhotoFor,
-        showPhotoKey;
+        storeShowPhoto;
 import 'class_sheet.dart';
 import '../today/today_from_lanis.dart' show shortSchoolName;
 import 'about_page.dart';
@@ -455,9 +455,24 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
                           icon: Icons.portrait_outlined,
                           label: t.photoKid,
                           detail: t.photoKidDetail,
-                          value: showPhotoFor(shared, m.accountId),
+                          value: showPhotoFor(
+                            shared,
+                            TypedSettings.account(
+                              ref.read(lanisDatabaseProvider),
+                              m.accountId,
+                            ),
+                            m.accountId,
+                          ),
                           onChanged: (v) {
-                            shared.setBool(showPhotoKey(m.accountId), v);
+                            storeShowPhoto(
+                              shared,
+                              TypedSettings.account(
+                                ref.read(lanisDatabaseProvider),
+                                m.accountId,
+                              ),
+                              m.accountId,
+                              v,
+                            );
                             settingsRevision.value++;
                             setSheet(() {});
                           },
@@ -559,6 +574,27 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
         await _mailRelogin(m, address);
       case 'unlink':
         await forgetMailbox(ref, m.accountId, address, t);
+        // Die App vergisst nur ihren Schlüssel; die einmal erteilte
+        // Erlaubnis bleibt bei Microsoft bestehen, bis man sie dort
+        // entzieht (Prüfung 09.12.26). Seite: „Meine Apps“ → App → „Manage
+        // your application“ → „Revoke Permissions“ (support.microsoft.com,
+        // Konten von Schule/Arbeit – die App meldet nur solche an,
+        // ms_mail.dart „organizations“). Grenze: Hat die Schule selbst
+        // zugestimmt, kann man dort nichts entziehen.
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text(t.mailRevokeHint),
+            action: SnackBarAction(
+              label: t.mailRevokeOpen,
+              onPressed: () => safeLaunchUrl(
+                Uri.parse('https://myapplications.microsoft.com/'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+          ),
+        );
     }
   }
 

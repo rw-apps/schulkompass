@@ -1165,5 +1165,7 @@
   "fileOpen": "Aç",
   "fileShare": "Paylaş",
   "fileSave": "Kaydet",
-  "toCourse": "Derse git: {name}"
+  "toCourse": "Derse git: {name}",
+  "mailRevokeHint": "Bağlantı kesildi. Erişimi tamamen kaldırmak için: Microsoft “Uygulamalarım”.",
+  "mailRevokeOpen": "Aç"
 }

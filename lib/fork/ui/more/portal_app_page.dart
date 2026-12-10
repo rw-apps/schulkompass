@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:permission_handler/permission_handler.dart'
+    show Permission, PermissionActions, PermissionStatusGetters;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liblanis/liblanis.dart';
 import 'package:path_provider/path_provider.dart';
@@ -228,6 +231,7 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   @override
   void dispose() {
     _downloadCancel?.cancel();
+    _popupTimeout?.cancel();
     super.dispose();
   }
 
@@ -425,6 +429,11 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   /// gilt sie daher als angetippt (Nachprüfung 9555: sonst schluckte die
   /// Drossel den zweiten Tipp auf einen target=_blank-Link nach außen).
   DateTime? _gestureUntil;
+
+  /// Android: Fenster aus window.open ohne Adresse am Element
+  /// ([_popupView]); null = keins offen.
+  int? _popup;
+  Timer? _popupTimeout;
 
   bool _prompted(NavigationAction a) =>
       a.hasGesture == true ||
@@ -776,6 +785,7 @@ return await new Promise((ok, no) => {
                 child: Stack(
                   children: [
                     Positioned.fill(child: widget.debugWebView ?? _view),
+                    if (_popup != null) _popupView(_popup!),
                     if (_failed)
                       Positioned.fill(
                         child: ColoredBox(
@@ -889,10 +899,69 @@ return await new Promise((ok, no) => {
     );
   }
 
+  /// Nimmt ein window.open-Fenster an, lädt nichts davon selbst und gibt
+  /// die erste echte Adresse an die Hauptansicht – mit derselben
+  /// Entscheidung wie jeder Link ([_navigate], als angetippt).
+  /// Grenze: Fenster, die per POST-Formular oder window.opener arbeiten,
+  /// gehen so nicht.
+  Widget _popupView(int id) => Offstage(
+    child: SizedBox(
+      width: 1,
+      height: 1,
+      child: InAppWebView(
+        key: ValueKey('popup$id'),
+        windowId: id,
+        initialSettings: InAppWebViewSettings(
+          useShouldOverrideUrlLoading: true,
+          javaScriptCanOpenWindowsAutomatically: false,
+          allowFileAccess: false,
+          javaScriptBridgeForMainFrameOnly: true,
+        ),
+        shouldOverrideUrlLoading: (_, a) async {
+          _takePopup(a.request.url);
+          return NavigationActionPolicy.CANCEL;
+        },
+        onLoadStart: (c, url) {
+          if (_takePopup(url)) c.stopLoading();
+        },
+      ),
+    ),
+  );
+
+  /// true = Adresse übernommen und Fenster geschlossen.
+  bool _takePopup(WebUri? url) {
+    if (url == null || _popup == null) return false;
+    final scheme = url.scheme.toLowerCase();
+    if (scheme == 'about' || scheme.isEmpty) return false;
+    _popupTimeout?.cancel();
+    if (mounted) setState(() => _popup = null);
+    final nav = portalNavigation(
+      url,
+      mainFrame: true,
+      foreignInBrowser: widget.foreignInBrowser,
+    );
+    if (nav == PortalNav.stay) {
+      _c?.loadUrl(urlRequest: URLRequest(url: url));
+    } else {
+      _navigate(
+        NavigationAction(
+          request: URLRequest(url: url),
+          isForMainFrame: true,
+          hasGesture: true,
+        ),
+      );
+    }
+    return true;
+  }
+
   late final Widget _view = InAppWebView(
     initialSettings: InAppWebViewSettings(
       useShouldOverrideUrlLoading: true,
       useOnDownloadStart: true,
+      // Android: vor der Dateiauswahl die Kamera-Erlaubnis (unten).
+      useOnShowFileChooser: Platform.isAndroid,
+      // Android: Portal-Seiten ohne Umweg über Dart laden ([portalSyncUrl]).
+      regexToAllowSyncUrlLoading: portalSyncUrl,
       // target="_blank" und window.open beim Antippen kommen als
       // onCreateWindow. Nicht ohne Antippen (Nachprüfung 09.12.26): Sonst
       // könnte ein eingebetteter fremder Rahmen die Ansicht durch eine
@@ -959,9 +1028,32 @@ return await new Promise((ok, no) => {
     // Anbieter prüfen. Android nimmt die Adresse aus dem angetippten
     // Element (getHitTestResult): Ein Knopf mit onclick=window.open(…)
     // liefert keine, dann öffnet sich nichts (Nachprüfung 09.12.26).
+    // Ohne Adresse (Knopf mit onclick=window.open(…)) nimmt eine
+    // unsichtbare zweite Ansicht das Fenster an ([_popupView]) und reicht
+    // die erste Adresse weiter (Prüfung 09.12.26, vorher öffnete sich
+    // nichts).
     // iOS lädt bei false selbst in dieselbe Ansicht (defaultBehaviour des
     // Plugins, über shouldOverrideUrlLoading); ein eigenes loadUrl lüde
     // doppelt und verbrauchte Einmal-Tickets – dort nichts tun.
+    // Kamera in der Dateiauswahl (Android). Ursache (Prüfung 09.12.26):
+    // Die App meldet CAMERA an (mobile_scanner, Gerätewechsel per QR);
+    // ohne erteilte Erlaubnis lässt das Plugin die Kamera dann still weg
+    // (InAppWebViewChromeClient.needsCameraPermission) – Fotos für ein
+    // Hochladen gingen nur aus der Galerie. Deshalb hier einmal fragen,
+    // wenn das Feld Bilder oder Videos annimmt, danach die Auswahl des
+    // Plugins (handledByClient: false). Grenze: Wer „Nicht mehr fragen“
+    // wählte, bekommt keine Rückfrage mehr – dann nur Galerie.
+    onShowFileChooser: (_, r) async {
+      if (cameraMayHelp(r.acceptTypes)) {
+        try {
+          final st = await Permission.camera.status;
+          if (!st.isGranted && !st.isPermanentlyDenied) {
+            await Permission.camera.request();
+          }
+        } catch (_) {}
+      }
+      return ShowFileChooserResponse(handledByClient: false);
+    },
     onCreateWindow: (c, a) async {
       if (Platform.isIOS) {
         _gestureUntil = DateTime.now().add(const Duration(seconds: 2));
@@ -970,6 +1062,15 @@ return await new Promise((ok, no) => {
       final u = a.request.url;
       // Android meldet, ob angetippt wurde; ohne Antippen nichts öffnen.
       if (a.hasGesture == false) return false;
+      if (u == null && !_leaving && mounted) {
+        _popupTimeout?.cancel();
+        // Lädt das Fenster nie eine Adresse (document.write), räumen.
+        _popupTimeout = Timer(const Duration(seconds: 8), () {
+          if (mounted) setState(() => _popup = null);
+        });
+        setState(() => _popup = a.windowId);
+        return true;
+      }
       if (u != null && !_leaving) {
         // foreignInBrowser wie bei jeder Navigation (Nachprüfung 09.12.26):
         // Sonst lud ein target=_blank-Link direkt auf den Konferenzserver
@@ -987,6 +1088,23 @@ return await new Promise((ok, no) => {
       }
       return false;
     },
+  );
+}
+
+/// Nimmt das Dateifeld Fotos oder Videos an (leer oder */* = alles)?
+bool cameraMayHelp(List<String> acceptTypes) {
+  final types = [
+    for (final a in acceptTypes)
+      for (final t in a.split(','))
+        if (t.trim().isNotEmpty) t.trim().toLowerCase(),
+  ];
+  if (types.isEmpty) return true;
+  return types.any(
+    (t) =>
+        t == '*/*' ||
+        t.startsWith('image/') ||
+        t.startsWith('video/') ||
+        const {'.jpg', '.jpeg', '.png', '.heic', '.mp4', '.mov'}.contains(t),
   );
 }
 
@@ -1016,6 +1134,25 @@ const _dataDownloadTypes = {
   'application/json',
   'text/calendar',
 };
+
+/// Portal-Adressen, die Android ohne Rückfrage an Dart lädt
+/// (regexToAllowSyncUrlLoading, Java-Syntax).
+///
+/// Ursache (Prüfung 09.12.26): Mit useShouldOverrideUrlLoading bricht das
+/// Android-Plugin jede Navigation ab und lädt sie nach der Antwort aus
+/// Dart neu (InAppWebViewClient.allowShouldOverrideUrlLoading → loadUrl).
+/// Weiterleitungen landen so als eigene Einträge im Verlauf; „‹“ führte
+/// dann auf die weiterleitende Seite und gleich wieder vor – man kam
+/// nicht zurück. Was [portalNavigation] ohnehin „bleibt“ nennt, lädt jetzt
+/// direkt.
+/// Bewusst enger als die Regel: keine Adresse mit „logout“ irgendwo vor
+/// dem #, kein %-Zeichen in Pfad oder Abfrage (eine kodierte „logout“-
+/// Abfrage erkennt erst Dart), nur https und Portal-Hosts. Alles andere
+/// geht weiter über [portalNavigation]. Grenze: Fremde Seiten (Moodle-
+/// Anbieter, Bibliotheken) behalten den Umweg.
+const portalSyncUrl =
+    r'(?i)^(?![^#]*logout)https://([a-z0-9-]+\.)*schulportal\.hessen\.de'
+    r'(:443)?(/[^?#%\s]*)?(\?[^#%\s]*)?(#.*)?$';
 
 bool _isPortal(Uri u) =>
     u.host == 'schulportal.hessen.de' ||

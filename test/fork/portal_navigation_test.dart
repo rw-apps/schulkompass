@@ -287,4 +287,44 @@ void main() {
     expect(names('http://lern.example/kurs'), ['a', 'd', 'e']);
     expect(names('https://evillern.example/'), ['c', 'e']);
   });
+
+  test('Direkt geladen wird nur, was die Regel ohnehin „bleibt“ nennt '
+      '(portalSyncUrl, Prüfung 09.12.26)', () {
+    // Dart kennt kein (?i) – gleichwertig ohne Präfix, ohne Groß/klein.
+    final re = RegExp(portalSyncUrl.substring(4), caseSensitive: false);
+    for (final u in [
+      'https://start.schulportal.hessen.de/index.php',
+      'https://schulportal.hessen.de',
+      'https://mo1234.schulportal.hessen.de/course/view.php?id=7#s2',
+      'https://login.schulportal.hessen.de/?url=aHR0cHM6Ly9',
+    ]) {
+      expect(re.hasMatch(u), isTrue, reason: u);
+      expect(
+        portalNavigation(Uri.parse(u), mainFrame: true),
+        PortalNav.stay,
+        reason: u,
+      );
+    }
+    for (final u in [
+      'https://start.schulportal.hessen.de/index.php?logout=1',
+      'https://login.schulportal.hessen.de/login/logout.php',
+      'https://start.schulportal.hessen.de/x.php?logou%74=1',
+      'https://start.schulportal.hessen.de/a%2Fb',
+      'http://start.schulportal.hessen.de/',
+      'https://schulportal.hessen.de.example.org/',
+      'https://evil.example/https://start.schulportal.hessen.de/',
+      'https://start.schulportal.hessen.de@evil.example/',
+    ]) {
+      expect(re.hasMatch(u), isFalse, reason: u);
+    }
+  });
+
+  test('Kamera-Erlaubnis nur, wenn das Feld Fotos oder Videos nimmt', () {
+    expect(cameraMayHelp(const []), isTrue);
+    expect(cameraMayHelp(const ['']), isTrue);
+    expect(cameraMayHelp(const ['image/*']), isTrue);
+    expect(cameraMayHelp(const ['.pdf,.jpg']), isTrue);
+    expect(cameraMayHelp(const ['application/pdf']), isFalse);
+    expect(cameraMayHelp(const ['.docx', 'text/plain']), isFalse);
+  });
 }

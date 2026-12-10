@@ -14,6 +14,7 @@ import 'ui/live/live_data.dart'
         lessonTimesSetting,
         mensaUrlSetting,
         mensaUrlsSetting,
+        showPhotoSetting,
         teacherNamesSetting;
 
 /// Eingaben der Familie von einem Gerät aufs andere übertragen (Wunsch
@@ -36,6 +37,7 @@ const transferKeys = [
   absenceSentSetting, // gesendete Entschuldigungen
   classSetting, // eingetragene Klasse
   kidColorSetting, // Farbe des Kindes
+  showPhotoSetting, // Profilfoto zeigen (seit 9559 am Konto)
 ];
 
 /// Konto über Geräte hinweg: Schulnummer und Benutzername. Ursache: Die

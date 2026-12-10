@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Prüfung 09.12.26): ersetzt die Vorlage von open_file
+     (open_file_android, res/xml/filepaths.xml – gleicher Name, die App
+     gewinnt beim Zusammenführen). Die Vorlage gab mit root-path "" das
+     ganze Dateisystem und den gemeinsamen Speicher frei: Jede App, der ein
+     Link zum Öffnen übergeben wird, hätte über passend gebaute Adressen
+     auch andere Dateien der App erreichen können.
+     Die App öffnet nur Dateien aus ihrem Zwischenspeicher
+     (getTemporaryDirectory: Kursdateien über liblanis StorageManager,
+     Mail-Anhänge, Downloads aus Angeboten, file_open.dart). Grenze: Legt
+     eine künftige Stelle Dateien woanders ab, schlägt das Öffnen dort mit
+     „Failed to find configured root“ fehl – dann hier ergänzen. -->
+<paths>
+    <cache-path name="cache" path="." />
+</paths>

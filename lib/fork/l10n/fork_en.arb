@@ -1165,5 +1165,7 @@
   "fileOpen": "Open",
   "fileShare": "Share",
   "fileSave": "Save",
-  "toCourse": "Go to course {name}"
+  "toCourse": "Go to course {name}",
+  "mailRevokeHint": "Disconnected. To remove access completely: Microsoft “My Apps”.",
+  "mailRevokeOpen": "Open"
 }
