@@ -46,8 +46,9 @@ extension Actions on PickedFile {
 
 /// Allows the user to pick multiple files using any supported method (only Gallery and File Manager support multiple files)
 ///
-/// Fork: Mit [scan] heißt der Kamera-Weg „Fotografieren“ und öffnet den
-/// Dokumentenscanner (fork/upload/scan_upload.dart, Wunsch 10.12.26).
+/// Fork: Mit [scan] heißt der Kamera-Weg „Fotografieren“: mehrere Seiten
+/// mit Vorschau, danach ein PDF (fork/upload/scan_upload.dart, Wunsch
+/// 10.12.26).
 Future<List<PickedFile>> pickMultipleFiles(
   BuildContext context,
   List<String>? allowedExtensions, {
@@ -110,7 +111,7 @@ Future<List<PickedFile>> showPickerUI(
                   ),
                 if (allowedMethods[1] && scan != null)
                   row(
-                    Icons.document_scanner_outlined,
+                    Icons.photo_camera_outlined,
                     context.t.scanPhoto,
                     () async => pickedFiles.addAll(
                       await pickFilesUsingScanner(context, scan),
@@ -205,7 +206,7 @@ Future<PickedFile?> pickFileUsingCamera(BuildContext context) async {
   return null;
 }
 
-/// Fork: Seiten scannen und als ein PDF bzw. Einzelbilder in den
+/// Fork: Seiten fotografieren und als ein PDF bzw. Einzelbilder in den
 /// Abgabe-Ordner legen ([pickedUploadDirName], aufgeräumt von
 /// clearPickedUploadFiles).
 Future<List<PickedFile>> pickFilesUsingScanner(

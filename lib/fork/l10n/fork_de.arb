@@ -2644,6 +2644,9 @@
   "scanRotate": "Drehen",
   "scanDeletePage": "Seite löschen",
   "scanTooBig": "Zu groß für diese Abgabe. Bitte weniger Seiten.",
-  "scanFailed": "Scannen hat nicht geklappt.",
-  "scanNoCamera": "Ohne Kamera-Erlaubnis geht Scannen nicht."
+  "scanImageTooBig": "Ein Bild ist zu groß für diese Abgabe.",
+  "scanProgress": "Seite {current} von {total}",
+  "@scanProgress": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "scanFailed": "Das hat nicht geklappt. Bitte noch einmal.",
+  "scanNoCamera": "Ohne Kamera-Erlaubnis geht Fotografieren nicht."
 }

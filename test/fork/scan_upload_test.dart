@@ -5,10 +5,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:lanis/applets/lessons/student/upload_page.dart'
-    show scanOptionsFor;
+    show scanOptionsFor, uploadTypeAllowed;
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/courses/upload_view.dart';
+import 'package:lanis/fork/upload/scan_pdf.dart';
 import 'package:lanis/fork/upload/scan_review_page.dart';
+
+/// Erfundenes Testbild mit Rauschen (komprimiert schlecht wie ein Foto).
+Uint8List photo(int w, int h, {int seed = 1}) {
+  final im = img.Image(width: w, height: h);
+  var x = seed;
+  for (final p in im) {
+    x = (x * 1103515245 + 12345) & 0x7fffffff;
+    p
+      ..r = x & 255
+      ..g = (x >> 8) & 255
+      ..b = (x >> 16) & 255;
+  }
+  return img.encodeJpg(im, quality: 95);
+}
 
 void main() {
   final now = DateTime(2026, 12, 10);
@@ -49,6 +64,128 @@ void main() {
       isNull,
       reason: 'keine Datei mehr frei',
     );
+    o = scanOptionsFor(
+      const UploadInfo(multipleFiles: true),
+      picked: 0,
+      name: 'Mathe',
+      now: now,
+      taken: {'Mathe 10.12..pdf'},
+    )!;
+    expect(o.pdf, isTrue, reason: 'keine Typen genannt');
+    expect(o.taken, {'Mathe 10.12..pdf'});
+  });
+
+  test('Leere Typliste erlaubt alles, sonst ohne Groß/klein', () {
+    expect(uploadTypeAllowed(const [], 'pdf'), isTrue);
+    expect(uploadTypeAllowed(const ['PDF'], 'pdf'), isTrue);
+    expect(uploadTypeAllowed(const ['jpg'], 'JPG'), isTrue);
+    expect(uploadTypeAllowed(const ['PDF'], 'jpg'), isFalse);
+  });
+
+  test('Name: Pfadzeichen, Punkt am Ende, leer, Länge, doppelt', () {
+    expect(scanBaseName('Englisch 10.12.', 'x'), 'Englisch 10.12');
+    expect(scanBaseName('Deutsch/Ethik 1.2.', 'x'), 'Deutsch-Ethik 1.2');
+    expect(scanBaseName('  ', 'Mathe 3.4.'), 'Mathe 3.4');
+    expect(scanBaseName('', ''), 'Abgabe');
+    expect(scanBaseName('a' * 80, 'x').length, 60);
+    expect(uniqueScanName('A', 'pdf', {}), 'A.pdf');
+    expect(uniqueScanName('A', 'pdf', {'A.pdf', 'A (2).pdf'}), 'A (3).pdf');
+  });
+
+  group('Bauen', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('scan_build'));
+    tearDown(() => dir.deleteSync(recursive: true));
+    ScanPage page(String n, List<int> bytes) {
+      final f = File('${dir.path}/$n')..writeAsBytesSync(bytes);
+      return ScanPage(f.path);
+    }
+
+    const pdf = ScanUploadOptions(
+      pdf: true,
+      imageExtension: 'jpg',
+      maxFiles: 1,
+      name: 'A',
+    );
+    const jpgs = ScanUploadOptions(
+      pdf: false,
+      imageExtension: 'jpeg',
+      maxFiles: 5,
+      name: 'A',
+      taken: {'A 1.jpeg'},
+    );
+
+    test('PDF: wird kleiner, bis die Grenze passt; sonst tooBig', () async {
+      final pages = [
+        for (var i = 0; i < 3; i++) page('$i.jpg', photo(900, 1200, seed: i)),
+      ];
+      final steps = <(int, int)>[];
+      final big = await buildScanFiles(
+        pages,
+        pdf,
+        'A',
+        progress: (d, n) => steps.add((d, n)),
+      );
+      expect(big.single.name, 'A.pdf');
+      expect(steps.first, (0, 3));
+      expect(steps.last, (3, 3));
+      final limit = big.single.bytes.length ~/ 3;
+      final small = await buildScanFiles(pages, pdf.copyWithMax(limit), 'A');
+      expect(small.single.bytes.length, lessThanOrEqualTo(limit));
+      await expectLater(
+        buildScanFiles(pages, pdf.copyWithMax(1000), 'A'),
+        throwsA(
+          isA<ScanBuildException>().having(
+            (e) => e.error,
+            'error',
+            ScanBuildError.tooBig,
+          ),
+        ),
+      );
+    });
+
+    test('Einzelbilder: Namen je Seite, belegte übersprungen', () async {
+      final out = await buildScanFiles(
+        [page('a.jpg', photo(60, 80)), page('b.jpg', photo(80, 60))],
+        jpgs,
+        'A',
+      );
+      expect(out.map((f) => f.name), ['A 1 (2).jpeg', 'A 2.jpeg']);
+      await expectLater(
+        buildScanFiles(
+          [page('c.jpg', photo(900, 1200))],
+          jpgs.copyWithMax(10),
+          'A',
+        ),
+        throwsA(
+          isA<ScanBuildException>().having(
+            (e) => e.error,
+            'error',
+            ScanBuildError.imageTooBig,
+          ),
+        ),
+      );
+    });
+
+    test('Unlesbare Seite bricht ab statt still zu fehlen', () async {
+      await expectLater(
+        buildScanFiles(
+          [
+            page('a.jpg', photo(60, 80)),
+            page('kaputt.jpg', [1, 2, 3]),
+          ],
+          pdf,
+          'A',
+        ),
+        throwsA(
+          isA<ScanBuildException>().having(
+            (e) => e.error,
+            'error',
+            ScanBuildError.unreadable,
+          ),
+        ),
+      );
+    });
   });
 
   testWidgets('Vorschau: drehen, löschen, Seite dazu, Übernehmen', (t) async {
@@ -88,9 +225,9 @@ void main() {
                         maxFiles: 1,
                         name: 'Englisch 10.12.',
                       ),
-                      scanMore: (limit) async {
+                      addPage: () async {
                         more++;
-                        return [c];
+                        return c;
                       },
                     ),
                   ),
@@ -130,4 +267,15 @@ void main() {
     expect(pdf.startsWith('%PDF'), isTrue);
     expect(Uint8List.fromList(result!.single.bytes).length, greaterThan(100));
   });
+}
+
+extension on ScanUploadOptions {
+  ScanUploadOptions copyWithMax(num max) => ScanUploadOptions(
+    pdf: pdf,
+    imageExtension: imageExtension,
+    maxFiles: maxFiles,
+    name: name,
+    maxBytes: max,
+    taken: taken,
+  );
 }

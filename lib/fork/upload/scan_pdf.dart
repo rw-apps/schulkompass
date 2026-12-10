@@ -1,11 +1,13 @@
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-/// Gescannte Seite: Bild-Datei und eigene Drehung in Vierteln (0–3, im
-/// Uhrzeigersinn) aus der Vorschau (scan_review_page.dart).
+/// Aufgenommene Seite: Bild-Datei und eigene Drehung in Vierteln (0–3, im
+/// Uhrzeigersinn wie RotatedBox) aus der Vorschau (scan_review_page.dart).
 class ScanPage {
   const ScanPage(this.path, {this.turns = 0});
 
@@ -17,107 +19,104 @@ class ScanPage {
 
 /// Stufen für Größe und Qualität: erst gut lesbar, dann kleiner, bis die
 /// Grenze der Abgabe passt (lange Seite in Pixeln, JPEG-Qualität).
+///
 /// Ursache: Abgaben haben oft eine Grenze (z. B. „5 MB“, upload_dates.dart
-/// parseMaxFileSizeBytes); ein Scan in voller Kameraauflösung liegt bei
-/// mehreren MB je Seite. 1600 px Länge sind auf A4 rund 190 dpi – Schrift
-/// bleibt gut lesbar.
+/// parseMaxFileSizeBytes); ein Foto in voller Kameraauflösung liegt bei
+/// mehreren MB je Seite. Auf A4 (11,7 Zoll lang) sind 2000 px rund 170 dpi,
+/// 1600 px rund 137 dpi. Grenze (Nachprüfung 10.12.26): Die kleinste Stufe
+/// (800 px, rund 68 dpi) ist für Handschrift kaum noch lesbar – lieber
+/// weniger Seiten je Abgabe.
 const scanLevels = [(2000, 80), (1600, 72), (1300, 62), (1000, 55), (800, 50)];
 
-/// Eine Seite fertig machen: EXIF-Drehung übernehmen, eigene Drehung,
-/// verkleinern. null = Bild nicht lesbar.
-img.Image? preparePage(Uint8List bytes, int turns, int longSide) {
-  img.Image? decoded;
+/// Ungefährer Anteil der Dateigröße einer Stufe an Stufe 1 (Pixelfläche
+/// mal Qualitätsfaktor) – zum Überspringen von Stufen statt alle zu bauen.
+double levelShare(int level) {
+  final (side, quality) = scanLevels[level];
+  final (side0, _) = scanLevels.first;
+  const q = {80: 1.0, 72: 0.85, 62: 0.7, 55: 0.6, 50: 0.55};
+  return math.pow(side / side0, 2) * (q[quality] ?? 1.0);
+}
+
+/// Erste Stufe, die nach Schätzung unter [maxBytes] bleibt, wenn Stufe 1
+/// [firstSize] Byte groß war (mit 10 % Reserve); sonst die letzte.
+int pickLevel(int firstSize, num maxBytes) {
+  for (var i = 0; i < scanLevels.length; i++) {
+    if (firstSize * levelShare(i) <= maxBytes * 0.9) return i;
+  }
+  return scanLevels.length - 1;
+}
+
+/// Eine fertige Seite: JPEG und seine Maße (für hoch/quer).
+typedef ScanJpeg = ({Uint8List bytes, int width, int height});
+
+/// Eine Seite aus der Datei [path] lesen, EXIF-Drehung übernehmen, eigene
+/// Drehung [turns], auf [side] Pixel verkleinern, als JPEG kodieren.
+/// null = Bild nicht lesbar.
+///
+/// Ursache für „je Seite“ (Nachprüfung 10.12.26): Alle Seiten gleichzeitig
+/// dekodiert brauchten bei 30 Fotos über 700 MB; jetzt liegt immer nur
+/// eine Seite als Bild im Speicher, die übrigen als JPEG. Läuft rein in
+/// Dart, ohne Flutter – für Isolate.run und Tests.
+Future<ScanJpeg?> encodeScanPage(
+  String path,
+  int turns,
+  int side,
+  int quality,
+) async {
+  final Uint8List bytes;
   try {
-    decoded = img.decodeImage(bytes);
+    bytes = await File(path).readAsBytes();
+  } catch (_) {
+    return null;
+  }
+  img.Image? im;
+  try {
+    im = img.decodeImage(bytes);
   } catch (_) {
     // Kaputte Datei: Manche Decoder werfen statt null (psd_image.dart).
     return null;
   }
-  if (decoded == null) return null;
-  var im = img.bakeOrientation(decoded);
+  if (im == null) return null;
+  // EXIF-Drehung nur, wenn eine gesetzt ist – bakeOrientation kopiert
+  // sonst das ganze Bild umsonst.
+  final o = im.exif.imageIfd.orientation;
+  if (o != null && o != 1) im = img.bakeOrientation(im);
   if (turns % 4 != 0) im = img.copyRotate(im, angle: 90 * (turns % 4));
-  final long = im.width > im.height ? im.width : im.height;
-  if (long > longSide) {
+  final long = math.max(im.width, im.height);
+  if (long > side) {
     im = im.width >= im.height
-        ? img.copyResize(im, width: longSide)
-        : img.copyResize(im, height: longSide);
+        ? img.copyResize(im, width: side)
+        : img.copyResize(im, height: side);
   }
-  return im;
+  return (
+    bytes: img.encodeJpg(im, quality: quality),
+    width: im.width,
+    height: im.height,
+  );
 }
 
-/// Ergebnis von [buildScanPdf]: Datei-Inhalt und ob die Grenze passt.
-typedef ScanPdf = ({Uint8List bytes, bool fits});
-
-/// PDF aus den Seiten, je Seite A4 hoch oder quer nach dem Bild (Wunsch
-/// 10.12.26: „automatische Ausrichtung auf das jeweils korrekte Format“).
-/// Versucht die [scanLevels] der Reihe nach, bis [maxBytes] passt; sonst
-/// die kleinste Stufe mit fits = false. Grenze: Die Ausrichtung folgt dem
-/// Bild – ein quer fotografiertes Hochformat-Blatt liegt quer, bis man es
-/// in der Vorschau dreht (der Scanner des Geräts richtet meist selbst aus).
-///
-/// Läuft rein in Dart, ohne Flutter – für Isolate.run und Tests.
-Future<ScanPdf> buildScanPdf(
-  List<({Uint8List bytes, int turns})> pages, {
-  num? maxBytes,
+/// PDF aus fertigen Seiten, je Seite A4 hoch oder quer nach dem Bild
+/// (Wunsch 10.12.26: „automatische Ausrichtung auf das jeweils korrekte
+/// Format“). Die JPEGs werden unverändert eingebettet.
+/// Grenze: Die Ausrichtung folgt dem Bild – ein quer fotografiertes
+/// Hochformat-Blatt liegt quer, bis man es in der Vorschau dreht.
+Future<Uint8List> assembleScanPdf(
+  List<ScanJpeg> pages, {
   bool compress = true,
 }) async {
-  // Jede Seite nur einmal voll dekodieren und drehen (teuer bei
-  // Kamerabildern), die weiteren Stufen verkleinern von dort.
-  final base = [
-    for (final p in pages) ?preparePage(p.bytes, p.turns, scanLevels.first.$1),
-  ];
-  Uint8List? last;
-  for (final (side, quality) in scanLevels) {
-    final doc = pw.Document(compress: compress);
-    for (final b in base) {
-      final im = _fit(b, side);
-      final jpg = img.encodeJpg(im, quality: quality);
-      final landscape = im.width > im.height;
-      doc.addPage(
-        pw.Page(
-          pageFormat: landscape
-              ? PdfPageFormat.a4.landscape
-              : PdfPageFormat.a4.portrait,
-          margin: pw.EdgeInsets.zero,
-          build: (_) => pw.Center(
-            child: pw.Image(pw.MemoryImage(jpg), fit: pw.BoxFit.contain),
-          ),
+  final doc = pw.Document(compress: compress);
+  for (final p in pages) {
+    doc.addPage(
+      pw.Page(
+        pageFormat: p.width > p.height
+            ? PdfPageFormat.a4.landscape
+            : PdfPageFormat.a4.portrait,
+        margin: pw.EdgeInsets.zero,
+        build: (_) => pw.Center(
+          child: pw.Image(pw.MemoryImage(p.bytes), fit: pw.BoxFit.contain),
         ),
-      );
-    }
-    last = await doc.save();
-    if (maxBytes == null || last.length <= maxBytes) {
-      return (bytes: last, fits: true);
-    }
+      ),
+    );
   }
-  return (bytes: last!, fits: false);
-}
-
-img.Image _fit(img.Image im, int longSide) {
-  final long = im.width > im.height ? im.width : im.height;
-  if (long <= longSide) return im;
-  return im.width >= im.height
-      ? img.copyResize(im, width: longSide)
-      : img.copyResize(im, height: longSide);
-}
-
-/// Einzelbilder statt PDF (Abgabe erlaubt kein PDF): je Seite ein JPEG in
-/// der ersten Stufe, die mit allen Bildern einzeln unter [maxBytes] bleibt.
-Future<List<Uint8List>?> buildScanImages(
-  List<({Uint8List bytes, int turns})> pages, {
-  num? maxBytes,
-}) async {
-  final base = [
-    for (final p in pages) ?preparePage(p.bytes, p.turns, scanLevels.first.$1),
-  ];
-  List<Uint8List> out = const [];
-  for (final (side, quality) in scanLevels) {
-    out = [
-      for (final b in base) img.encodeJpg(_fit(b, side), quality: quality),
-    ];
-    if (maxBytes == null || out.every((b) => b.length <= maxBytes)) {
-      return out;
-    }
-  }
-  return null;
+  return doc.save();
 }

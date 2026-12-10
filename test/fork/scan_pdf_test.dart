@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -30,49 +31,63 @@ List<(double, double)> mediaBoxes(Uint8List pdf) {
 }
 
 void main() {
-  test('Je Seite hoch oder quer nach dem Bild, eigene Drehung zählt', () async {
-    final r = await buildScanPdf([
-      (bytes: photo(300, 400), turns: 0),
-      (bytes: photo(400, 300), turns: 0),
-      (bytes: photo(400, 300), turns: 1),
-    ], compress: false);
-    expect(r.fits, isTrue);
-    final boxes = mediaBoxes(r.bytes);
+  late Directory dir;
+  setUp(() => dir = Directory.systemTemp.createTempSync('scan_pdf'));
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  String file(String name, List<int> bytes) {
+    final f = File('${dir.path}/$name')..writeAsBytesSync(bytes);
+    return f.path;
+  }
+
+  test('Seite: eigene Drehung, verkleinert auf die Stufe', () async {
+    final p = file('a.jpg', photo(2400, 1600));
+    final r = (await encodeScanPage(p, 1, 2000, 80))!;
+    expect((r.width, r.height), (1333, 2000));
+    final im = img.decodeJpg(r.bytes)!;
+    expect((im.width, im.height), (1333, 2000));
+    final same = (await encodeScanPage(p, 4, 3000, 80))!;
+    expect((same.width, same.height), (2400, 1600), reason: '4 = 0');
+  });
+
+  test('Seite: EXIF-Drehung wird übernommen', () async {
+    final im = img.Image(width: 40, height: 30)..exif.imageIfd.orientation = 6;
+    final r = (await encodeScanPage(
+      file('e.jpg', img.encodeJpg(im)),
+      0,
+      2000,
+      80,
+    ))!;
+    expect((r.width, r.height), (30, 40));
+  });
+
+  test('Seite: unlesbar oder fehlend → null', () async {
+    expect(await encodeScanPage(file('x.jpg', [1, 2, 3]), 0, 2000, 80), isNull);
+    expect(await encodeScanPage('${dir.path}/fehlt.jpg', 0, 2000, 80), isNull);
+  });
+
+  test('PDF: je Seite hoch oder quer nach dem Bild', () async {
+    final pages = [
+      (await encodeScanPage(file('h.jpg', photo(300, 400)), 0, 2000, 80))!,
+      (await encodeScanPage(file('q.jpg', photo(400, 300)), 0, 2000, 80))!,
+      (await encodeScanPage(file('d.jpg', photo(400, 300)), 1, 2000, 80))!,
+    ];
+    final pdf = await assembleScanPdf(pages, compress: false);
+    expect(String.fromCharCodes(pdf.take(4)), '%PDF');
+    final boxes = mediaBoxes(pdf);
     expect(boxes, hasLength(3));
     expect(boxes[0].$1 < boxes[0].$2, isTrue, reason: 'hoch');
     expect(boxes[1].$1 > boxes[1].$2, isTrue, reason: 'quer');
     expect(boxes[2].$1 < boxes[2].$2, isTrue, reason: 'gedreht → hoch');
   });
 
-  test('Wird kleiner, bis die Grenze passt; sonst fits = false', () async {
-    final pages = [
-      for (var i = 0; i < 3; i++) (bytes: photo(900, 1200, seed: i), turns: 0),
-    ];
-    final big = await buildScanPdf(pages);
-    final limit = big.bytes.length ~/ 3;
-    final small = await buildScanPdf(pages, maxBytes: limit);
-    expect(small.fits, isTrue);
-    expect(small.bytes.length, lessThanOrEqualTo(limit));
-    final none = await buildScanPdf(pages, maxBytes: 1000);
-    expect(none.fits, isFalse);
-  });
-
-  test('Einzelbilder: gedreht, verkleinert, unlesbare fallen weg', () async {
-    final out = await buildScanImages([
-      (bytes: photo(2400, 1600), turns: 1),
-      (bytes: Uint8List.fromList([1, 2, 3]), turns: 0),
-    ]);
-    expect(out, hasLength(1));
-    final im = img.decodeJpg(out!.single)!;
-    expect(im.height, 2000, reason: 'lange Seite auf Stufe 1');
-    expect(im.width, 1333);
-    expect(im.width < im.height, isTrue);
-    expect(
-      await buildScanImages([
-        (bytes: photo(3000, 2000), turns: 0),
-      ], maxBytes: 10),
-      isNull,
-    );
+  test('Stufe schätzen: passt → 0, zu groß → kleinere, nie dahinter', () {
+    expect(pickLevel(1000, 2000), 0);
+    expect(pickLevel(1000, 800), greaterThan(0));
+    expect(pickLevel(1000, 1), scanLevels.length - 1);
+    for (var i = 1; i < scanLevels.length; i++) {
+      expect(levelShare(i), lessThan(levelShare(i - 1)));
+    }
   });
 
   test('Drehen läuft im Kreis', () {

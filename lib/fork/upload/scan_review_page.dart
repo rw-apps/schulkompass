@@ -9,7 +9,7 @@ import '../ui/kit.dart';
 import 'scan_pdf.dart';
 
 /// Was die Abgabe annimmt und wie das Ergebnis heißen soll
-/// (upload_page.dart baut es aus UploadInfo).
+/// (upload_page.dart scanOptionsFor baut es aus UploadInfo).
 class ScanUploadOptions {
   const ScanUploadOptions({
     required this.pdf,
@@ -17,6 +17,7 @@ class ScanUploadOptions {
     required this.maxFiles,
     required this.name,
     this.maxBytes,
+    this.taken = const {},
   });
 
   /// true = ein PDF; false = Einzelbilder (Abgabe erlaubt kein PDF).
@@ -34,33 +35,153 @@ class ScanUploadOptions {
   /// Grenze je Datei in Byte (upload_dates.dart parseMaxFileSizeBytes).
   final num? maxBytes;
 
-  /// Höchstens so viele Seiten in einem Scan.
+  /// Schon gewählte Dateinamen der Abgabe – ein neuer bekommt „ (2)“.
+  /// Ursache (Nachprüfung 10.12.26): Zwei Aufnahmen am selben Tag hießen
+  /// gleich, und upload_page.dart lehnte die zweite erst nach dem Bauen ab.
+  final Set<String> taken;
+
+  /// Höchstens so viele Seiten. 30 für ein PDF: mehr dauert auf dem Handy
+  /// zu lange und passt selten unter die Größengrenze.
   int get pageLimit => pdf ? 30 : maxFiles;
 }
 
 /// Fertige Datei aus der Vorschau.
 typedef ScanFile = ({String name, Uint8List bytes});
 
-/// Vorschau nach dem Scannen (Entwurf 10.12.26, abgenommen): Seiten hoch
-/// oder quer wie im Ergebnis, je Seite Drehen und Löschen, Halten und
-/// Ziehen zum Sortieren, Name, „Seite dazu“ und „Übernehmen“.
+/// Warum das Bauen scheiterte.
+enum ScanBuildError { unreadable, tooBig, imageTooBig }
+
+class ScanBuildException implements Exception {
+  const ScanBuildException(this.error);
+  final ScanBuildError error;
+}
+
+/// Dateiname ohne Pfadzeichen und ohne Punkt am Ende (sonst
+/// „Englisch 10.12..pdf“); leer → [fallback]. Ein „/“ (z. B. „Deutsch/
+/// Ethik“) wird zu „-“, statt den Namen abzuschneiden. Höchstens 60
+/// Zeichen wie safeFileName (fork/ui/file_open.dart).
+String scanBaseName(String raw, String fallback) {
+  String clean(String s) {
+    final c = s.replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '-').trim();
+    final short = c.characters.take(60).toString();
+    return short.replaceFirst(RegExp(r'[.\s]+$'), '');
+  }
+
+  final a = clean(raw);
+  if (a.isNotEmpty) return a;
+  final b = clean(fallback);
+  return b.isEmpty ? 'Abgabe' : b;
+}
+
+/// [base].[ext], bei Kollision mit [taken] „ (2)“, „ (3)“ …
+String uniqueScanName(String base, String ext, Set<String> taken) {
+  var name = '$base.$ext';
+  for (var i = 2; taken.contains(name); i++) {
+    name = '$base ($i).$ext';
+  }
+  return name;
+}
+
+/// Dateien aus den Seiten bauen – Seite für Seite in einem Isolate
+/// (scan_pdf.dart encodeScanPage), damit nie alle Seiten gleichzeitig als
+/// Bild im Speicher liegen und die Oberfläche nicht hängt. Wird es zu
+/// groß, schätzt die zweite Runde die passende Stufe (pickLevel) statt
+/// alle durchzuprobieren. [progress] meldet (fertig, gesamt).
+///
+/// Wirft [ScanBuildException].
+Future<List<ScanFile>> buildScanFiles(
+  List<ScanPage> pages,
+  ScanUploadOptions o,
+  String base, {
+  void Function(int done, int total)? progress,
+}) async {
+  final max = o.maxBytes;
+  final last = scanLevels.length - 1;
+  Future<ScanJpeg> page(ScanPage p, int level) async {
+    final (side, quality) = scanLevels[level];
+    final r = await _encodeInIsolate(p.path, p.turns, side, quality);
+    if (r == null) throw const ScanBuildException(ScanBuildError.unreadable);
+    return r;
+  }
+
+  int next(int level, int size, num max) =>
+      level == 0 ? pickLevel(size, max).clamp(1, last) : level + 1;
+
+  if (o.pdf) {
+    var level = 0;
+    while (true) {
+      final jpgs = <ScanJpeg>[];
+      for (final (i, p) in pages.indexed) {
+        progress?.call(i, pages.length);
+        jpgs.add(await page(p, level));
+      }
+      progress?.call(pages.length, pages.length);
+      final pdf = await _pdfInIsolate(jpgs);
+      if (max == null || pdf.length <= max) {
+        return [(name: uniqueScanName(base, 'pdf', o.taken), bytes: pdf)];
+      }
+      if (level == last) throw const ScanBuildException(ScanBuildError.tooBig);
+      level = next(level, pdf.length, max);
+    }
+  }
+
+  final out = <ScanFile>[];
+  final taken = {...o.taken};
+  for (final (i, p) in pages.indexed) {
+    progress?.call(i, pages.length);
+    var level = 0;
+    var jpg = await page(p, level);
+    while (max != null && jpg.bytes.length > max) {
+      if (level == last) {
+        throw const ScanBuildException(ScanBuildError.imageTooBig);
+      }
+      level = next(level, jpg.bytes.length, max);
+      jpg = await page(p, level);
+    }
+    final name = uniqueScanName(
+      pages.length == 1 ? base : '$base ${i + 1}',
+      o.imageExtension,
+      taken,
+    );
+    taken.add(name);
+    out.add((name: name, bytes: jpg.bytes));
+  }
+  progress?.call(pages.length, pages.length);
+  return out;
+}
+
+// Auf oberster Ebene: Ein Abschluss in einer Methode schleppt deren
+// Kontext (State, BuildContext) mit, und Isolate.run lehnt ihn ab.
+Future<ScanJpeg?> _encodeInIsolate(
+  String path,
+  int turns,
+  int side,
+  int quality,
+) => Isolate.run(() => encodeScanPage(path, turns, side, quality));
+
+Future<Uint8List> _pdfInIsolate(List<ScanJpeg> pages) =>
+    Isolate.run(() => assembleScanPdf(pages));
+
+/// Vorschau nach dem Fotografieren (Entwurf 10.12.26, abgenommen; ohne
+/// Google-Scanner, Entscheidung 10.12.26): Seiten hoch oder quer wie im
+/// Ergebnis, je Seite Drehen und Löschen, Halten und Ziehen am Bild zum
+/// Sortieren, Name, „Seite dazu“ und „Übernehmen“.
 ///
 /// Gibt die fertigen Dateien zurück (ein PDF oder Einzelbilder), null bei
-/// Abbruch. Das Bauen läuft in einem eigenen Isolate (scan_pdf.dart), damit
-/// die Seite beim Verkleinern nicht hängt.
+/// Abbruch.
 class ScanReviewPage extends StatefulWidget {
   const ScanReviewPage({
     super.key,
     required this.initial,
     required this.options,
-    required this.scanMore,
+    required this.addPage,
   });
 
   final List<String> initial;
   final ScanUploadOptions options;
 
-  /// Weitere Seiten scannen (höchstens [int] Stück); null = abgebrochen.
-  final Future<List<String>?> Function(int limit) scanMore;
+  /// Eine weitere Seite fotografieren; null = abgebrochen.
+  final Future<String?> Function() addPage;
 
   @override
   State<ScanReviewPage> createState() => _ScanReviewPageState();
@@ -72,6 +193,8 @@ class _ScanReviewPageState extends State<ScanReviewPage> {
   ];
   late final _name = TextEditingController(text: widget.options.name);
   bool _busy = false;
+  bool _adding = false;
+  (int, int)? _progress;
 
   @override
   void dispose() {
@@ -82,55 +205,49 @@ class _ScanReviewPageState extends State<ScanReviewPage> {
   int get _room => widget.options.pageLimit - _pages.length;
 
   Future<void> _more() async {
-    if (_busy || _room <= 0) return;
-    final more = await widget.scanMore(_room);
-    if (!mounted || more == null) return;
-    setState(() => _pages.addAll([for (final p in more) ScanPage(p)]));
+    if (_busy || _adding || _room <= 0) return;
+    setState(() => _adding = true);
+    try {
+      final p = await widget.addPage();
+      if (!mounted || p == null) return;
+      setState(() => _pages.add(ScanPage(p)));
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
   }
 
   Future<void> _take() async {
-    if (_busy || _pages.isEmpty) return;
+    if (_busy || _adding || _pages.isEmpty) return;
     final t = context.t;
-    setState(() => _busy = true);
     final o = widget.options;
-    // Punkt am Ende weg, sonst „Englisch 10.12..pdf“.
-    final base = (_name.text.trim().isEmpty ? o.name : _name.text.trim())
-        .replaceFirst(RegExp(r'\.+$'), '');
+    setState(() => _busy = true);
     try {
-      final pages = [
-        for (final p in _pages)
-          (bytes: await File(p.path).readAsBytes(), turns: p.turns),
-      ];
-      final max = o.maxBytes;
-      final List<ScanFile>? files;
-      if (o.pdf) {
-        final r = await _pdfInIsolate(pages, max);
-        files = r.fits ? [(name: '$base.pdf', bytes: r.bytes)] : null;
-      } else {
-        final r = await _imagesInIsolate(pages, max);
-        files = r == null
-            ? null
-            : [
-                for (final (i, b) in r.indexed)
-                  (
-                    name: r.length == 1
-                        ? '$base.${o.imageExtension}'
-                        : '$base ${i + 1}.${o.imageExtension}',
-                    bytes: b,
-                  ),
-              ];
-      }
+      final files = await buildScanFiles(
+        List.of(_pages),
+        o,
+        scanBaseName(_name.text, o.name),
+        progress: (d, n) {
+          if (mounted) setState(() => _progress = (d, n));
+        },
+      );
       if (!mounted) return;
-      if (files == null) {
-        setState(() => _busy = false);
-        _snack(t.scanTooBig);
-        return;
-      }
       Navigator.of(context).pop(files);
-    } catch (_) {
+    } on ScanBuildException catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
-      _snack(t.scanFailed);
+      _snack(switch (e.error) {
+        ScanBuildError.unreadable => t.scanFailed,
+        ScanBuildError.tooBig => t.scanTooBig,
+        ScanBuildError.imageTooBig => t.scanImageTooBig,
+      });
+    } catch (_) {
+      if (mounted) _snack(t.scanFailed);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _progress = null;
+        });
+      }
     }
   }
 
@@ -142,132 +259,146 @@ class _ScanReviewPageState extends State<ScanReviewPage> {
     final k = Kit.of(context);
     final t = context.t;
     final o = widget.options;
-    return Scaffold(
-      backgroundColor: k.p.bg,
-      appBar: AppBar(
+    final progress = _progress;
+    // Während des Bauens nicht verlassen (Nachprüfung 10.12.26): Die Seite
+    // schlösse, das Bauen liefe ungesehen weiter.
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
         backgroundColor: k.p.bg,
-        foregroundColor: k.p.ink,
-        title: Text(t.scanTitle, style: k.sheetTitle),
-      ),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, 0),
-                children: [
-                  SizedBox(
-                    height: Sz.scanThumb + kMinInteractiveDimension + Sp.s,
-                    child: ReorderableListView.builder(
-                      scrollDirection: Axis.horizontal,
-                      buildDefaultDragHandles: false,
-                      itemCount: _pages.length,
-                      onReorderItem: (from, to) => setState(
-                        () => _pages.insert(to, _pages.removeAt(from)),
+        appBar: AppBar(
+          backgroundColor: k.p.bg,
+          foregroundColor: k.p.ink,
+          title: Text(t.scanTitle, style: k.sheetTitle),
+        ),
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, 0),
+                  children: [
+                    SizedBox(
+                      height: Sz.scanThumb + kMinInteractiveDimension + Sp.s,
+                      child: ReorderableListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        buildDefaultDragHandles: false,
+                        itemCount: _pages.length,
+                        onReorderItem: (from, to) => setState(
+                          () => _pages.insert(to, _pages.removeAt(from)),
+                        ),
+                        itemBuilder: (_, i) => _Thumb(
+                          key: ValueKey(_pages[i].path),
+                          page: _pages[i],
+                          index: i,
+                          onRotate: _busy
+                              ? null
+                              : () => setState(
+                                  () => _pages[i] = _pages[i].rotated(),
+                                ),
+                          onDelete: _busy
+                              ? null
+                              : () => setState(() => _pages.removeAt(i)),
+                        ),
                       ),
-                      itemBuilder: (_, i) =>
-                          ReorderableDelayedDragStartListener(
-                            key: ValueKey(_pages[i].path),
-                            index: i,
-                            child: _Thumb(
-                              page: _pages[i],
-                              number: i + 1,
-                              onRotate: _busy
-                                  ? null
-                                  : () => setState(
-                                      () => _pages[i] = _pages[i].rotated(),
-                                    ),
-                              onDelete: _busy
-                                  ? null
-                                  : () => setState(() => _pages.removeAt(i)),
-                            ),
+                    ),
+                    const SizedBox(height: Sp.m),
+                    Text(
+                      o.pdf
+                          ? t.scanPagesPdf(_pages.length)
+                          : t.scanPagesImages(_pages.length),
+                      style: k.planMeta(k.p.muted),
+                    ),
+                    if (_pages.length > 1)
+                      Text(t.scanSortHint, style: k.planMeta(k.p.muted)),
+                    const SizedBox(height: Sp.m),
+                    TextField(
+                      controller: _name,
+                      enabled: !_busy,
+                      style: k.body,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        labelText: t.scanName,
+                        labelStyle: k.planMeta(k.p.muted),
+                        filled: true,
+                        fillColor: k.p.card,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(Rad.row),
+                          borderSide: BorderSide(color: k.p.line),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(Rad.row),
+                          borderSide: BorderSide(color: k.p.line),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Sp.page,
+                  Sp.s,
+                  Sp.page,
+                  Sp.m,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: k.p.ink,
+                          side: BorderSide(color: k.p.line),
+                          minimumSize: const Size.fromHeight(Sz.button),
+                          textStyle: k.tileTitle,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(Rad.button),
                           ),
-                    ),
-                  ),
-                  const SizedBox(height: Sp.m),
-                  Text(
-                    o.pdf
-                        ? t.scanPagesPdf(_pages.length)
-                        : t.scanPagesImages(_pages.length),
-                    style: k.planMeta(k.p.muted),
-                  ),
-                  if (_pages.length > 1)
-                    Text(t.scanSortHint, style: k.planMeta(k.p.muted)),
-                  const SizedBox(height: Sp.m),
-                  TextField(
-                    controller: _name,
-                    enabled: !_busy,
-                    style: k.body,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      labelText: t.scanName,
-                      labelStyle: k.planMeta(k.p.muted),
-                      filled: true,
-                      fillColor: k.p.card,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(Rad.row),
-                        borderSide: BorderSide(color: k.p.line),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(Rad.row),
-                        borderSide: BorderSide(color: k.p.line),
+                        ),
+                        onPressed: _busy || _adding || _room <= 0
+                            ? null
+                            : _more,
+                        icon: const Icon(Icons.add_a_photo_outlined),
+                        label: Text(t.scanAddPage),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, Sp.m),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: k.p.ink,
-                        side: BorderSide(color: k.p.line),
-                        minimumSize: const Size.fromHeight(Sz.button),
-                        textStyle: k.tileTitle,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(Rad.button),
+                    const SizedBox(width: Sp.s),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: k.p.strong,
+                          foregroundColor: k.p.onStrong,
+                          disabledBackgroundColor: k.p.line,
+                          disabledForegroundColor: k.p.faint,
+                          minimumSize: const Size.fromHeight(Sz.button),
+                          textStyle: k.tileTitle,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(Rad.button),
+                          ),
+                        ),
+                        onPressed: _busy || _adding || _pages.isEmpty
+                            ? null
+                            : _take,
+                        child: Text(
+                          !_busy
+                              ? t.scanTake
+                              : progress == null
+                              ? '…'
+                              : t.scanProgress(
+                                  progress.$1 < progress.$2
+                                      ? progress.$1 + 1
+                                      : progress.$2,
+                                  progress.$2,
+                                ),
                         ),
                       ),
-                      onPressed: _busy || _room <= 0 ? null : _more,
-                      icon: const Icon(Icons.add),
-                      label: Text(t.scanAddPage),
                     ),
-                  ),
-                  const SizedBox(width: Sp.s),
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: k.p.strong,
-                        foregroundColor: k.p.onStrong,
-                        disabledBackgroundColor: k.p.line,
-                        disabledForegroundColor: k.p.faint,
-                        minimumSize: const Size.fromHeight(Sz.button),
-                        textStyle: k.tileTitle,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(Rad.button),
-                        ),
-                      ),
-                      onPressed: _busy || _pages.isEmpty ? null : _take,
-                      child: _busy
-                          ? SizedBox.square(
-                              dimension: Sz.navIcon,
-                              child: CircularProgressIndicator(
-                                strokeWidth: Sz.cellBorder,
-                                color: k.p.faint,
-                              ),
-                            )
-                          : Text(t.scanTake),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -275,17 +406,19 @@ class _ScanReviewPageState extends State<ScanReviewPage> {
 }
 
 /// Eine Seite: Bild wie im Ergebnis gedreht, darunter Nummer, Drehen,
-/// Löschen.
+/// Löschen. Gezogen wird nur am Bild – sonst startete langes Drücken auf
+/// „Drehen“ zugleich das Ziehen (Nachprüfung 10.12.26).
 class _Thumb extends StatelessWidget {
   const _Thumb({
+    super.key,
     required this.page,
-    required this.number,
+    required this.index,
     this.onRotate,
     this.onDelete,
   });
 
   final ScanPage page;
-  final int number;
+  final int index;
   final VoidCallback? onRotate;
   final VoidCallback? onDelete;
 
@@ -298,28 +431,36 @@ class _Thumb extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: Sz.scanThumb,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(Rad.row),
-              child: RotatedBox(
-                quarterTurns: page.turns,
-                child: Image.file(
-                  File(page.path),
-                  // Nur so groß wie nötig dekodieren (Speicher bei vielen
-                  // Seiten in Kameraauflösung).
-                  cacheHeight: (Sz.scanThumb * 3).round(),
-                  fit: BoxFit.contain,
-                  // Platzhalter, solange das Bild lädt – sonst hätte die
-                  // Seite noch keine Breite und die Leiste spränge.
-                  frameBuilder: (_, child, frame, sync) =>
-                      frame == null && !sync
-                      ? Container(width: Sz.scanThumb * 0.7, color: k.p.card)
-                      : child,
-                  errorBuilder: (_, _, _) => Container(
-                    width: Sz.scanThumb * 0.7,
-                    color: k.p.card,
-                    child: Icon(Icons.broken_image_outlined, color: k.p.faint),
+          ReorderableDelayedDragStartListener(
+            index: index,
+            child: SizedBox(
+              height: Sz.scanThumb,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(Rad.row),
+                child: RotatedBox(
+                  quarterTurns: page.turns,
+                  child: Image.file(
+                    File(page.path),
+                    // Nur so groß wie nötig dekodieren (Speicher bei vielen
+                    // Seiten in Kameraauflösung).
+                    cacheHeight:
+                        (Sz.scanThumb * MediaQuery.devicePixelRatioOf(context))
+                            .round(),
+                    fit: BoxFit.contain,
+                    // Platzhalter, solange das Bild lädt – sonst hätte die
+                    // Seite noch keine Breite und die Leiste spränge.
+                    frameBuilder: (_, child, frame, sync) =>
+                        frame == null && !sync
+                        ? Container(width: Sz.scanThumbWidth, color: k.p.card)
+                        : child,
+                    errorBuilder: (_, _, _) => Container(
+                      width: Sz.scanThumbWidth,
+                      color: k.p.card,
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: k.p.faint,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -328,7 +469,7 @@ class _Thumb extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('$number', style: k.planMeta(k.p.muted)),
+              Text('${index + 1}', style: k.planMeta(k.p.muted)),
               IconButton(
                 tooltip: t.scanRotate,
                 onPressed: onRotate,
@@ -346,15 +487,3 @@ class _Thumb extends StatelessWidget {
     );
   }
 }
-
-// Auf oberster Ebene: Ein Abschluss in einer Methode schleppt deren
-// Kontext (State, BuildContext) mit, und Isolate.run lehnt ihn ab.
-Future<ScanPdf> _pdfInIsolate(
-  List<({Uint8List bytes, int turns})> pages,
-  num? max,
-) => Isolate.run(() => buildScanPdf(pages, maxBytes: max));
-
-Future<List<Uint8List>?> _imagesInIsolate(
-  List<({Uint8List bytes, int turns})> pages,
-  num? max,
-) => Isolate.run(() => buildScanImages(pages, maxBytes: max));

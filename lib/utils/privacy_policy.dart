@@ -28,11 +28,8 @@ import 'package:lanis/fork_identity.dart';
 // 09.12.26 (9556): Absenderprüfung der Zahlungsmails – liest Kopfzeilen
 // derselben Mails beim selben Empfänger (Microsoft), speichert nur „geprüft“
 // je Eintrag; kein neuer Empfänger, kein neues Datum.
-// 10.12.26 (9560): Dokumentenscanner für Abgaben (Google-Play-Dienste
-// unter Android, Apple VisionKit) – neuer Anbieter-Dienst auf dem Gerät,
-// daher wie in Abschnitt 10 zugesagt neues Datum und neu fragen.
 // Datum hier und in PRIVACY.md („Stand“) gleich halten.
-const privacyPolicyPublishedAt = '2026-12-10';
+const privacyPolicyPublishedAt = '2026-12-09';
 
 /// Canonical privacy policy URL (About + login + gate screen).
 const privacyPolicyUrl = forkPrivacyPolicyUrl;

@@ -1179,6 +1179,8 @@
   "scanRotate": "Rotate",
   "scanDeletePage": "Delete page",
   "scanTooBig": "Too large for this submission. Please use fewer pages.",
-  "scanFailed": "Scanning didn’t work.",
-  "scanNoCamera": "Scanning needs camera permission."
+  "scanImageTooBig": "An image is too large for this submission.",
+  "scanProgress": "Page {current} of {total}",
+  "scanFailed": "That didn’t work. Please try again.",
+  "scanNoCamera": "Taking photos needs camera permission."
 }

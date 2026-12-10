@@ -145,6 +145,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
         picked: _picked.length,
         name: widget.subject ?? widget.name,
         now: DateTime.now(),
+        taken: {for (final p in _picked) p.view.name},
       ),
     );
 
@@ -168,7 +169,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
     final num? maxFileSize = parseMaxFileSizeBytes(info.maxFileSize);
 
     for (final file in pickedFiles) {
-      if (!info.allowedTypes.contains(file.extension.toUpperCase())) {
+      if (!uploadTypeAllowed(info.allowedTypes, file.extension)) {
         showSnackbar(
           text: "${AppLocalizations().fileTypeNotAllowed} (${file.name})",
         );
@@ -533,12 +534,13 @@ ScanUploadOptions? scanOptionsFor(
   required int picked,
   required String name,
   required DateTime now,
+  Set<String> taken = const {},
 }) {
-  final types = {for (final t in info.allowedTypes) t.toUpperCase()};
-  final pdf = types.isEmpty || types.contains('PDF');
-  final jpg = types.contains('JPG')
+  final types = info.allowedTypes;
+  final pdf = uploadTypeAllowed(types, 'pdf');
+  final jpg = types.isEmpty || uploadTypeAllowed(types, 'jpg')
       ? 'jpg'
-      : types.contains('JPEG')
+      : uploadTypeAllowed(types, 'jpeg')
       ? 'jpeg'
       : null;
   if (!pdf && jpg == null) return null;
@@ -552,5 +554,13 @@ ScanUploadOptions? scanOptionsFor(
     maxFiles: room,
     name: base,
     maxBytes: parseMaxFileSizeBytes(info.maxFileSize),
+    taken: taken,
   );
 }
+
+/// Fork: Nimmt die Abgabe diese Endung? Eine leere Typliste heißt „keine
+/// Einschränkung genannt“ (Nachprüfung 10.12.26): Vorher lehnte _add dann
+/// jede Datei ab, während „Fotografieren“ schon ein PDF anbot.
+bool uploadTypeAllowed(List<String> types, String extension) =>
+    types.isEmpty ||
+    types.any((t) => t.toUpperCase() == extension.toUpperCase());

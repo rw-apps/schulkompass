@@ -144,6 +144,10 @@ abstract final class Sz {
   /// Entwurf 10.12.26): drei Hochformat-Seiten passen nebeneinander.
   static const double scanThumb = 160;
 
+  /// Breite des Platzhalters, solange eine Seite lädt (A4 hoch zu
+  /// [scanThumb]).
+  static const double scanThumbWidth = 113;
+
   /// Schwebende untere Leiste: Höhe und Abstand zum Rand.
   // 64 statt 68 (Entwurf Leiste 17.10.26): Platz für Marken ohne mehr Höhe.
   static const double navHeight = 64;

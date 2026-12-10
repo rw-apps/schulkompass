@@ -1179,6 +1179,8 @@
   "scanRotate": "Döndür",
   "scanDeletePage": "Sayfayı sil",
   "scanTooBig": "Bu teslim için çok büyük. Lütfen daha az sayfa.",
-  "scanFailed": "Tarama başarısız oldu.",
-  "scanNoCamera": "Tarama için kamera izni gerekli."
+  "scanImageTooBig": "Bir resim bu teslim için çok büyük.",
+  "scanProgress": "Sayfa {current} / {total}",
+  "scanFailed": "Olmadı. Lütfen tekrar deneyin.",
+  "scanNoCamera": "Fotoğraf çekmek için kamera izni gerekli."
 }

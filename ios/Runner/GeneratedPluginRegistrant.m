@@ -12,12 +12,6 @@
 @import background_fetch;
 #endif
 
-#if __has_include(<cunning_document_scanner/CunningDocumentScannerPlugin.h>)
-#import <cunning_document_scanner/CunningDocumentScannerPlugin.h>
-#else
-@import cunning_document_scanner;
-#endif
-
 #if __has_include(<file_picker_darwin/FilePickerPlugin.h>)
 #import <file_picker_darwin/FilePickerPlugin.h>
 #else
@@ -106,7 +100,6 @@
 
 + (void)registerWithRegistry:(NSObject<FlutterPluginRegistry>*)registry {
   [BackgroundFetchPlugin registerWithRegistrar:[registry registrarForPlugin:@"BackgroundFetchPlugin"]];
-  [CunningDocumentScannerPlugin registerWithRegistrar:[registry registrarForPlugin:@"CunningDocumentScannerPlugin"]];
   [FilePickerPlugin registerWithRegistrar:[registry registrarForPlugin:@"FilePickerPlugin"]];
   [FlutterAppauthPlugin registerWithRegistrar:[registry registrarForPlugin:@"FlutterAppauthPlugin"]];
   [InAppWebViewFlutterPlugin registerWithRegistrar:[registry registrarForPlugin:@"InAppWebViewFlutterPlugin"]];
