@@ -255,7 +255,8 @@ Future<List<PickedFile>> pickFilesUsingCameraPages(
     }
   } on FileSystemException catch (e) {
     // Speicher voll o. Ä.: was geschrieben ist, zurückgeben statt alles
-    // ungefangen bis onTap durchzureichen.
+    // ungefangen bis onTap durchzureichen. Grenze: Die Seitenfotos sind da
+    // schon gelöscht (finally oben) – ein neuer Versuch braucht neue Fotos.
     logger.w('Writing scan result failed: ${e.osError?.errorCode}');
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(

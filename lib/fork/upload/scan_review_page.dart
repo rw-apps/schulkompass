@@ -484,14 +484,23 @@ class _Thumb extends StatelessWidget {
                     cacheHeight: page.turns.isOdd ? null : cache,
                     cacheWidth: page.turns.isOdd ? cache : null,
                     fit: BoxFit.contain,
+                    // Beim Drehen ändern sich die Decode-Maße, das Bild wird
+                    // neu geladen – das alte bleibt bis dahin stehen, sonst
+                    // spränge die Leiste (Nachprüfung 10.12.26).
+                    gaplessPlayback: true,
                     // Platzhalter, solange das Bild lädt – sonst hätte die
                     // Seite noch keine Breite und die Leiste spränge.
                     frameBuilder: (_, child, frame, sync) =>
                         frame == null && !sync
-                        ? Container(width: Sz.scanThumbWidth, color: k.p.card)
+                        ? Container(
+                            width: Sz.scanThumbWidth,
+                            height: Sz.scanThumb,
+                            color: k.p.card,
+                          )
                         : child,
                     errorBuilder: (_, _, _) => Container(
                       width: Sz.scanThumbWidth,
+                      height: Sz.scanThumb,
                       color: k.p.card,
                       child: Icon(
                         Icons.broken_image_outlined,
