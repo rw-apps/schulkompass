@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'file_operations.dart';
 
@@ -36,14 +37,22 @@ class MonoTextViewer extends StatelessWidget {
         heroTag: null,
         label: Text('Export Report File'),
         icon: Icon(Icons.save_alt),
-        onPressed: () {
+        onPressed: () async {
           final fileName =
               '${fileNameStart}_${DateTime.now().toIso8601String()}.txt';
+          // Fork (Nachprüfung 9562): Zwischenspeicher der App statt
+          // Directory.systemTemp. Ursache: systemTemp ist unter Android
+          // code_cache, den der FileProvider (res/xml/filepaths.xml, nur
+          // cache-path) seit 9559 nicht mehr freigibt – „Öffnen“ scheiterte
+          // still.
+          final dir = await getTemporaryDirectory();
+          if (!context.mounted) return;
           // Fork (Sicherheitsprüfung 17.10.26): Frühere Berichte entfernen –
           // sie enthalten Portal-Antworten mit persönlichen Daten und
           // blieben sonst unbegrenzt im App-Speicher liegen.
+          removeOldReports(dir, fileNameStart);
           removeOldReports(Directory.systemTemp, fileNameStart);
-          final file = File('${Directory.systemTemp.path}/$fileName');
+          final file = File('${dir.path}/$fileName');
           file
               .writeAsString(report)
               .then((_) {

@@ -241,6 +241,13 @@ void launchFile(
                 ],
               ),
             );
+          } else if (result.type != ResultType.done && context.mounted) {
+            // Fork (Nachprüfung 9562): Andere Fehler (z. B. Pfad nicht
+            // freigegeben) nicht still schlucken.
+            showDialog(
+              context: context,
+              builder: (context) => errorDialog(context),
+            );
           }
           callback();
         });

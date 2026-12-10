@@ -1,3 +1,4 @@
+import 'package:lanis/fork/crash_redact.dart';
 import 'package:flutter/material.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/utils/safe_launch.dart';
@@ -80,7 +81,9 @@ class AppletErrorView extends StatelessWidget {
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (context) => MonoTextViewer(
-                        report: "$error\n\n$stack",
+                        // Fork: geschwärzt (crash_redact.dart, Nachprüfung
+                        // 9562).
+                        report: redactCrashReport("$error\n\n$stack"),
                         title: "Stack Trace",
                         fileNameStart: "stack_trace_applet",
                       ),

@@ -337,8 +337,6 @@ const String pickedUploadDirName = 'lanis_upload_picks';
 
 int _pickSeq = 0;
 
-/// Fork: eigener Ordner je Bild, damit gleiche Namen einander nicht
-/// überschreiben (siehe pickFileUsingCamera).
 /// Fork: Kopie einer gewählten Datei zum Ansehen (upload_page.dart _open).
 /// Ursache (Nachprüfung 10.12.26): open_file gibt der fremden App auch
 /// Schreibrecht; eine Anmerkungs-App könnte sonst die Datei ändern, deren
@@ -351,6 +349,8 @@ Future<String> copyPickForViewing(String path) async {
   return dst;
 }
 
+/// Fork: eigener Ordner je Bild, damit gleiche Namen einander nicht
+/// überschreiben (siehe pickFileUsingCamera).
 Future<String> _uniquePickPath(String name) async {
   final cache = (await getApplicationCacheDirectory()).path;
   final dir = Directory(

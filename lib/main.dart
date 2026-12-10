@@ -1,3 +1,4 @@
+import 'package:lanis/fork/crash_redact.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -293,17 +294,17 @@ Widget errorWidget(FlutterErrorDetails details, {BuildContext? context}) {
           const SizedBox(height: 24),
           FilledButton(
             onPressed: () async {
-              await Clipboard.setData(
-                ClipboardData(
-                  text: '${details.exception}\n${details.stack.toString()}',
-                ),
+              // Fork: geschwärzt wie der Startfehler (crash_redact.dart) –
+              // Adressen, Mailadressen, Cookies (Nachprüfung 9562).
+              final report = redactCrashReport(
+                '${details.exception}\n${details.stack.toString()}',
               );
+              await Clipboard.setData(ClipboardData(text: report));
               if (context != null && context.mounted) {
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (context) => MonoTextViewer(
-                      report:
-                          '${details.exception}\n${details.stack.toString()}',
+                      report: report,
                       title: 'Stack Trace',
                       fileNameStart: 'stack_trace_default',
                     ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/logger.dart';
 import '../l10n/l10n.dart';
+import '../ui/nav.dart' show KeepOnLaunch;
 import '../ui/kit.dart';
 import 'scan_pdf.dart';
 
@@ -188,7 +189,13 @@ class ScanReviewPage extends StatefulWidget {
   State<ScanReviewPage> createState() => _ScanReviewPageState();
 }
 
-class _ScanReviewPageState extends State<ScanReviewPage> {
+class _ScanReviewPageState extends State<ScanReviewPage> with KeepOnLaunch {
+  /// Ein Tipp im Widget oder auf eine Benachrichtigung schließt sonst die
+  /// Vorschau samt Fotos (nav.dart closeForLaunch nimmt pop, PopScope
+  /// greift nicht). Ab der ersten Seite bleibt sie (Nachprüfung 9562).
+  @override
+  bool get keepOnLaunch => _busy || _pages.isNotEmpty;
+
   late final List<ScanPage> _pages = [
     for (final p in widget.initial) ScanPage(p),
   ];

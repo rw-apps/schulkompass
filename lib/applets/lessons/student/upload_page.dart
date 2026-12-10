@@ -233,7 +233,21 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
   /// Schreibrecht und darf die Datei, die hochgeht, nicht ändern. Während
   /// des Hochladens gesperrt wie _remove.
   Future<void> _open(int index) async {
-    if (_uploading || index < 0 || index >= _picked.length) return;
+    // Doppeltipp: sonst zwei Kopien und zwei fremde Apps (Nachprüfung 9562).
+    if (_opening || _uploading || index < 0 || index >= _picked.length) {
+      return;
+    }
+    _opening = true;
+    try {
+      await _openPicked(index);
+    } finally {
+      _opening = false;
+    }
+  }
+
+  bool _opening = false;
+
+  Future<void> _openPicked(int index) async {
     final path = _picked[index].path;
     var ok = false;
     if (path != null) {
