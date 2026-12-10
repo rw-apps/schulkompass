@@ -701,7 +701,7 @@
   "uploadReady": "ready to submit",
   "uploadUploadedAt": "submitted {date}",
   "uploadOnceNote": "After submitting, no further submission is possible.",
-  "uploadDeletesOn": "Files are deleted automatically on {date}.",
+  "uploadDeletesOn": "The school portal deletes submitted files on {date}.",
   "uploadSubmit": "Submit",
   "uploadSubmitting": "Submitting …",
   "uploadTeacherNote": "Note from the teacher",

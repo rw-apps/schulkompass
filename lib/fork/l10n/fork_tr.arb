@@ -701,7 +701,7 @@
   "uploadReady": "teslime hazır",
   "uploadUploadedAt": "{date} teslim edildi",
   "uploadOnceNote": "Teslimden sonra yeni bir teslim mümkün değil.",
-  "uploadDeletesOn": "Dosyalar {date} tarihinde otomatik olarak silinir.",
+  "uploadDeletesOn": "Okul portalı teslim edilen dosyaları {date} tarihinde siler.",
   "uploadSubmit": "Teslim et",
   "uploadSubmitting": "Teslim ediliyor …",
   "uploadTeacherNote": "Öğretmenin notu",

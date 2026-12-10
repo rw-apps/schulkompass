@@ -1815,7 +1815,7 @@
     }
   },
   "uploadOnceNote": "Nach dem Abgeben ist keine weitere Abgabe möglich.",
-  "uploadDeletesOn": "Dateien werden am {date} automatisch gelöscht.",
+  "uploadDeletesOn": "Das Schulportal löscht abgegebene Dateien am {date}.",
   "@uploadDeletesOn": {
     "placeholders": {
       "date": {
