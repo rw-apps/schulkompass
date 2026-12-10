@@ -84,4 +84,41 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Lädt …'), findsOneWidget);
   });
+
+  // Nachprüfung 9562: Seiten im Navigator eines Reiters (pushInTab), etwa
+  // eine Unterhaltung mit Entwurf, schloss das Sprungziel ungeprüft.
+  testWidgets('Eingabe in einem Reiter-Navigator: nicht springen', (t) async {
+    final tabKey = GlobalKey<NavigatorState>();
+    await t.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [launchRoutes],
+        home: Builder(
+          builder: (c) {
+            home = c;
+            return Navigator(
+              key: tabKey,
+              onGenerateRoute: (_) =>
+                  MaterialPageRoute<void>(builder: (_) => const Text('Reiter')),
+            );
+          },
+        ),
+      ),
+    );
+    tabKey.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: _Input(keep: true)),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(closeForLaunch(home), isFalse);
+    tabKey.currentState!.pop();
+    await t.pumpAndSettle();
+    tabKey.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: _Input(keep: false)),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(closeForLaunch(home), isTrue);
+  });
 }

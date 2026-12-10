@@ -700,4 +700,5 @@ Future<void> forgetMealAccount(
       );
     shared.setString(mensaLastKey, jsonEncode(last));
   } catch (_) {}
+  dropMensaOwnersOf(shared, localId);
 }

@@ -131,9 +131,10 @@ final launchRoutes = LaunchRouteObserver();
 /// Seite – war die Seite des Caterers oder „Essen“ offen, blieb sie darüber
 /// stehen, und die App sprang scheinbar nirgendwohin. Jetzt schließen
 /// solche Seiten; was Eingaben verlöre oder einen Vorgang abbräche
-/// (Bestellung, Senden, Hochladen), bleibt stehen. Grenze: nur Seiten im
-/// Wurzel-Navigator; Seiten in einem Reiter schließt das Ziel selbst
-/// (preview_shell.dart, _onWidgetTarget) ohne diese Prüfung.
+/// (Bestellung, Senden, Hochladen), bleibt stehen. Seiten in einem Reiter
+/// (pushInTab, z. B. Unterhaltung, Abgabe) prüft [closeForLaunch] seit
+/// 4.1.0+9562 ebenfalls – vorher schloss das Ziel sie ungeprüft
+/// (preview_shell.dart _onWidgetTarget), der Entwurf ging verloren.
 mixin KeepOnLaunch<T extends StatefulWidget> on State<T> {
   /// Zum Zeitpunkt des Tipps gefragt, nicht beim Aufbau – getippter Text
   /// löst nicht immer einen Neuaufbau aus.
@@ -183,6 +184,14 @@ bool closeForLaunch(BuildContext context) {
   final home = ModalRoute.of(context);
   final nav = Navigator.maybeOf(context, rootNavigator: true);
   if (home == null || nav == null) return true;
+  // Bleibende Seite in einem Reiter-Navigator: nichts schließen, nicht
+  // springen – das Ziel (_onWidgetTarget) räumte den Reiter sonst per
+  // popUntil ab (Nachprüfung 9562: Chat-Entwurf, Abgabe).
+  if (_keptOnLaunch.keys.any(
+    (r) => r.isActive && r.navigator != nav && _keeps(r),
+  )) {
+    return false;
+  }
   final seen = launchRoutes.routes;
   final i = seen.indexOf(home);
   if (i >= 0 && seen.skip(i + 1).any(_keeps)) return false;

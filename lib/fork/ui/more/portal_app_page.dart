@@ -1117,9 +1117,13 @@ return await new Promise((ok, no) => {
       // die zweite Ansicht X übernimmt (Prüfung 10.12.26). Grenze: Eine
       // echte Ersatzadresse (href="/seite" … return false) lädt weiter
       // diese statt X.
+      // Ebenso href="javascript:void(0)" (Nachprüfung 9562).
       if (tapped && u != null) {
-        final cur = await _c?.getUrl();
-        if (cur != null && sameExceptFragment(u, cur)) u = null;
+        final cur = await c.getUrl();
+        if (u.scheme.toLowerCase() == 'javascript' ||
+            (cur != null && sameExceptFragment(u, cur))) {
+          u = null;
+        }
       }
       _openPopup(a.windowId, take: tapped && u == null);
       if (tapped && u != null) {

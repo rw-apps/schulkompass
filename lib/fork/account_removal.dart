@@ -17,8 +17,7 @@ import 'package:lanis/fork/mail/mail_store.dart' show MailStore;
 import 'package:lanis/fork/mensa.dart' show MensaAddresses;
 import 'package:lanis/fork/course_seen.dart' show forgetCourseSeen;
 import 'package:lanis/fork/mensa_login.dart' show forgetMensaLogin;
-import 'package:lanis/fork/mensa_store.dart'
-    show dropMensaOwnersOf, forgetMealAccount;
+import 'package:lanis/fork/mensa_store.dart' show forgetMealAccount;
 import 'package:lanis/fork/web_data.dart';
 import 'package:lanis/fork/web_owner.dart' show portalWebOwnerKey;
 import 'package:lanis/fork/notify/summary.dart'
@@ -131,10 +130,6 @@ Future<void> removeAccountFromDevice(WidgetRef ref, int localId) async {
   // „Neu“ im Kurs (course_seen.dart): gleicher Grund wie die Foto-Wahl.
   try {
     forgetCourseSeen(ref.read(sharedOverAccountSettingsProvider), localId);
-  } catch (_) {}
-  // Essenskinder des Kontos (mensa_store.dart mensaOwnersKey).
-  try {
-    dropMensaOwnersOf(ref.read(sharedOverAccountSettingsProvider), localId);
   } catch (_) {}
   try {
     final shared = ref.read(sharedOverAccountSettingsProvider);

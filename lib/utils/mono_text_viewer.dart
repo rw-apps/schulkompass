@@ -53,22 +53,22 @@ class MonoTextViewer extends StatelessWidget {
           removeOldReports(dir, fileNameStart);
           removeOldReports(Directory.systemTemp, fileNameStart);
           final file = File('${dir.path}/$fileName');
-          file
-              .writeAsString(report)
-              .then((_) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Report saved to ${file.path}')),
-                  );
-                }
-              })
-              .catchError((e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Failed to save report: $e')),
-                  );
-                }
-              });
+          // Erst fertig schreiben, dann das Blatt zeigen – „Öffnen“ träfe
+          // sonst eine leere Datei (Nachprüfung 9562).
+          try {
+            await file.writeAsString(report);
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Failed to save report: $e')),
+              );
+            }
+            return;
+          }
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Report saved to ${file.path}')),
+          );
           showFileModal(
             context,
             DownloadableFile.local(
