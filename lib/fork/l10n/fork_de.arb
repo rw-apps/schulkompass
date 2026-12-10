@@ -2631,6 +2631,7 @@
   "@toCourse": {"placeholders": {"name": {"type": "String"}}},
   "mailRevokeHint": "Getrennt. Zugriff ganz entziehen: bei Microsoft unter „Meine Apps“.",
   "mailRevokeOpen": "Öffnen",
+  "uploadOpenFailed": "Datei lässt sich nicht öffnen.",
   "scanPhoto": "Fotografieren",
   "scanTitle": "Seiten prüfen",
   "scanPagesPdf": "{count, plural, =1{1 Seite · PDF} other{{count} Seiten · PDF}}",

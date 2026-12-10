@@ -303,4 +303,37 @@ void main() {
       );
     });
   });
+
+  testWidgets('Gewählte Datei lässt sich vor dem Abgeben öffnen', (t) async {
+    final opened = <int>[];
+    await t.pumpWidget(
+      MaterialApp(
+        locale: const Locale('de'),
+        localizationsDelegates: testLocalizationsDelegates,
+        supportedLocales: AppLocalizations.delegate.supportedLocales,
+        home: Scaffold(
+          body: UploadView(
+            title: 'Abgabe',
+            info: UploadInfo(
+              open: true,
+              multipleFiles: true,
+              allowedTypes: const ['PDF'],
+              dates: UploadDates.tryParse(
+                startRaw: '01.12.2026 08:00',
+                deadlineRaw: '31.12.2026 23:58',
+                deletionRaw: null,
+              ),
+            ),
+            now: DateTime(2026, 12, 10, 12),
+            picked: const [UploadPick(name: 'Blatt 10.12.pdf', size: 1000)],
+            onOpenPicked: opened.add,
+            onRemovePicked: (_) {},
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.tap(find.text('Blatt 10.12.pdf'));
+    expect(opened, [0]);
+  });
 }

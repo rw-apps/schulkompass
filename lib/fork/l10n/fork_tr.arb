@@ -1168,6 +1168,7 @@
   "toCourse": "Derse git: {name}",
   "mailRevokeHint": "Bağlantı kesildi. Erişimi tamamen kaldırmak için: Microsoft “Uygulamalarım”.",
   "mailRevokeOpen": "Aç",
+  "uploadOpenFailed": "Dosya açılamıyor.",
   "scanPhoto": "Fotoğraf çek",
   "scanTitle": "Sayfaları kontrol et",
   "scanPagesPdf": "{count, plural, =1{1 sayfa · PDF} other{{count} sayfa · PDF}}",

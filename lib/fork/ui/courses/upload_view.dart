@@ -180,6 +180,7 @@ class UploadView extends StatelessWidget {
     this.uploading = false,
     this.onAdd,
     this.onRemovePicked,
+    this.onOpenPicked,
     this.onSubmit,
     this.onOpenOwn,
     this.onLongPressOwn,
@@ -196,6 +197,10 @@ class UploadView extends StatelessWidget {
   final bool uploading;
   final VoidCallback? onAdd;
   final void Function(int index)? onRemovePicked;
+
+  /// Gewählte, noch nicht abgegebene Datei ansehen (Wunsch 10.12.26: das
+  /// PDF aus „Fotografieren“ vor dem Abgeben prüfen).
+  final void Function(int index)? onOpenPicked;
   final VoidCallback? onSubmit;
   final void Function(OwnFile file)? onOpenOwn;
   final void Function(OwnFile file)? onLongPressOwn;
@@ -325,6 +330,7 @@ class UploadView extends StatelessWidget {
                         formatUploadSize(p.size!, t.localeName),
                       t.uploadReady,
                     ].join(' · '),
+                    onTap: onOpenPicked == null ? null : () => onOpenPicked!(i),
                     trailing: IconButton(
                       tooltip: l.cancel,
                       onPressed: uploading || onRemovePicked == null

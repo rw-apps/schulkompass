@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9561** – Abgabe: Datei vor dem Abgeben ansehen
+
+- Abgabe: Ein Tipp auf eine gewählte Datei öffnet sie, etwa das PDF aus „Fotografieren“, bevor es abgegeben wird.
+
 **4.1.0+9560** – Abgabe: mehrere Seiten als PDF
 
 - Abgabe: „Fotografieren“ nimmt Seite für Seite mit der Kamera auf („Seite dazu“). In der Vorschau lassen sich Seiten drehen, löschen und durch Halten und Ziehen sortieren.

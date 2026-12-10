@@ -1168,6 +1168,7 @@
   "toCourse": "Go to course {name}",
   "mailRevokeHint": "Disconnected. To remove access completely: Microsoft “My Apps”.",
   "mailRevokeOpen": "Open",
+  "uploadOpenFailed": "Can’t open the file.",
   "scanPhoto": "Take photos",
   "scanTitle": "Check pages",
   "scanPagesPdf": "{count, plural, =1{1 page · PDF} other{{count} pages · PDF}}",

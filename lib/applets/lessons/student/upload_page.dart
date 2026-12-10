@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:lanis/fork/demo/demo_entry.dart' show blockedInDemo;
 
 import 'package:dio/dio.dart';
@@ -8,6 +9,7 @@ import 'package:liblanis/liblanis.dart';
 import 'package:lanis/applets/lessons/student/upload_dates.dart';
 import 'package:lanis/applets/lessons/student/upload_multipart.dart';
 import 'package:lanis/fork/ui/courses/upload_view.dart';
+import 'package:lanis/fork/ui/file_open.dart' show openOrShareFile;
 import 'package:lanis/fork/ui/kit.dart';
 import 'package:lanis/fork/upload/scan_upload.dart' show ScanUploadOptions;
 import 'package:lanis/generated/l10n.dart';
@@ -52,9 +54,12 @@ class UploadScreen extends ConsumerStatefulWidget {
 /// das Entfernen suchte die Zeile über den Text des Titels. Jetzt eine
 /// Liste, entfernt wird per Index.
 class _Picked {
-  _Picked(this.view, this.multipart);
+  _Picked(this.view, this.multipart, this.path);
   final UploadPick view;
   final MultipartFile multipart;
+
+  /// Lokale Kopie (Cache, file_picker.dart) – zum Ansehen vor dem Abgeben.
+  final String? path;
 }
 
 class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
@@ -213,10 +218,22 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
 
       setState(
         () => _picked.add(
-          _Picked(UploadPick(name: file.name, size: file.size), multipartFile),
+          _Picked(
+            UploadPick(name: file.name, size: file.size),
+            multipartFile,
+            file.path,
+          ),
         ),
       );
     }
+  }
+
+  /// Fork: gewählte Datei mit einer passenden App öffnen (sonst Teilen).
+  Future<void> _open(int index) async {
+    if (index < 0 || index >= _picked.length) return;
+    final path = _picked[index].path;
+    final ok = path != null && await openOrShareFile(File(path));
+    if (!ok && mounted) showSnackbar(text: context.t.uploadOpenFailed);
   }
 
   void _remove(int index) {
@@ -476,6 +493,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
             picked: [for (final p in _picked) p.view],
             onAdd: () => _add(info),
             onRemovePicked: _remove,
+            onOpenPicked: _open,
             onSubmit: () => _submit(data, info),
             // Fork: Löschen nur mit Formular-Kennungen. Ursache (Prüfung
             // 28.10.26): Nach der einzigen Abgabe oder nach der Frist fehlt
