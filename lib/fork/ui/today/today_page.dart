@@ -1380,6 +1380,10 @@ class _DayBarState extends State<_DayBar> {
     return LayoutBuilder(
       builder: (context, box) => GestureDetector(
         behavior: HitTestBehavior.opaque,
+        // Für den Bildschirmleser bleibt die Leiste Teil der Karte
+        // (Doppeltippen öffnet den Tag, dort alle Stunden); Antippen mit
+        // Koordinate hätte dort keinen Sinn (Prüfung 10.12.26).
+        excludeFromSemantics: true,
         onTapUp: (d) => _pick(segmentAt(d.localPosition.dx, box.maxWidth)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

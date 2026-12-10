@@ -13,6 +13,22 @@ import 'package:liblanis/liblanis.dart' show TypedSettings;
 import 'mail_data_test.dart' show memSettings;
 
 void main() {
+  test('href="#": gleiche Seite bis auf das Fragment', () {
+    final cur = Uri.parse('https://example.org/app/start?x=1');
+    expect(
+      sameExceptFragment(Uri.parse('https://example.org/app/start?x=1#'), cur),
+      isTrue,
+    );
+    expect(
+      sameExceptFragment(Uri.parse('https://example.org/app/start?x=1#a'), cur),
+      isTrue,
+    );
+    expect(
+      sameExceptFragment(Uri.parse('https://example.org/app/x'), cur),
+      isFalse,
+    );
+  });
+
   PortalNav nav(String url, {bool main = true}) =>
       portalNavigation(Uri.parse(url), mainFrame: main);
 

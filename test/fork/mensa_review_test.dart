@@ -140,4 +140,13 @@ void main() {
     expect(c.refreshRequests.value, {'1:b'});
     c.takeRefresh('1:b');
   });
+
+  test('Konto entfernt: seine Essenskinder fallen aus der Liste', () {
+    final s = mem()
+      ..setString(mensaOwnersKey, jsonEncode(['1:Lena', '1:Tim', '2:Ben']));
+    dropMensaOwnersOf(s, 1);
+    final left = '${s.getString(mensaOwnersKey)}';
+    expect(left, contains('2:Ben'));
+    expect(left, isNot(contains('1:')));
+  });
 }

@@ -447,6 +447,23 @@ String? mensaLastOwner(TypedSettings? s, String host, {String? asker}) {
 /// angemeldet haben ([setMensaLastOwner]); für [mensaLastOwner].
 const mensaOwnersKey = 'fork-mensa/owners';
 
+/// Essenskinder eines entfernten Kontos aus der Liste nehmen
+/// (account_removal.dart). Ursache (Prüfung 10.12.26): Sonst zählte ein
+/// Konto mit nur einem Kind weiter als „mit Geschwistern“, und
+/// mensaLastOwner lieferte nach jedem Angebotsbesuch „unbekannt“.
+void dropMensaOwnersOf(TypedSettings s, int localId) {
+  try {
+    final owners = _readOwners(s);
+    final rest = [
+      for (final o in owners)
+        if (!o.startsWith('$localId:')) o,
+    ];
+    if (rest.length != owners.length) {
+      s.setString(mensaOwnersKey, jsonEncode(rest));
+    }
+  } catch (_) {}
+}
+
 List<String> _readOwners(TypedSettings? s) {
   try {
     final v = jsonDecode(s?.getString(mensaOwnersKey) ?? '[]');

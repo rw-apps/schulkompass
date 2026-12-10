@@ -909,12 +909,25 @@ return await new Promise((ok, no) => {
   void _openPopup(int id, {required bool take}) {
     if (!mounted) return;
     _popupTimeout?.cancel();
-    // Lädt das Fenster nie eine Adresse (document.write), räumen; ein
-    // nur zu verwerfendes gleich.
-    _popupTimeout = Timer(Duration(seconds: take ? 8 : 1), () {
+    // Rückfall, falls die zweite Ansicht nie entsteht; die eigentliche Frist
+    // beginnt erst in onWebViewCreated ([_popupCreated]).
+    _popupTimeout = Timer(const Duration(seconds: 15), () {
       if (mounted) setState(() => _popup = null);
     });
     setState(() => _popup = (id: id, take: take));
+  }
+
+  /// Zweite Ansicht steht: Erst jetzt hat Chromium das Fenster übergeben.
+  /// Lädt es nie eine Adresse (document.write), räumen; ein nur zu
+  /// verwerfendes gleich. Ursache (Prüfung 10.12.26): Lief die Frist schon
+  /// ab [_openPopup], konnte ein langsames Gerät die Ansicht entfernen,
+  /// bevor sie entstand – das Fenster blieb in Chromium wartend.
+  void _popupCreated(int id, bool take) {
+    if (!mounted || _popup?.id != id) return;
+    _popupTimeout?.cancel();
+    _popupTimeout = Timer(Duration(seconds: take ? 8 : 1), () {
+      if (mounted && _popup?.id == id) setState(() => _popup = null);
+    });
   }
 
   /// Unsichtbare Ansicht für ein neues Fenster. Sie lädt selbst nie etwas
@@ -941,6 +954,7 @@ return await new Promise((ok, no) => {
           javaScriptBridgeForMainFrameOnly: true,
           blockNetworkLoads: true,
         ),
+        onWebViewCreated: (_) => _popupCreated(id, take),
         shouldOverrideUrlLoading: (_, a) async {
           if (take) _takePopup(id, a.request.url);
           return NavigationActionPolicy.CANCEL;
@@ -1096,8 +1110,17 @@ return await new Promise((ok, no) => {
         _gestureUntil = DateTime.now().add(const Duration(seconds: 2));
         return false;
       }
-      final u = a.request.url;
+      var u = a.request.url;
       final tapped = a.hasGesture != false && !_leaving;
+      // <a href="#" onclick="window.open(X)">: Android meldet das href
+      // (dieselbe Seite mit #) statt X. Wie ohne Adresse behandeln, damit
+      // die zweite Ansicht X übernimmt (Prüfung 10.12.26). Grenze: Eine
+      // echte Ersatzadresse (href="/seite" … return false) lädt weiter
+      // diese statt X.
+      if (tapped && u != null) {
+        final cur = await _c?.getUrl();
+        if (cur != null && sameExceptFragment(u, cur)) u = null;
+      }
       _openPopup(a.windowId, take: tapped && u == null);
       if (tapped && u != null) {
         // foreignInBrowser wie bei jeder Navigation (Nachprüfung 09.12.26):
@@ -1324,3 +1347,7 @@ PortalNav portalNavigation(
   if (u.scheme == 'http') return PortalNav.browser;
   return PortalNav.block;
 }
+
+/// Gleiche Adresse bis auf das #-Fragment (onCreateWindow, href="#").
+bool sameExceptFragment(Uri a, Uri b) =>
+    a.removeFragment().toString() == b.removeFragment().toString();

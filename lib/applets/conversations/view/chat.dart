@@ -526,7 +526,11 @@ class _ConversationsChatState extends ConsumerState<ConversationsChat>
                       ),
                     ),
                   ),
-                  ?widget.header,
+                  // Fork: Bei offener Tastatur ausgeblendet – mehrere „Zum
+                  // Kurs …“-Zeilen ließen im Querformat sonst keinen Platz
+                  // für den Verlauf (Überlauf, Prüfung 10.12.26).
+                  if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                    ?widget.header,
                   Expanded(
                     child: Stack(
                       fit: StackFit.expand,

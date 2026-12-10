@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lanis/fork/ui/nav.dart' show KeepOnLaunch;
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/kit.dart';
 
@@ -40,7 +41,13 @@ class ChatComposer extends StatefulWidget {
   State<ChatComposer> createState() => _ChatComposerState();
 }
 
-class _ChatComposerState extends State<ChatComposer> {
+class _ChatComposerState extends State<ChatComposer> with KeepOnLaunch {
+  /// Angefangene Nachricht: Ein Tipp auf eine Benachrichtigung schließt die
+  /// Unterhaltung sonst samt Entwurf (nav.dart closeForLaunch; Versprechen
+  /// aus 9538, Prüfung 10.12.26).
+  @override
+  bool get keepOnLaunch => _sending || _text.text.trim().isNotEmpty;
+
   final _text = TextEditingController();
   final _key = GlobalKey();
 
@@ -61,6 +68,10 @@ class _ChatComposerState extends State<ChatComposer> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Abhängig machen: Ohne diese Abfragen lief didChangeDependencies bei
+    // Schriftgröße und Drehen gar nicht (Prüfung 10.12.26).
+    MediaQuery.sizeOf(context);
+    MediaQuery.textScalerOf(context);
     _notifyHeight();
   }
 
