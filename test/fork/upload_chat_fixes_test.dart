@@ -325,7 +325,10 @@ void main() {
               ),
             ),
             now: DateTime(2026, 12, 10, 12),
-            picked: const [UploadPick(name: 'Blatt 10.12.pdf', size: 1000)],
+            picked: const [
+              UploadPick(name: 'Blatt 10.12.pdf', size: 1000),
+              UploadPick(name: 'Blatt 10.12 (2).pdf', size: 1000),
+            ],
             onOpenPicked: opened.add,
             onRemovePicked: (_) {},
           ),
@@ -333,7 +336,8 @@ void main() {
       ),
     );
     await t.pump();
+    await t.tap(find.text('Blatt 10.12 (2).pdf'));
     await t.tap(find.text('Blatt 10.12.pdf'));
-    expect(opened, [0]);
+    expect(opened, [1, 0]);
   });
 }

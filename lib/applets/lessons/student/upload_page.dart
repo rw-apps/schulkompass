@@ -229,10 +229,20 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
   }
 
   /// Fork: gewählte Datei mit einer passenden App öffnen (sonst Teilen).
+  /// Geöffnet wird eine Kopie (copyPickForViewing): Die fremde App bekommt
+  /// Schreibrecht und darf die Datei, die hochgeht, nicht ändern. Während
+  /// des Hochladens gesperrt wie _remove.
   Future<void> _open(int index) async {
-    if (index < 0 || index >= _picked.length) return;
+    if (_uploading || index < 0 || index >= _picked.length) return;
     final path = _picked[index].path;
-    final ok = path != null && await openOrShareFile(File(path));
+    var ok = false;
+    if (path != null) {
+      try {
+        ok = await openOrShareFile(File(await copyPickForViewing(path)));
+      } catch (e) {
+        logger.w('Opening picked file failed: ${e.runtimeType}');
+      }
+    }
     if (!ok && mounted) showSnackbar(text: context.t.uploadOpenFailed);
   }
 

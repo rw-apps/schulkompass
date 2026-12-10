@@ -339,6 +339,18 @@ int _pickSeq = 0;
 
 /// Fork: eigener Ordner je Bild, damit gleiche Namen einander nicht
 /// überschreiben (siehe pickFileUsingCamera).
+/// Fork: Kopie einer gewählten Datei zum Ansehen (upload_page.dart _open).
+/// Ursache (Nachprüfung 10.12.26): open_file gibt der fremden App auch
+/// Schreibrecht; eine Anmerkungs-App könnte sonst die Datei ändern, deren
+/// Länge die Abgabe schon kennt (dio MultipartFile.fromFile) – der Upload
+/// bräche ab oder liefe beschädigt. Liegt im Abgabe-Ordner, räumt also
+/// clearPickedUploadFiles mit auf.
+Future<String> copyPickForViewing(String path) async {
+  final dst = await _uniquePickPath(path.split('/').last);
+  await File(path).copy(dst);
+  return dst;
+}
+
 Future<String> _uniquePickPath(String name) async {
   final cache = (await getApplicationCacheDirectory()).path;
   final dir = Directory(

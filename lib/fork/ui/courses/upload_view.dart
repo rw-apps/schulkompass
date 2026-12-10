@@ -330,7 +330,9 @@ class UploadView extends StatelessWidget {
                         formatUploadSize(p.size!, t.localeName),
                       t.uploadReady,
                     ].join(' · '),
-                    onTap: onOpenPicked == null ? null : () => onOpenPicked!(i),
+                    onTap: uploading || onOpenPicked == null
+                        ? null
+                        : () => onOpenPicked!(i),
                     trailing: IconButton(
                       tooltip: l.cancel,
                       onPressed: uploading || onRemovePicked == null
