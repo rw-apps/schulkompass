@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'fork/ui/kit.dart' show KitPalette;
+
 enum AmoledColor { background, secondary, third }
 
 // Only a collection of themes
@@ -13,6 +15,9 @@ class Themes {
   static Themes getNewTheme(Color seedColor) {
     // The basic theme, global theme data changes should be put here.
     ThemeData basicTheme(Brightness brightness) {
+      final kit = brightness == Brightness.dark
+          ? KitPalette.dark
+          : KitPalette.light;
       return ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: seedColor,
@@ -20,6 +25,34 @@ class Themes {
         ),
         inputDecorationTheme: const InputDecorationTheme(
           border: OutlineInputBorder(),
+        ),
+        // Fork: Knöpfe ohne eigenen Stil in den Farben des Design-Kits
+        // (fork/ui/kit.dart) statt der Themenfarbe. Ursache (Sichtprüfung
+        // 10.12.26): „Antworten“, „Als bezahlt markieren“, „Anzeigen“ und
+        // Häkchen waren violett, die Hauptknöpfe sonst schwarz (Kit strong).
+        // Grenze: Knöpfe mit eigenem style bleiben, wie sie sind.
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: kit.strong,
+            foregroundColor: kit.onStrong,
+            disabledBackgroundColor: kit.line,
+            disabledForegroundColor: kit.faint,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: kit.ink,
+            side: BorderSide(color: kit.faint),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: kit.onNavSelected),
+        ),
+        checkboxTheme: CheckboxThemeData(
+          fillColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? kit.strong : null,
+          ),
+          checkColor: WidgetStatePropertyAll(kit.onStrong),
         ),
       );
     }

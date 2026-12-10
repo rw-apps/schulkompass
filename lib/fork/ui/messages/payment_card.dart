@@ -153,7 +153,45 @@ class PaymentCard extends StatelessWidget {
             const SizedBox(height: Sp.xs),
             Text('$amount €', style: k.planNowSubject),
             const SizedBox(height: Sp.xs),
-            if (paid)
+            // Bestätigung der Schule als Fläche wie die Frist (Ton todo,
+            // kein Grün – Kit kennt keinen Erfolgston, Rot hieße Ausfall).
+            // Ursache (Sichtprüfung 10.12.26): klein und grau ging die
+            // wichtigste Aussage der Karte unter.
+            if (confirmed)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Sp.s,
+                    vertical: Sp.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tone.bg,
+                    borderRadius: BorderRadius.circular(Rad.pill),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.done_all, size: Sz.iconSmall, color: tone.ink),
+                      const SizedBox(width: Sp.xs),
+                      Flexible(
+                        child: Text(
+                          paymentStatus(
+                            t,
+                            due,
+                            paidOn,
+                            now ?? DateTime.now(),
+                            short: false,
+                            confirmedOn: confirmedOn,
+                          ),
+                          style: k.boxStrong(tone),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (paid)
               Row(
                 children: [
                   // Doppelhaken: Bestätigung der Schule, einfacher: eigene

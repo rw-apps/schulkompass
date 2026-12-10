@@ -101,6 +101,10 @@ abstract final class Sz {
   /// Höhe der Tagesleiste je Kind.
   static const double dayBar = 10;
 
+  /// Punkt unter dem Abschnitt der Tagesleiste, den die Zeile darunter
+  /// nennt (today_page.dart _DayBar).
+  static const double barDot = 5;
+
   /// Symbol vor einem Hinweis an der Kinderkarte (Ausfall, Vertretung,
   /// Essen): etwas größer als [icon], weil der Hinweistext 16 statt 14 ist.
   static const double hintIcon = 20;

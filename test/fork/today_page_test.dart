@@ -128,10 +128,22 @@ void main() {
     expect(find.text('Stundenplan'), findsNWidgets(2));
     // Die umrandete Fläche, „Ganzer Tag“ und eine Hinweiszeile öffnen den
     // Tag.
-    await t.tap(find.textContaining('Danach').first);
+    await t.tap(
+      find
+          .byWidgetPredicate((w) => w.runtimeType.toString() == '_NowPanel')
+          .first,
+    );
     await t.tap(find.text('Ganzer Tag').first);
     await t.tap(_hint('Deutsch  Vertretung'));
     expect(opened, ['Lena', 'Lena', 'Lena']);
+    // Die Leiste selbst öffnet nicht den Tag: Antippen nennt die Stunde
+    // (Wunsch 10.12.26), nach 5 s wieder „Danach …“.
+    await t.tap(find.textContaining('Danach').first);
+    await t.pump();
+    expect(opened, hasLength(3));
+    expect(find.textContaining('Danach'), findsNWidgets(1));
+    await t.pump(const Duration(seconds: 6));
+    expect(find.textContaining('Danach'), findsNWidgets(2));
     // Tablet quer: Termine neben den Kindern, ohne Scrollen sichtbar
     // (hoch: Kinder nebeneinander, Termine darunter – today_tablet_test).
     t.view.physicalSize = const Size(2560, 1600);

@@ -517,7 +517,20 @@ List<KidHint> kidHints(
 
 /// Hinweise eines Tages auf der Karte ([groupHints]).
 class HintGroup {
-  const HintGroup(this.day, this.hints, {this.payments = false});
+  const HintGroup(
+    this.day,
+    this.hints, {
+    this.payments = false,
+    this.undated = false,
+  });
+
+  /// Hinweise ohne Tag (Guthaben): eigene Gruppe mit Kopf „ESSEN“ statt
+  /// eines Tages (KidCard). Ursache (Rückmeldung 10.12.26): Unter „HEUTE“
+  /// las sich „Guthaben 0,00 € bitte aufladen“, als gälte es nur heute.
+  /// Grenze: Der Kopf passt, solange nur das Guthaben ohne Tag ist
+  /// ([KidHint.day] null außer Zahlungen); ein anderer Hinweis ohne Tag
+  /// bräuchte einen eigenen Kopf.
+  final bool undated;
 
   /// Zahlungen: eigene Gruppe ganz oben, Kopf „ZAHLUNG“ statt eines Tages
   /// (KidCard). Ursache (Rückmeldung 09.12.26): Unter „HEUTE“ las sich
@@ -531,11 +544,10 @@ class HintGroup {
 }
 
 /// Hinweise je Tag, Tage aufsteigend, innerhalb eines Tages in der
-/// Reihenfolge von [kidHints]. Zahlungen stehen davor in einer eigenen
-/// Gruppe ([HintGroup.payments]). Übrige Hinweise ohne Tag (Guthaben – es
-/// betrifft die Bestellung des Tages) stehen beim Tag
-/// [home] – dem, den die Karte zeigt (heute bzw. nach Schulschluss der
-/// nächste Schultag, KidCard).
+/// Reihenfolge von [kidHints]. Davor: Zahlungen ([HintGroup.payments]) und
+/// übrige Hinweise ohne Tag ([HintGroup.undated], Guthaben) je in einer
+/// eigenen Gruppe. Bis 4.1.0+9561 stand das Guthaben beim Tag [home] (dem
+/// der Karte) und damit unter „HEUTE“ (Rückmeldung 10.12.26).
 ///
 /// Ursache (Abnahme 30.10.26): Statt „Morgen ·“ an jedem Hinweis ein Kopf
 /// je Tag; nach Schulschluss bleibt so eine einzige Gruppe mit dem Tag aus
@@ -544,16 +556,18 @@ List<HintGroup> groupHints(List<KidHint> hints, DateTime home) {
   DateTime key(DateTime d) => DateTime(d.year, d.month, d.day);
   final byDay = <DateTime, List<KidHint>>{};
   final pay = <KidHint>[];
+  final undated = <KidHint>[];
   for (final h in hints) {
-    if (h.kind == HintKind.payment && h.day == null) {
-      pay.add(h);
+    if (h.day == null) {
+      (h.kind == HintKind.payment ? pay : undated).add(h);
       continue;
     }
-    byDay.putIfAbsent(key(h.day ?? home), () => []).add(h);
+    byDay.putIfAbsent(key(h.day!), () => []).add(h);
   }
   final days = byDay.keys.toList()..sort();
   return [
     if (pay.isNotEmpty) HintGroup(key(home), pay, payments: true),
+    if (undated.isNotEmpty) HintGroup(key(home), undated, undated: true),
     for (final d in days) HintGroup(d, byDay[d]!),
   ];
 }

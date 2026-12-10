@@ -953,7 +953,7 @@
   "payPaidOn": "{date} tarihinde ödendi olarak işaretlendi",
   "payPaid": "Ödendi olarak işaretlendi",
   "payConfirmed": "Ödeme alındı",
-  "payConfirmedOn": "Okul ödemenin alındığını {date} tarihinde onayladı",
+  "payConfirmedOn": "Alındığı onaylandı: {date}",
   "payGroupStatus": "{total} ödemeden {done} tanesinin alındığı onaylandı",
   "payGroupStatusOn": "{total} ödemeden {done} tanesinin alındığı onaylandı · son {date}",
   "payGroupMissing": "{count, plural, =1{Ödemelerden biri için alındı onayı henüz yok} other{Ödemelerden {count} tanesi için alındı onayı henüz yok}}",

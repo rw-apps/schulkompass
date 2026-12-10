@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
@@ -572,6 +574,8 @@ class KidCard extends StatelessWidget {
               _HintGroup(
                 caption: g.payments
                     ? upperFor(t, t.payOpenCaption(kid.payments.length))
+                    : g.undated
+                    ? upperFor(t, t.kindMeal)
                     : hintDayCaption(t, g.day, now),
                 block: kid.lessons.any((l) => l.slot.contains('Block')),
                 hints: g.hints,
@@ -1236,7 +1240,14 @@ class _NowPanel extends StatelessWidget {
 /// aus, stand links „08:00“, obwohl der Tag erst um 09:45 begann. Ausfälle
 /// am Rand nennt der Hinweis mit Folge („Beginn erst 09:45“, kid_hints.dart);
 /// Ausfälle mitten am Tag bleiben als roter Abschnitt sichtbar.
-class _DayBar extends StatelessWidget {
+///
+/// Antippen eines Abschnitts (Wunsch 10.12.26): Die Zeile darunter nennt
+/// diese Stunde statt „Danach …“, ein Punkt unter dem Abschnitt zeigt, zu
+/// welcher Stunde die Zeile gehört – auch im Grundzustand unter der
+/// nächsten Stunde, damit sichtbar ist, dass die Abschnitte Stunden sind.
+/// Nach [_pickHold] oder erneutem Tippen wieder „Danach …“. Die Leiste
+/// fängt das Antippen ab; der übrige Rahmen öffnet weiter den ganzen Tag.
+class _DayBar extends StatefulWidget {
   const _DayBar({required this.kid, required this.status, required this.now});
 
   final ChildToday kid;
@@ -1244,12 +1255,45 @@ class _DayBar extends StatelessWidget {
   final DateTime now;
 
   @override
+  State<_DayBar> createState() => _DayBarState();
+}
+
+const _pickHold = Duration(seconds: 5);
+
+class _DayBarState extends State<_DayBar> {
+  int? _picked;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  void _pick(int i) {
+    _reset?.cancel();
+    setState(() => _picked = _picked == i ? null : i);
+    if (_picked != null) {
+      _reset = Timer(_pickHold, () {
+        if (mounted) setState(() => _picked = null);
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
+    final kid = widget.kid;
+    final status = widget.status;
+    final now = widget.now;
     final l = kid.lessons;
     // Aufrufer (KidCard) zeigt die Leiste nur mit stattfindender Stunde.
     final first = l.indexWhere((x) => !x.cancelled);
     final last = l.lastIndexWhere((x) => !x.cancelled);
+    // Gewählt, aber außerhalb (Plan neu geladen): wie nicht gewählt.
+    final picked = _picked != null && _picked! >= first && _picked! <= last
+        ? _picked
+        : null;
 
     Color colorFor(int i) {
       final x = l[i];
@@ -1280,74 +1324,136 @@ class _DayBar extends StatelessWidget {
     final t = context.t;
     // Ohne Uhrzeiten (DayPhase.untimed): Leiste ohne Zeitbeschriftung.
     final timed = status.phase != DayPhase.untimed;
-    final center = next == null || !timed
+    String lessonLine(DayLesson x) {
+      final when = hasTime(x) ? '${x.start}–${x.end}' : slotText(t, x.slot);
+      return x.cancelled
+          ? '$when ${t.hintCancelled(x.subject)}'
+          : '$when ${x.subject}';
+    }
+
+    final center = picked != null
+        ? lessonLine(l[picked])
+        : next == null || !timed
         ? ''
         : t.barThen(next.start, next.subject);
+    final marked = picked ?? (timed ? after : null);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    // Abschnitt unter der Tippstelle: gleiche Aufteilung wie die Leiste
+    // (flex = Minuten, Lücken Sp.xs).
+    int segmentAt(double dx, double width) {
+      final gaps = Sp.xs * (last - first);
+      final total = [
+        for (var i = first; i <= last; i++) lessonMinutes(l[i]),
+      ].fold<int>(0, (a, b) => a + b);
+      final unit = total == 0 ? 0 : (width - gaps) / total;
+      var x = 0.0;
+      for (var i = first; i <= last; i++) {
+        x += lessonMinutes(l[i]) * unit;
+        if (dx <= x + Sp.xs / 2) return i;
+        x += Sp.xs;
+      }
+      return last;
+    }
+
+    Widget row(Widget Function(int i) cell) => Row(
       children: [
-        SizedBox(
-          height: Sz.dayBar,
-          child: Row(
-            children: [
-              for (var i = first; i <= last; i++) ...[
-                if (i > first) const SizedBox(width: Sp.xs),
-                Expanded(
-                  flex: lessonMinutes(l[i]),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(Rad.bar),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(color: colorFor(i)),
-                        if (status.current == i)
-                          FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: status.progress.clamp(0, 1),
-                            child: ColoredBox(color: k.p.muted),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: Sp.xs + Sp.xxs),
-        // Anfang und Ende in natürlicher Breite, höchstens je 30 %, dann
-        // verkleinert (FittedBox). Ursache (Test shell_nav_test, Querformat,
-        // Schrift ×1,82): In der schmalen Spalte neben dem zweiten Kind
-        // passten beide Uhrzeiten allein nicht mehr – 2 px Überlauf. Hoch
-        // bei normaler Schrift unverändert; ein erster Ansatz mit lockeren
-        // Flexibles begrenzte sie fest auf 1/6 (Prüfbefund 14.11.26).
-        LayoutBuilder(
-          builder: (context, box) {
-            Widget side(String text) => ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.3),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(text, style: k.barLabel),
-              ),
-            );
-            return Row(
-              children: [
-                side(timed ? l[first].start : ''),
-                Expanded(
-                  child: Text(
-                    center,
-                    style: k.barLabel,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                side(timed ? t.barUntil(l[last].end) : ''),
-              ],
-            );
-          },
-        ),
+        for (var i = first; i <= last; i++) ...[
+          if (i > first) const SizedBox(width: Sp.xs),
+          Expanded(flex: lessonMinutes(l[i]), child: cell(i)),
+        ],
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, box) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) => _pick(segmentAt(d.localPosition.dx, box.maxWidth)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: Sz.dayBar,
+              child: row(
+                (i) => ClipRRect(
+                  borderRadius: BorderRadius.circular(Rad.bar),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(color: colorFor(i)),
+                      if (status.current == i)
+                        FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: status.progress.clamp(0, 1),
+                          child: ColoredBox(color: k.p.muted),
+                        ),
+                      // Gewählt: Rahmen in Schriftfarbe.
+                      if (picked == i)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border.all(color: k.p.ink, width: 2),
+                            borderRadius: BorderRadius.circular(Rad.bar),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // Punkt unter dem Abschnitt, den die Zeile nennt.
+            SizedBox(
+              height: Sp.xs + Sz.barDot,
+              child: row(
+                (i) => i == marked
+                    ? Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          width: Sz.barDot,
+                          height: Sz.barDot,
+                          decoration: BoxDecoration(
+                            color: k.p.ink,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+            const SizedBox(height: Sp.xxs),
+            // Anfang und Ende in natürlicher Breite, höchstens je 30 %, dann
+            // verkleinert (FittedBox). Ursache (Test shell_nav_test,
+            // Querformat, Schrift ×1,82): In der schmalen Spalte neben dem
+            // zweiten Kind passten beide Uhrzeiten allein nicht mehr – 2 px
+            // Überlauf (Prüfbefund 14.11.26).
+            Builder(
+              builder: (context) {
+                Widget side(String text) => ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.3),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(text, style: k.barLabel),
+                  ),
+                );
+                return Row(
+                  children: [
+                    side(timed ? l[first].start : ''),
+                    Expanded(
+                      child: Text(
+                        center,
+                        style: picked != null
+                            ? k.barLabel.copyWith(color: k.p.ink)
+                            : k.barLabel,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    side(timed ? t.barUntil(l[last].end) : ''),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

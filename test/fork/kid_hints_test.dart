@@ -263,13 +263,15 @@ void main() {
         h('D', fri),
       ];
       final g = groupHints(hints, DateTime(2026, 10, 30, 9));
-      expect([for (final x in g) x.day], [fri, mon]);
-      expect([for (final x in g[0].hints) x.title], ['B', 'Guthaben', 'D']);
-      expect([for (final x in g[1].hints) x.title], ['A', 'C']);
-      // Nach Schulschluss zeigt die Karte Montag: Guthaben dort, eine Gruppe.
+      // Guthaben (ohne Tag) in eigener Gruppe davor, nicht unter „HEUTE“
+      // (Rückmeldung 10.12.26).
+      expect([for (final x in g) x.undated], [true, false, false]);
+      expect([for (final x in g[0].hints) x.title], ['Guthaben']);
+      expect([for (final x in g.skip(1)) x.day], [fri, mon]);
+      expect([for (final x in g[1].hints) x.title], ['B', 'D']);
+      expect([for (final x in g[2].hints) x.title], ['A', 'C']);
       final after = groupHints([h('A', mon), h('Guthaben', null)], mon);
-      expect(after, hasLength(1));
-      expect(after.single.hints, hasLength(2));
+      expect(after.map((x) => x.undated), [true, false]);
       final now = DateTime(2026, 10, 30, 9);
       expect(hintDayCaption(de, fri, now), 'HEUTE');
       expect(hintDayCaption(de, mon, now), 'MONTAG, 2. NOV.');

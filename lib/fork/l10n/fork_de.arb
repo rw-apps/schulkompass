@@ -2349,7 +2349,7 @@
   "@payPaidOn": {"placeholders": {"date": {"type": "String"}}},
   "payPaid": "Als bezahlt markiert",
   "payConfirmed": "Eingang bestätigt",
-  "payConfirmedOn": "Eingang von der Schule bestätigt am {date}",
+  "payConfirmedOn": "Eingang bestätigt am {date}",
   "@payConfirmedOn": {"placeholders": {"date": {"type": "String"}}},
   "payGroupStatus": "{done} von {total} Eingängen bestätigt",
   "@payGroupStatus": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
