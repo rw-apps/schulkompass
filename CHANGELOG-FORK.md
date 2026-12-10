@@ -1,5 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9562** – Kleinigkeiten aus der Durchsicht
+
+- Heute: Das Guthaben steht unter „Essen“ statt unter „Heute“ – es gilt ja nicht nur heute.
+- Tagesleiste: Ein Abschnitt lässt sich antippen; darunter steht dann diese Stunde. Ein Punkt zeigt, welche Stunde „Danach“ meint.
+- Zahlungen: „Eingang bestätigt“ steht als Fläche wie die Frist und fällt so mehr auf.
+- Knöpfe und Häkchen überall in denselben Farben.
+- Abgabe: Der Satz zur Löschung nennt das Schulportal.
+
 **4.1.0+9561** – Abgabe: Datei vor dem Abgeben ansehen
 
 - Abgabe: Ein Tipp auf eine gewählte Datei öffnet sie, etwa das PDF aus „Fotografieren“, bevor es abgegeben wird.
