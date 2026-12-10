@@ -923,8 +923,10 @@ return await new Promise((ok, no) => {
   /// Navigation des Fensters nicht über shouldOverrideUrlLoading meldet.
   /// Bei [take] gibt sie die erste Adresse an die Hauptansicht – mit
   /// derselben Entscheidung wie jeder Link ([_navigate], als angetippt).
-  /// Grenze: Fenster, die per POST-Formular oder window.opener arbeiten,
-  /// gehen so nicht.
+  /// Grenzen: Fenster, die per POST-Formular oder window.opener arbeiten,
+  /// gehen so nicht. Liegt die Seite im HTTP-Zwischenspeicher, zeigt die
+  /// unsichtbare Ansicht sie kurz von dort (ohne Netz, harmlos). Zwei
+  /// Fenster binnen Millisekunden (Doppeltipp) können vertauscht ankommen.
   Widget _popupView(int id, {required bool take}) => Offstage(
     child: SizedBox(
       width: 1,
@@ -940,20 +942,25 @@ return await new Promise((ok, no) => {
           blockNetworkLoads: true,
         ),
         shouldOverrideUrlLoading: (_, a) async {
-          if (take) _takePopup(a.request.url);
+          if (take) _takePopup(id, a.request.url);
           return NavigationActionPolicy.CANCEL;
         },
+        // Bei take nur nach Übernahme stoppen (Nachprüfung 09.12.26): Ein
+        // spätes onLoadStart(about:blank) bräche sonst die echte
+        // Navigation (w.location = …) ab.
         onLoadStart: (c, url) {
-          if (take) _takePopup(url);
-          c.stopLoading();
+          if (!take || _takePopup(id, url)) c.stopLoading();
         },
       ),
     ),
   );
 
   /// true = Adresse übernommen und Fenster geschlossen.
-  bool _takePopup(WebUri? url) {
-    if (url == null || _popup?.take != true || _leaving) return false;
+  /// Nur für das offene Fenster [id] – ein später Rückruf einer schon
+  /// ersetzten Ansicht schließt das neue nicht.
+  bool _takePopup(int id, WebUri? url) {
+    if (url == null || _leaving) return false;
+    if (_popup?.id != id || _popup?.take != true) return false;
     final scheme = url.scheme.toLowerCase();
     if (scheme == 'about' || scheme.isEmpty) return false;
     _popupTimeout?.cancel();
@@ -988,6 +995,9 @@ return await new Promise((ok, no) => {
       // Unterrahmen lädt das Android-Plugin ohne Rückfrage an Dart
       // (InAppWebViewClient: return !isForMainFrame) – die Logout-Sperre
       // aus [portalNavigation] griff dort nie (Nachprüfung 09.12.26).
+      // Grenzen: POST-Formulare und kodiertes „logou%74“ laufen nicht über
+      // diese Prüfung; ein fremder Rahmen mit „logout“ irgendwo in der
+      // Adresse bleibt leer.
       regexToCancelSubFramesLoading: r'(?i).*logout.*',
       // target="_blank" und window.open beim Antippen kommen als
       // onCreateWindow. Nicht ohne Antippen (Nachprüfung 09.12.26): Sonst

@@ -1,5 +1,14 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9559** – Offene Punkte aus den Prüfungen
+
+- Angebote der Schule: Knöpfe, die ein neues Fenster öffnen, funktionieren jetzt auch auf Android. „Zurück“ hängt nicht mehr an Weiterleitungen fest. Abmelde-Links sind auch in eingebetteten Rahmen gesperrt.
+- Hochladen in Angeboten: Die App fragt bei Foto-Feldern vorher nach der Kamera-Erlaubnis, sonst fehlte die Kamera in der Auswahl.
+- Foto je Kind: Die Wahl hängt am Konto und geht beim Umzug auf ein neues Gerät mit.
+- Absturzbericht: Adressen, Mailadressen, Cookies und Schlüssel werden vor dem Kopieren oder Mailen geschwärzt.
+- Dateien öffnen: Andere Apps sehen nur noch den Zwischenspeicher der App.
+- Microsoft trennen: Danach kommt ein Hinweis, wie man den Zugriff bei Microsoft ganz entzieht.
+
 **4.1.0+9558** – Dateien im Unterricht, Neues, schlankere App
 
 - Unterricht: Dateien stehen als ganze Zeile mit lesbarem Namen, Art und Größe. Über die drei Punkte lassen sie sich öffnen, teilen oder speichern.
