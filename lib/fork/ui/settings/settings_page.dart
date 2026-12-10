@@ -590,6 +590,7 @@ class _ForkSettingsPageState extends ConsumerState<ForkSettingsPage> {
               label: t.mailRevokeOpen,
               onPressed: () => safeLaunchUrl(
                 Uri.parse('https://myapplications.microsoft.com/'),
+                context: mounted ? context : null,
                 mode: LaunchMode.externalApplication,
               ),
             ),

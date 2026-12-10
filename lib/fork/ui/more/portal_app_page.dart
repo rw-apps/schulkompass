@@ -430,9 +430,10 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
   /// Drossel den zweiten Tipp auf einen target=_blank-Link nach außen).
   DateTime? _gestureUntil;
 
-  /// Android: Fenster aus window.open ohne Adresse am Element
-  /// ([_popupView]); null = keins offen.
-  int? _popup;
+  /// Android: angenommenes neues Fenster ([_popupView]); take = seine
+  /// erste Adresse an die Hauptansicht geben (window.open ohne Adresse am
+  /// Element), sonst nur verwerfen. null = keins offen.
+  ({int id, bool take})? _popup;
   Timer? _popupTimeout;
 
   bool _prompted(NavigationAction a) =>
@@ -785,7 +786,7 @@ return await new Promise((ok, no) => {
                 child: Stack(
                   children: [
                     Positioned.fill(child: widget.debugWebView ?? _view),
-                    if (_popup != null) _popupView(_popup!),
+                    if (_popup case final p?) _popupView(p.id, take: p.take),
                     if (_failed)
                       Positioned.fill(
                         child: ColoredBox(
@@ -899,12 +900,32 @@ return await new Promise((ok, no) => {
     );
   }
 
-  /// Nimmt ein window.open-Fenster an, lädt nichts davon selbst und gibt
-  /// die erste echte Adresse an die Hauptansicht – mit derselben
-  /// Entscheidung wie jeder Link ([_navigate], als angetippt).
+  /// Neues Fenster annehmen (Android). Immer, auch wenn es nichts öffnen
+  /// soll: Chromium hält nur EIN wartendes Fenster und verwirft jedes
+  /// weitere, bis es übergeben ist (AwContents::SetPendingWebContentsForPopup).
+  /// Ursache (Nachprüfung 09.12.26): Gab onCreateWindow false zurück,
+  /// blieb z. B. ein _blank-Link wartend; ein späterer Knopf mit
+  /// window.open hätte dann die ALTE Adresse geöffnet.
+  void _openPopup(int id, {required bool take}) {
+    if (!mounted) return;
+    _popupTimeout?.cancel();
+    // Lädt das Fenster nie eine Adresse (document.write), räumen; ein
+    // nur zu verwerfendes gleich.
+    _popupTimeout = Timer(Duration(seconds: take ? 8 : 1), () {
+      if (mounted) setState(() => _popup = null);
+    });
+    setState(() => _popup = (id: id, take: take));
+  }
+
+  /// Unsichtbare Ansicht für ein neues Fenster. Sie lädt selbst nie etwas
+  /// aus dem Netz (blockNetworkLoads): So geht keine Anfrage doppelt raus
+  /// und kein Einmal-Ticket verloren, auch wenn Android die erste
+  /// Navigation des Fensters nicht über shouldOverrideUrlLoading meldet.
+  /// Bei [take] gibt sie die erste Adresse an die Hauptansicht – mit
+  /// derselben Entscheidung wie jeder Link ([_navigate], als angetippt).
   /// Grenze: Fenster, die per POST-Formular oder window.opener arbeiten,
   /// gehen so nicht.
-  Widget _popupView(int id) => Offstage(
+  Widget _popupView(int id, {required bool take}) => Offstage(
     child: SizedBox(
       width: 1,
       height: 1,
@@ -916,13 +937,15 @@ return await new Promise((ok, no) => {
           javaScriptCanOpenWindowsAutomatically: false,
           allowFileAccess: false,
           javaScriptBridgeForMainFrameOnly: true,
+          blockNetworkLoads: true,
         ),
         shouldOverrideUrlLoading: (_, a) async {
-          _takePopup(a.request.url);
+          if (take) _takePopup(a.request.url);
           return NavigationActionPolicy.CANCEL;
         },
         onLoadStart: (c, url) {
-          if (_takePopup(url)) c.stopLoading();
+          if (take) _takePopup(url);
+          c.stopLoading();
         },
       ),
     ),
@@ -930,7 +953,7 @@ return await new Promise((ok, no) => {
 
   /// true = Adresse übernommen und Fenster geschlossen.
   bool _takePopup(WebUri? url) {
-    if (url == null || _popup == null) return false;
+    if (url == null || _popup?.take != true || _leaving) return false;
     final scheme = url.scheme.toLowerCase();
     if (scheme == 'about' || scheme.isEmpty) return false;
     _popupTimeout?.cancel();
@@ -962,6 +985,10 @@ return await new Promise((ok, no) => {
       useOnShowFileChooser: Platform.isAndroid,
       // Android: Portal-Seiten ohne Umweg über Dart laden ([portalSyncUrl]).
       regexToAllowSyncUrlLoading: portalSyncUrl,
+      // Unterrahmen lädt das Android-Plugin ohne Rückfrage an Dart
+      // (InAppWebViewClient: return !isForMainFrame) – die Logout-Sperre
+      // aus [portalNavigation] griff dort nie (Nachprüfung 09.12.26).
+      regexToCancelSubFramesLoading: r'(?i).*logout.*',
       // target="_blank" und window.open beim Antippen kommen als
       // onCreateWindow. Nicht ohne Antippen (Nachprüfung 09.12.26): Sonst
       // könnte ein eingebetteter fremder Rahmen die Ansicht durch eine
@@ -1021,20 +1048,6 @@ return await new Promise((ok, no) => {
       _download(r);
       return null;
     },
-    // Neues Fenster in derselben Ansicht, mit Zurück. Ursache: Ohne
-    // zweite Ansicht verwürfe die Seite den Link stumm.
-    // Grenzen: Ein Fenster, das per window.opener/postMessage zurückmeldet
-    // (manche Anmelde-Popups), funktioniert so nicht – am Gerät je
-    // Anbieter prüfen. Android nimmt die Adresse aus dem angetippten
-    // Element (getHitTestResult): Ein Knopf mit onclick=window.open(…)
-    // liefert keine, dann öffnet sich nichts (Nachprüfung 09.12.26).
-    // Ohne Adresse (Knopf mit onclick=window.open(…)) nimmt eine
-    // unsichtbare zweite Ansicht das Fenster an ([_popupView]) und reicht
-    // die erste Adresse weiter (Prüfung 09.12.26, vorher öffnete sich
-    // nichts).
-    // iOS lädt bei false selbst in dieselbe Ansicht (defaultBehaviour des
-    // Plugins, über shouldOverrideUrlLoading); ein eigenes loadUrl lüde
-    // doppelt und verbrauchte Einmal-Tickets – dort nichts tun.
     // Kamera in der Dateiauswahl (Android). Ursache (Prüfung 09.12.26):
     // Die App meldet CAMERA an (mobile_scanner, Gerätewechsel per QR);
     // ohne erteilte Erlaubnis lässt das Plugin die Kamera dann still weg
@@ -1054,24 +1067,29 @@ return await new Promise((ok, no) => {
       }
       return ShowFileChooserResponse(handledByClient: false);
     },
+    // Neues Fenster in derselben Ansicht, mit Zurück. Ursache: Ohne
+    // zweite Ansicht verwürfe die Seite den Link stumm.
+    // Android: Jedes Fenster wird angenommen ([_openPopup], Grund dort).
+    // Mit Adresse (aus dem angetippten Element, getHitTestResult) lädt die
+    // Hauptansicht sie gleich, die zweite Ansicht verwirft. Ohne Adresse
+    // (Knopf mit onclick=window.open(…)) gibt die zweite Ansicht ihre
+    // erste Adresse weiter (Prüfung 09.12.26, vorher öffnete sich nichts).
+    // Ohne Antippen: nur verwerfen.
+    // Grenze: Ein Fenster, das per window.opener/postMessage zurückmeldet
+    // (manche Anmelde-Popups), funktioniert so nicht – am Gerät je
+    // Anbieter prüfen.
+    // iOS lädt bei false selbst in dieselbe Ansicht (defaultBehaviour des
+    // Plugins, über shouldOverrideUrlLoading); ein eigenes loadUrl lüde
+    // doppelt und verbrauchte Einmal-Tickets – dort nichts tun.
     onCreateWindow: (c, a) async {
       if (Platform.isIOS) {
         _gestureUntil = DateTime.now().add(const Duration(seconds: 2));
         return false;
       }
       final u = a.request.url;
-      // Android meldet, ob angetippt wurde; ohne Antippen nichts öffnen.
-      if (a.hasGesture == false) return false;
-      if (u == null && !_leaving && mounted) {
-        _popupTimeout?.cancel();
-        // Lädt das Fenster nie eine Adresse (document.write), räumen.
-        _popupTimeout = Timer(const Duration(seconds: 8), () {
-          if (mounted) setState(() => _popup = null);
-        });
-        setState(() => _popup = a.windowId);
-        return true;
-      }
-      if (u != null && !_leaving) {
+      final tapped = a.hasGesture != false && !_leaving;
+      _openPopup(a.windowId, take: tapped && u == null);
+      if (tapped && u != null) {
         // foreignInBrowser wie bei jeder Navigation (Nachprüfung 09.12.26):
         // Sonst lud ein target=_blank-Link direkt auf den Konferenzserver
         // eingebettet, ohne Kamera und Mikrofon.
@@ -1086,7 +1104,7 @@ return await new Promise((ok, no) => {
           await _navigate(a);
         }
       }
-      return false;
+      return true;
     },
   );
 }
@@ -1104,7 +1122,19 @@ bool cameraMayHelp(List<String> acceptTypes) {
         t == '*/*' ||
         t.startsWith('image/') ||
         t.startsWith('video/') ||
-        const {'.jpg', '.jpeg', '.png', '.heic', '.mp4', '.mov'}.contains(t),
+        const {
+          '.jpg',
+          '.jpeg',
+          '.png',
+          '.gif',
+          '.webp',
+          '.heic',
+          '.heif',
+          '.mp4',
+          '.mov',
+          '.m4v',
+          '.3gp',
+        }.contains(t),
   );
 }
 

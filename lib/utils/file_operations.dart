@@ -214,29 +214,36 @@ void launchFile(
 
   if (file.isLocal) {
     // For local files, open directly
-    OpenFile.open(file.localPath).then((result) {
-      //sketchy, but "open_file" left us no other choice
-      if (result.message.contains("No APP found to open this file") &&
-          context.mounted) {
-        showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text("${AppLocalizations.of(context).error}!"),
-            icon: const Icon(Icons.error),
-            content: Text(AppLocalizations.of(context).noAppToOpen),
-            actions: [
-              FilledButton(
-                child: const Text('Ok'),
-                onPressed: () {
-                  popRootDialog(context);
-                },
+    // Fork (Nachprüfung 09.12.26): Fehler abfangen – open_file wirft bei
+    // einem Pfad außerhalb der freigegebenen Ordner (res/xml/filepaths.xml,
+    // nur Zwischenspeicher) eine PlatformException statt eines Ergebnisses.
+    OpenFile.open(file.localPath)
+        .catchError(
+          (Object e) => OpenResult(type: ResultType.error, message: '$e'),
+        )
+        .then((result) {
+          //sketchy, but "open_file" left us no other choice
+          if (result.message.contains("No APP found to open this file") &&
+              context.mounted) {
+            showDialog(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text("${AppLocalizations.of(context).error}!"),
+                icon: const Icon(Icons.error),
+                content: Text(AppLocalizations.of(context).noAppToOpen),
+                actions: [
+                  FilledButton(
+                    child: const Text('Ok'),
+                    onPressed: () {
+                      popRootDialog(context);
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
-      }
-      callback();
-    });
+            );
+          }
+          callback();
+        });
     return;
   }
 

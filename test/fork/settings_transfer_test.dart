@@ -240,6 +240,13 @@ void main() {
         TypedSettings.account(db2, id2).getBool(showPhotoSetting),
         isFalse,
       );
+      // Alte Wahl nur geräteweit: geht trotzdem mit (Nachprüfung 09.12.26).
+      final c = await add('lea.muster');
+      shared.setBool(showPhotoKey(c.localId), false);
+      final rawC = collectTransferValues(db, [
+        c,
+      ]).values.single[showPhotoSetting];
+      expect(LanisDatabase.decodeValue(rawC), false);
       // Ohne eigene Wahl: frühere Einstellung für alle, sonst an.
       final b = await add('erika.muster');
       final accB = TypedSettings.account(db, b.localId);

@@ -14,7 +14,9 @@ import 'ui/live/live_data.dart'
         lessonTimesSetting,
         mensaUrlSetting,
         mensaUrlsSetting,
+        showPhotoKey,
         showPhotoSetting,
+        showPhotosSetting,
         teacherNamesSetting;
 
 /// Eingaben der Familie von einem Gerät aufs andere übertragen (Wunsch
@@ -288,15 +290,30 @@ List<AccountSummary> applyTransferValues(
 }
 
 /// Rohwerte der übertragbaren Eingaben aller [accounts].
+///
+/// Foto-Wahl: Steht am Konto noch keine (vor 9559 geräteweit, live_data.dart
+/// showPhotoKey/showPhotosSetting), geht die bisher geltende mit
+/// (Nachprüfung 09.12.26: sonst erst nach erneutem Umschalten).
 Map<String, Map<String, String?>> collectTransferValues(
   LanisDatabase db,
   List<AccountSummary> accounts,
 ) => {
   for (final a in accounts)
     transferAccountKey(a.schoolID, a.username): {
-      for (final k in transferKeys) k: db.getAccountSetting(a.localId, k),
+      for (final k in transferKeys)
+        k:
+            db.getAccountSetting(a.localId, k) ??
+            (k == showPhotoSetting ? _legacyPhoto(db, a.localId) : null),
     },
 };
+
+String? _legacyPhoto(LanisDatabase db, int localId) {
+  final shared = TypedSettings.shared(db);
+  final v =
+      shared.getBool(showPhotoKey(localId)) ??
+      shared.getBool(showPhotosSetting);
+  return v == null ? null : LanisDatabase.encodeValue(v);
+}
 
 /// Schulnamen der [accounts] je Kontoschlüssel (für [buildTransfer]).
 Map<String, String> collectTransferNames(List<AccountSummary> accounts) => {
