@@ -953,7 +953,7 @@
   "payPaidOn": "Marked as paid on {date}",
   "payPaid": "Marked as paid",
   "payConfirmed": "Receipt confirmed",
-  "payConfirmedOn": "Receipt confirmed {date}",
+  "payConfirmedOn": "Receipt confirmed on {date}",
   "payGroupStatus": "{done} of {total} receipts confirmed",
   "payGroupStatusOn": "{done} of {total} receipts confirmed · latest {date}",
   "payGroupMissing": "{count, plural, =1{One of the payments has no confirmed receipt yet} other{{count} of the payments have no confirmed receipt yet}}",

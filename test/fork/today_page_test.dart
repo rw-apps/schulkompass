@@ -144,6 +144,19 @@ void main() {
     expect(find.textContaining('Danach'), findsNWidgets(1));
     await t.pump(const Duration(seconds: 6));
     expect(find.textContaining('Danach'), findsNWidgets(2));
+    // Rand der Leiste: erster bzw. letzter Abschnitt (segmentAt).
+    final bar = t.getRect(
+      find
+          .byWidgetPredicate((w) => w.runtimeType.toString() == '_DayBar')
+          .first,
+    );
+    await t.tapAt(Offset(bar.left + 2, bar.top + 4));
+    await t.pump();
+    expect(find.textContaining(RegExp(r'^08:00–')), findsOneWidget);
+    await t.tapAt(Offset(bar.right - 2, bar.top + 4));
+    await t.pump();
+    expect(find.textContaining(RegExp(r'–15:30 ')), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
     // Tablet quer: Termine neben den Kindern, ohne Scrollen sichtbar
     // (hoch: Kinder nebeneinander, Termine darunter – today_tablet_test).
     t.view.physicalSize = const Size(2560, 1600);

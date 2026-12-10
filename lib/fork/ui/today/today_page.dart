@@ -419,8 +419,9 @@ class KidCard extends StatelessWidget {
         : null;
     // Nach Schulschluss steht der nächste Schultag als Kopf über Hinweisen
     // und Plan (_NextDayHead). Heutige Hinweise (Essen, Arbeit heute) sind
-    // dann erledigt und entfallen; es bleibt eine Gruppe mit diesem Tag
-    // (groupHints), deren Kopf dem Kartenkopf nicht widerspricht.
+    // dann erledigt und entfallen; es bleiben die Gruppe mit diesem Tag
+    // und davor ggf. „ZAHLUNG“ und „ESSEN“ (groupHints, ohne Tag) – keiner
+    // der Köpfe widerspricht dem Kartenkopf.
     final shownDay = showNext ? nextDate! : now;
     final openDay = onOpenDay == null ? null : () => onOpenDay!(kid, shownDay);
     // Meldung des Tages, den die Karte zeigt: heute bzw. nach Schulschluss
@@ -1268,6 +1269,18 @@ class _DayBarState extends State<_DayBar> {
   void dispose() {
     _reset?.cancel();
     super.dispose();
+  }
+
+  // Andere Stunden (Kind gewechselt, Karte zeigt nach Schulschluss den
+  // nächsten Schultag): Wahl aufheben, sonst nennte die Zeile bis zu 5 s
+  // eine fremde Stunde (Nachprüfung 9562).
+  @override
+  void didUpdateWidget(_DayBar old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.kid.lessons, widget.kid.lessons) && _picked != null) {
+      _reset?.cancel();
+      _picked = null;
+    }
   }
 
   void _pick(int i) {

@@ -251,7 +251,14 @@ class _OfflineEntryState extends ConsumerState<OfflineEntry> {
           for (final s in items)
             Padding(
               padding: const EdgeInsets.only(top: Sp.s),
+              // Eigener Stil: Das Knopf-Thema (themes.dart, Kit strong)
+              // färbte sonst auch diesen tonalen Knopf schwarz, und die
+              // zweite Zeile (muted) wäre kaum lesbar (Nachprüfung 9562).
               child: FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  backgroundColor: k.p.inset,
+                  foregroundColor: k.p.ink,
+                ),
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => OfflinePage(snapshot: s),

@@ -49,8 +49,14 @@ class Themes {
           style: TextButton.styleFrom(foregroundColor: kit.onNavSelected),
         ),
         checkboxTheme: CheckboxThemeData(
+          // Gesperrt zuerst: sonst sähe ein gesperrtes, angehaktes Kästchen
+          // aktiv aus (Nachprüfung 9562).
           fillColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? kit.strong : null,
+            (s) => s.contains(WidgetState.disabled)
+                ? (s.contains(WidgetState.selected) ? kit.faint : null)
+                : s.contains(WidgetState.selected)
+                ? kit.strong
+                : null,
           ),
           checkColor: WidgetStatePropertyAll(kit.onStrong),
         ),

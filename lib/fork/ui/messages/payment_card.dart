@@ -194,13 +194,9 @@ class PaymentCard extends StatelessWidget {
             else if (paid)
               Row(
                 children: [
-                  // Doppelhaken: Bestätigung der Schule, einfacher: eigene
-                  // Markierung.
-                  Icon(
-                    confirmed ? Icons.done_all : Icons.check,
-                    size: Sz.iconSmall,
-                    color: k.p.muted,
-                  ),
+                  // Eigene Markierung (die Bestätigung der Schule steht oben
+                  // als Fläche mit Doppelhaken).
+                  Icon(Icons.check, size: Sz.iconSmall, color: k.p.muted),
                   const SizedBox(width: Sp.xs),
                   Expanded(
                     child: Text(

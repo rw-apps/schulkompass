@@ -78,7 +78,8 @@ class KidHint {
   final String? slot;
 
   /// Tag des Hinweises (ohne Uhrzeit); null = an keinen Tag gebunden
-  /// (Guthaben) – [groupHints] stellt ihn zum Tag, den die Karte zeigt.
+  /// (Guthaben, Zahlungen) – [groupHints] stellt ihn in eine eigene Gruppe
+  /// („ESSEN“ bzw. „ZAHLUNG“).
   final DateTime? day;
 
   /// Antippen öffnet die Essensbestellung statt des Tages im Kalender
