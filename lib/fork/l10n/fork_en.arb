@@ -1167,5 +1167,18 @@
   "fileSave": "Save",
   "toCourse": "Go to course {name}",
   "mailRevokeHint": "Disconnected. To remove access completely: Microsoft “My Apps”.",
-  "mailRevokeOpen": "Open"
+  "mailRevokeOpen": "Open",
+  "scanPhoto": "Take photos",
+  "scanTitle": "Check pages",
+  "scanPagesPdf": "{count, plural, =1{1 page · PDF} other{{count} pages · PDF}}",
+  "scanPagesImages": "{count, plural, =1{1 image} other{{count} images}}",
+  "scanSortHint": "Hold and drag to reorder.",
+  "scanAddPage": "Add page",
+  "scanTake": "Use",
+  "scanName": "Name",
+  "scanRotate": "Rotate",
+  "scanDeletePage": "Delete page",
+  "scanTooBig": "Too large for this submission. Please use fewer pages.",
+  "scanFailed": "Scanning didn’t work.",
+  "scanNoCamera": "Scanning needs camera permission."
 }

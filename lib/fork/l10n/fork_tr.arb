@@ -1167,5 +1167,18 @@
   "fileSave": "Kaydet",
   "toCourse": "Derse git: {name}",
   "mailRevokeHint": "Bağlantı kesildi. Erişimi tamamen kaldırmak için: Microsoft “Uygulamalarım”.",
-  "mailRevokeOpen": "Aç"
+  "mailRevokeOpen": "Aç",
+  "scanPhoto": "Fotoğraf çek",
+  "scanTitle": "Sayfaları kontrol et",
+  "scanPagesPdf": "{count, plural, =1{1 sayfa · PDF} other{{count} sayfa · PDF}}",
+  "scanPagesImages": "{count, plural, =1{1 resim} other{{count} resim}}",
+  "scanSortHint": "Sıralamak için basılı tutup sürükleyin.",
+  "scanAddPage": "Sayfa ekle",
+  "scanTake": "Kullan",
+  "scanName": "Ad",
+  "scanRotate": "Döndür",
+  "scanDeletePage": "Sayfayı sil",
+  "scanTooBig": "Bu teslim için çok büyük. Lütfen daha az sayfa.",
+  "scanFailed": "Tarama başarısız oldu.",
+  "scanNoCamera": "Tarama için kamera izni gerekli."
 }

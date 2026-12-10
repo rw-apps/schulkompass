@@ -2630,5 +2630,20 @@
   "toCourse": "Zum Kurs {name}",
   "@toCourse": {"placeholders": {"name": {"type": "String"}}},
   "mailRevokeHint": "Getrennt. Zugriff ganz entziehen: bei Microsoft unter „Meine Apps“.",
-  "mailRevokeOpen": "Öffnen"
+  "mailRevokeOpen": "Öffnen",
+  "scanPhoto": "Fotografieren",
+  "scanTitle": "Seiten prüfen",
+  "scanPagesPdf": "{count, plural, =1{1 Seite · PDF} other{{count} Seiten · PDF}}",
+  "@scanPagesPdf": {"placeholders": {"count": {"type": "int"}}},
+  "scanPagesImages": "{count, plural, =1{1 Bild} other{{count} Bilder}}",
+  "@scanPagesImages": {"placeholders": {"count": {"type": "int"}}},
+  "scanSortHint": "Halten und ziehen zum Sortieren.",
+  "scanAddPage": "Seite dazu",
+  "scanTake": "Übernehmen",
+  "scanName": "Name",
+  "scanRotate": "Drehen",
+  "scanDeletePage": "Seite löschen",
+  "scanTooBig": "Zu groß für diese Abgabe. Bitte weniger Seiten.",
+  "scanFailed": "Scannen hat nicht geklappt.",
+  "scanNoCamera": "Ohne Kamera-Erlaubnis geht Scannen nicht."
 }

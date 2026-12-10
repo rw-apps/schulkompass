@@ -9,6 +9,7 @@ import 'package:lanis/applets/lessons/student/upload_dates.dart';
 import 'package:lanis/applets/lessons/student/upload_multipart.dart';
 import 'package:lanis/fork/ui/courses/upload_view.dart';
 import 'package:lanis/fork/ui/kit.dart';
+import 'package:lanis/fork/upload/scan_upload.dart' show ScanUploadOptions;
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/utils/file_picker.dart';
@@ -139,6 +140,12 @@ class _UploadScreenState extends ConsumerState<UploadScreen> with KeepOnLaunch {
     final List<PickedFile> pickedFiles = await pickMultipleFiles(
       context,
       info.allowedTypes,
+      scan: scanOptionsFor(
+        info,
+        picked: _picked.length,
+        name: widget.subject ?? widget.name,
+        now: DateTime.now(),
+      ),
     );
 
     // Fork: Seite während der Auswahl verlassen.
@@ -515,4 +522,35 @@ bool isLessonsUploadUrl(String raw) {
   if (path != 'meinunterricht.php') return false;
   if (!u.hasScheme && u.host.isEmpty) return true;
   return u.scheme == 'https' && u.host == 'start.schulportal.hessen.de';
+}
+
+/// Fork: Was „Fotografieren“ liefern darf (fork/upload/scan_upload.dart,
+/// Wunsch 10.12.26): ein PDF, wenn die Abgabe PDF annimmt (oder keine
+/// Typen nennt), sonst Einzelbilder als JPG/JPEG; null = weder noch, dann
+/// bleibt die alte Kamera. Name: Fach und Datum („Englisch 10.12.“).
+ScanUploadOptions? scanOptionsFor(
+  UploadInfo info, {
+  required int picked,
+  required String name,
+  required DateTime now,
+}) {
+  final types = {for (final t in info.allowedTypes) t.toUpperCase()};
+  final pdf = types.isEmpty || types.contains('PDF');
+  final jpg = types.contains('JPG')
+      ? 'jpg'
+      : types.contains('JPEG')
+      ? 'jpeg'
+      : null;
+  if (!pdf && jpg == null) return null;
+  final room = info.maxFiles - picked;
+  if (room <= 0) return null;
+  final day = '${now.day}.${now.month}.';
+  final base = name.trim().isEmpty ? day : '${name.trim()} $day';
+  return ScanUploadOptions(
+    pdf: pdf,
+    imageExtension: jpg ?? 'jpg',
+    maxFiles: room,
+    name: base,
+    maxBytes: parseMaxFileSizeBytes(info.maxFileSize),
+  );
 }

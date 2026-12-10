@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/kit.dart';
+import 'package:lanis/fork/upload/scan_upload.dart';
 import 'package:lanis/utils/file_operations.dart';
 import 'package:lanis/utils/logger.dart';
 import 'package:lanis/utils/root_nav.dart';
@@ -43,12 +45,16 @@ extension Actions on PickedFile {
 }
 
 /// Allows the user to pick multiple files using any supported method (only Gallery and File Manager support multiple files)
+///
+/// Fork: Mit [scan] heißt der Kamera-Weg „Fotografieren“ und öffnet den
+/// Dokumentenscanner (fork/upload/scan_upload.dart, Wunsch 10.12.26).
 Future<List<PickedFile>> pickMultipleFiles(
   BuildContext context,
-  List<String>? allowedExtensions,
-) async {
+  List<String>? allowedExtensions, {
+  ScanUploadOptions? scan,
+}) async {
   List<bool> allowedMethods = [true, true, true];
-  return showPickerUI(context, allowedMethods, allowedExtensions);
+  return showPickerUI(context, allowedMethods, allowedExtensions, scan: scan);
 }
 
 /// Allowed Methods (Position in [List<bool>]):
@@ -60,8 +66,9 @@ Future<List<PickedFile>> pickMultipleFiles(
 Future<List<PickedFile>> showPickerUI(
   BuildContext context,
   List<bool> allowedMethods,
-  List<String>? allowedExtensions,
-) async {
+  List<String>? allowedExtensions, {
+  ScanUploadOptions? scan,
+}) async {
   List<PickedFile> pickedFiles = [];
   if (context.mounted) {
     // Fork: Auswahl im Kit-Stil (Abnahme 27.10.26, Abgabeseite Entwurf 3):
@@ -101,7 +108,15 @@ Future<List<PickedFile>> showPickerUI(
                       await pickFileUsingDocumentsUI(allowedExtensions),
                     ),
                   ),
-                if (allowedMethods[1])
+                if (allowedMethods[1] && scan != null)
+                  row(
+                    Icons.document_scanner_outlined,
+                    context.t.scanPhoto,
+                    () async => pickedFiles.addAll(
+                      await pickFilesUsingScanner(context, scan),
+                    ),
+                  )
+                else if (allowedMethods[1])
                   row(
                     Icons.photo_camera_outlined,
                     AppLocalizations.of(context).camera,
@@ -188,6 +203,33 @@ Future<PickedFile?> pickFileUsingCamera(BuildContext context) async {
   }
 
   return null;
+}
+
+/// Fork: Seiten scannen und als ein PDF bzw. Einzelbilder in den
+/// Abgabe-Ordner legen ([pickedUploadDirName], aufgeräumt von
+/// clearPickedUploadFiles).
+Future<List<PickedFile>> pickFilesUsingScanner(
+  BuildContext context,
+  ScanUploadOptions scan,
+) async {
+  final files = await scanForUpload(
+    context,
+    scan,
+    copy: (path, i) async {
+      final dst = await _uniquePickPath('seite_${i + 1}.jpg');
+      await File(path).copy(dst);
+      return dst;
+    },
+  );
+  final out = <PickedFile>[];
+  for (final f in files) {
+    final path = await _uniquePickPath(safeFileName(f.name, 'scan.pdf'));
+    await File(path).writeAsBytes(f.bytes, flush: true);
+    out.add(
+      PickedFile(name: path.split('/').last, path: path, size: f.bytes.length),
+    );
+  }
+  return out;
 }
 
 /// This will return an empty list if called on anything other than iOS

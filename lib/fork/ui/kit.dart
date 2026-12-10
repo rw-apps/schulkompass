@@ -140,6 +140,10 @@ abstract final class Sz {
   static const double buttonTiny = 28;
   static const double iconSmall = 14;
 
+  /// Höhe einer Seite in der Scan-Vorschau (scan_review_page.dart,
+  /// Entwurf 10.12.26): drei Hochformat-Seiten passen nebeneinander.
+  static const double scanThumb = 160;
+
   /// Schwebende untere Leiste: Höhe und Abstand zum Rand.
   // 64 statt 68 (Entwurf Leiste 17.10.26): Platz für Marken ohne mehr Höhe.
   static const double navHeight = 64;
