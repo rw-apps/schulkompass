@@ -10,7 +10,11 @@ import 'package:lanis/fork/ui/today/today_model.dart';
 /// „Tag, Woche und Termine – in allen drei Fällen“). Ohne Kurs bleibt der
 /// bisherige Weg.
 void main() {
-  Future<List<String>> pump(WidgetTester t, {List<WeekItem>? events}) async {
+  Future<List<String>> pump(
+    WidgetTester t, {
+    List<WeekItem>? events,
+    Set<String> withCourse = const {'Englisch'},
+  }) async {
     t.view.physicalSize = const Size(1080, 2424);
     t.view.devicePixelRatio = 2.625;
     addTearDown(t.view.reset);
@@ -26,7 +30,7 @@ void main() {
             // Montag: Deutsch, Englisch, Chemie (demo_plan.dart).
             now: DateTime(2026, 10, 19, 7),
             events: events,
-            courseOfLesson: (kid, l) => l.subject == 'Englisch'
+            courseOfLesson: (kid, l) => withCourse.contains(l.subject)
                 ? () => log.add('kurs $kid:${l.short}')
                 : null,
             courseOfEvent: (w) => w.courseId == null
@@ -62,6 +66,16 @@ void main() {
     expect(log, ['kurs 0:E']);
   });
 
+  testWidgets('Tag: Info-Knopf nur bei Stunden mit Kurs, öffnet die Details '
+      '(Entscheidung 11.12.26)', (t) async {
+    await pump(t);
+    // Montag: nur Englisch (zwei Stunden, ein Block) hat einen Kurs.
+    expect(find.byIcon(Icons.info_outline), findsOneWidget);
+    await t.tap(find.byIcon(Icons.info_outline));
+    await t.pumpAndSettle();
+    expect(find.text('Lukas Mayer'), findsOneWidget);
+  });
+
   testWidgets('Woche: Stunde öffnet den Kurs, ohne Kurs den Tag', (t) async {
     final log = await pump(t);
     await t.tap(find.text('Woche'));
@@ -77,6 +91,19 @@ void main() {
     // Donnerstag in der Tagesansicht (wie „Woche: Tag antippen“).
     expect(find.text('Physik'), findsOneWidget);
     expect(log, ['kurs 0:E']);
+  });
+
+  testWidgets('Woche: geänderte Stunde öffnet den Tag, nicht den Kurs '
+      '(Entscheidung 11.12.26)', (t) async {
+    final log = await pump(t, withCourse: {'Deutsch'});
+    await t.tap(find.text('Woche'));
+    await t.pumpAndSettle();
+    // Dienstag 5. Stunde: Deutsch mit Vertretung (demo_plan.dart).
+    expect(find.text('Vertretung'), findsWidgets);
+    await t.tap(find.text('Vertretung').first);
+    await t.pumpAndSettle();
+    expect(log, isEmpty);
+    expect(find.textContaining('Tim Sommer'), findsWidgets);
   });
 
   testWidgets('Termine: Arbeit mit Kurs antippbar, andere Termine nicht', (

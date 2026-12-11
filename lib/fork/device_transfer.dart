@@ -214,7 +214,15 @@ class TransferAccount {
     required this.username,
     required this.password,
     this.accountType,
+    this.mail = false,
   });
+
+  /// Auf dem alten Gerät war eine Schul-E-Mail mit diesem Konto verbunden.
+  /// Der Zugang selbst (Microsoft-Schlüssel im sicheren Speicher,
+  /// mail_store.dart) geht nicht mit; das neue Gerät erinnert daran, sie
+  /// neu zu verbinden (Entscheidung 11.12.26). Ältere Versionen senden das
+  /// Feld nicht (dann false) und überlesen es beim Empfang.
+  final bool mail;
 
   final int schoolId;
   final String schoolName;
@@ -233,6 +241,7 @@ class TransferAccount {
     'u': username,
     'p': password,
     if (accountType != null) 't': accountType!.name,
+    if (mail) 'm': 1,
   };
 
   static TransferAccount? fromJson(Object? j) {
@@ -249,6 +258,7 @@ class TransferAccount {
       username: u,
       password: p,
       accountType: type is String ? AccountTypeX.fromString(type) : null,
+      mail: j['m'] == 1,
     );
   }
 }

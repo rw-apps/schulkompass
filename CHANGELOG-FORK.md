@@ -1,5 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9568** – Anmeldung bleibt frisch
+
+- Zurück in die App nach mehr als 2 Minuten: Die App prüft die Anmeldung und meldet sich bei Bedarf still neu an. Bisher blieb eine im Portal abgelaufene Sitzung bis zum Neustart tot.
+- Konto entfernen meldet nicht mehr beim Schulportal ab (wie Kontowechsel seit 9567).
+- Kalender, Woche: Stunden mit Ausfall, Vertretung oder Raumänderung öffnen wieder den Tag mit der Änderung, nicht den Kurs.
+- Kalender, Tag: Info-Knopf an jeder Stunde mit Kurs öffnet Lehrkraft und Details.
+- Gerätewechsel: Das neue Gerät erinnert daran, die Schul-E-Mail neu zu verbinden (sie wird nicht übertragen).
+
 **4.1.0+9567** – Hintergrundabruf meldet nicht mehr ab
 
 - Der Abruf im Hintergrund (App geschlossen) meldet sich am Ende nicht mehr beim Schulportal ab. Bisher beendete er womöglich auch die Anmeldung auf anderen Handys mit demselben Konto (z. B. Eltern mit denselben Schülerkonten); dort öffneten sich dann Dateien erst nach einem Neustart. Die Sitzung des Abrufs läuft im Portal von selbst ab.

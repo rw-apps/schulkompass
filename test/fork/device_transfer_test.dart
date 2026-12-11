@@ -132,4 +132,27 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('Schul-E-Mail-Hinweis: Merkmal geht mit, ältere Daten ohne '
+      '(Entscheidung 11.12.26)', () {
+    const withMail = TransferAccount(
+      schoolId: 1234,
+      schoolName: 'Muster-Gymnasium',
+      username: 'vorname.nachname',
+      password: 'geheim-123',
+      mail: true,
+    );
+    final p = parseDevicePayload(buildDevicePayload([withMail, account], {}))!;
+    expect([for (final a in p.accounts) a.mail], [true, false]);
+    // Ältere Version: kein Feld „m“.
+    final old = parseDevicePayload({
+      'f': 'schulportal-geraet',
+      'v': 1,
+      'a': [
+        {'i': 1, 'n': '', 'u': 'x', 'p': 'y'},
+      ],
+      's': <String, dynamic>{},
+    })!;
+    expect(old.accounts.single.mail, isFalse);
+  });
 }

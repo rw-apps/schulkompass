@@ -1318,6 +1318,8 @@
       }
     }
   },
+  "devMailLabel": "Schul-E-Mail",
+  "devMailDetail": "Wird nicht übertragen – danach neu verbinden",
   "devWhatSettings": "Eingaben wie Klasse, Farben, Stundenzeiten, Mensa und abgehakte Hausaufgaben",
   "devSend": "Ja, Daten senden",
   "devShowData": "Diesen Code mit dem neuen Gerät scannen",

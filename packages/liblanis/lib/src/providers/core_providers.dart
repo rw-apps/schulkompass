@@ -87,7 +87,12 @@ class Accounts extends _$Accounts {
     final active = ref.read(activeAccountProvider);
     await db.deleteAccount(id);
     if (active?.localId == id) {
-      await ref.read(activeAccountProvider.notifier).clear();
+      // Fork (Entscheidung 11.12.26): ohne Abmelden – `logout=all` beendete
+      // womöglich dasselbe Konto auf anderen Handys der Familie. Abmelden
+      // auf Wunsch (AuthController.logout) meldet weiter ab.
+      await ref
+          .read(activeAccountProvider.notifier)
+          .clear(skipDeauthenticate: true);
     }
     ref.invalidateSelf();
   }

@@ -1132,11 +1132,27 @@ class _DayRow extends StatelessWidget {
         // Tag, nur die laufende Stunde ist umrandet. Ursache (Rückmeldung
         // 21.10.26): An allen anderen Tagen stehen die Stunden normal da,
         // am heutigen waren die vergangenen ausgegraut.
-        if (_isParallelSubject(plan, x.short)) {
-          trailing = IconButton(
-            tooltip: context.t.otherGroup,
-            onPressed: () => onOpenGroup(x.short),
-            icon: Icon(Icons.swap_horiz, size: Sz.icon, color: sub),
+        final swap = _isParallelSubject(plan, x.short)
+            ? IconButton(
+                tooltip: context.t.otherGroup,
+                onPressed: () => onOpenGroup(x.short),
+                icon: Icon(Icons.swap_horiz, size: Sz.icon, color: sub),
+              )
+            : null;
+        // Sichtbarer Weg zu den Details, wenn Antippen den Kurs öffnet
+        // (Entscheidung 11.12.26 nach Prüfbefund 9565: langes Drücken allein
+        // findet man nicht).
+        final info = course != null && details != null
+            ? IconButton(
+                tooltip: context.t.lessonDetailsHint,
+                onPressed: details,
+                icon: Icon(Icons.info_outline, size: Sz.icon, color: sub),
+              )
+            : null;
+        if (swap != null || info != null) {
+          trailing = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [?swap, ?info],
           );
         }
     }
@@ -1652,8 +1668,11 @@ class _GridCell extends StatelessWidget {
         onTap = () => onOpenGroup(o.short);
       case ResolvedLesson r:
         final x = r.lesson;
-        // Wunsch 11.12.26: Stunde antippen öffnet den Kurs, ohne Kurs den Tag.
-        onTap = courseOf?.call(x) ?? onOpenDay;
+        // Wunsch 11.12.26: Stunde antippen öffnet den Kurs, ohne Kurs den
+        // Tag. Geänderte Stunden (Ausfall, Vertretung, Raum, „bitte prüfen“)
+        // öffnen den Tag: Nur dort steht, was sich geändert hat
+        // (changeDetail) – Entscheidung 11.12.26 nach Prüfbefund 9565.
+        onTap = x.change != null ? onOpenDay : courseOf?.call(x) ?? onOpenDay;
         // Schlicht ohne Fachfarbe (Abnahme 21.10.26, Variante A): Farbe
         // tragen nur Ausfall, Vertretung und offene Wahl. Ursache: Mit den
         // Fachfarben fielen Signalfarben im Raster kaum auf. Ein Fachstreifen

@@ -528,15 +528,51 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
 
   /// Zurück in die App nach mehr als 10 Minuten: neu laden, damit „Heute“
   /// nicht den Stand vom Morgen zeigt.
+  ///
+  /// Sonst, nach mehr als [resumeSessionCheckAfter] im Hintergrund: Vertretungen und
+  /// Nachrichten neu holen – das prüft nebenbei die Anmeldung. Ist sie im
+  /// Portal abgelaufen, scheitert der Abruf, und fetchData (liblanis
+  /// applet_parser.dart) meldet einmal neu an und lädt erneut. Ursache
+  /// (Entscheidung 11.12.26, Rückmeldung „Bild öffnete erst nach
+  /// Neustart“): Friert Android die App im Hintergrund ein, läuft die
+  /// Sitzungs-Erhaltung (90 s, session_guard.dart) nicht; meldet ein
+  /// anderes Gerät dasselbe Konto ab, merkt die App es ebenso nicht. Bisher
+  /// blieb die Sitzung dann tot, bis ein Abruf scheiterte oder die App neu
+  /// startete. Gilt je Konto: Weitere Familienkonten haben ihr eigenes
+  /// LiveDataScope (family.dart _hosts). Grenze: Eine Datei, die man direkt
+  /// nach dem Zurückkehren antippt, kann vor dieser Neuanmeldung dran sein –
+  /// dafür meldet der Datei-Abruf selbst neu an (file_operations.dart
+  /// downloadWithRelogin).
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _awaySince ??= DateTime.now();
+      return;
+    }
     if (state != AppLifecycleState.resumed) return;
+    final away = _awaySince;
+    _awaySince = null;
     _rereadScan();
-    final last = _lastLoad;
-    if (last == null || DateTime.now().difference(last) > _period) {
-      _loader.run(force: true);
+    switch (onResume(
+      lastLoad: _lastLoad,
+      awaySince: away,
+      now: DateTime.now(),
+      period: _period,
+    )) {
+      case ResumeAction.reload:
+        _loader.run(force: true);
+      case ResumeAction.checkSession:
+        _loader.run(force: true, only: _sessionCheck);
+      case ResumeAction.none:
+        break;
     }
   }
+
+  /// Wie der 10-Minuten-Takt: was sich im Lauf des Tages ändert.
+  static const _sessionCheck = {'vertretungsplan.php', 'nachrichten.php'};
+
+  DateTime? _awaySince;
 
   void _changed() {
     if (mounted) setState(() {});
@@ -1225,3 +1261,31 @@ int liveUnreadMessages(LiveSnapshot s) => [
   for (final e in s.conversations.content ?? const <OverviewEntry>[])
     if (e.unread && !e.hidden) e,
 ].length;
+
+/// Was beim Zurückkehren in die App passiert (LiveDataScope
+/// didChangeAppLifecycleState).
+enum ResumeAction { none, checkSession, reload }
+
+/// Ab dieser Zeit im Hintergrund prüft die Rückkehr die Anmeldung. Länger
+/// als ein Takt der Sitzungs-Erhaltung (forkKeepAliveInterval, 90 s):
+/// Kürzere Pausen hält sie selbst wach.
+const resumeSessionCheckAfter = Duration(minutes: 2);
+
+/// [ResumeAction.reload], wenn der letzte Abruf älter als [period] ist (oder
+/// keiner war); sonst [ResumeAction.checkSession], wenn die App länger als
+/// [resumeSessionCheckAfter] im Hintergrund war ([awaySince]).
+ResumeAction onResume({
+  required DateTime? lastLoad,
+  required DateTime? awaySince,
+  required DateTime now,
+  required Duration period,
+}) {
+  if (lastLoad == null || now.difference(lastLoad) > period) {
+    return ResumeAction.reload;
+  }
+  if (awaySince != null &&
+      now.difference(awaySince) > resumeSessionCheckAfter) {
+    return ResumeAction.checkSession;
+  }
+  return ResumeAction.none;
+}

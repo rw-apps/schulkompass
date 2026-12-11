@@ -512,6 +512,8 @@
   "devCompare": "Does the new device show the same check code?",
   "devCompareHint": "Only if it matches is it really your new device.",
   "devWhatAccounts": "{count, plural, =1{Sign-in for 1 account} other{Sign-ins for {count} accounts}}",
+  "devMailLabel": "School email",
+  "devMailDetail": "Not transferred – connect it again afterwards",
   "devWhatSettings": "Entries such as class, colours, lesson times, canteen and completed homework",
   "devSend": "Yes, send data",
   "devShowData": "Scan this code with the new device",

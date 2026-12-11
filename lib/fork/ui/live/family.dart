@@ -50,8 +50,7 @@ class FamilyMember {
   /// Auch der Container kommt aus dem aktuellen Stand ([FamilyData]), nicht
   /// der beim Öffnen. Ursache (Prüfung 27.10.26): Nach einem Kontowechsel
   /// (Einstellungen → Konten) ist das bisher weitere Konto B aktiv, sein
-  /// Familien-Container ist entsorgt (_FamilyScopeState._drop, logout:
-  /// false). Eine noch offene Unterseite von B las weiter diesen Container –
+  /// Familien-Container ist entsorgt (_FamilyScopeState._drop). Eine noch offene Unterseite von B las weiter diesen Container –
   /// Absturz „disposed container“. Jetzt liest sie den App-Container, sobald
   /// B aktiv ist. Ein Wechsel des Containers baut die Seite neu auf
   /// ([ObjectKey]), damit kein `ref` am alten Container hängen bleibt.
@@ -248,7 +247,7 @@ class _FamilyScopeState extends ConsumerState<FamilyScope> {
   @override
   void dispose() {
     settingsRevision.removeListener(_onSettings);
-    // Ohne Abmelden (Entscheidung 11.12.26). Ursache (Prüfbefund 9567): Die
+    // Ohne Abmelden (Entscheidung 11.12.26, _drop). Ursache (Prüfbefund 9567): Die
     // Familie wird auch abgebaut, wenn die App zur Anmeldung zurückspringt
     // (auth_redirect.dart → /startup); dann ging für jedes weitere Kind
     // `logout=all` hinaus – womöglich auch an andere Handys mit demselben
@@ -256,29 +255,25 @@ class _FamilyScopeState extends ConsumerState<FamilyScope> {
     // Grenze: Beim Schließen der App läuft dispose meist gar nicht; die
     // Cookies liegen nur im Speicher.
     for (final id in [..._containers.keys]) {
-      _drop(id, logout: false);
+      _drop(id);
     }
     super.dispose();
   }
 
-  /// Container eines Kontos freigeben. [logout] nur, wenn das Konto
-  /// gelöscht wurde oder die App schließt: Ist es gerade zum aktiven Konto
-  /// geworden, meldet sich der App-Container eben selbst an – ein Abmelden
-  /// der alten Sitzung könnte dann (je nach Portal) auch die neue beenden.
-  void _drop(int id, {bool logout = true}) {
+  /// Container eines Kontos freigeben – ohne Abmelden im Portal.
+  ///
+  /// Ursache (Entscheidung 11.12.26): `logout=all` beendete womöglich
+  /// dasselbe Konto auf anderen Handys der Familie (geteilte Schülerkonten);
+  /// ist das Konto gerade zum aktiven geworden, hätte es auch die neue
+  /// Sitzung der App treffen können. Vorher meldete _drop ab, wenn das Konto
+  /// gelöscht wurde oder die Familie abgebaut wurde. Grenze: Die Sitzung
+  /// bleibt im Portal gültig, bis sie dort abläuft; ihr Cookie liegt nur im
+  /// Speicher und ist mit dem Container weg.
+  void _drop(int id) {
     final c = _containers.remove(id);
     _hosts.remove(id);
     _snaps.remove(id);
-    if (c == null) return;
-    if (!logout) {
-      c.dispose();
-      return;
-    }
-    c
-        .read(sessionProvider.notifier)
-        .deAuthenticate()
-        .catchError((_) {})
-        .whenComplete(c.dispose);
+    c?.dispose();
   }
 
   /// Erneut anmelden (Knopf): auf ausdrücklichen Wunsch, darf also auch ein
@@ -390,14 +385,10 @@ class _FamilyScopeState extends ConsumerState<FamilyScope> {
     // Fehlschläge vergessen, wenn das Konto weg oder jetzt aktiv ist.
     _failed.removeWhere((id, _) => !others.contains(id));
     if (loaded != null && (stale.isNotEmpty || fresh.isNotEmpty)) {
-      final gone = {
-        for (final id in stale)
-          if (!accounts.any((a) => a.localId == id)) id,
-      };
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         for (final id in stale) {
-          _drop(id, logout: gone.contains(id));
+          _drop(id);
         }
         for (final id in fresh) {
           if (!_containers.containsKey(id)) _start(id);

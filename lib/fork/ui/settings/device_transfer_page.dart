@@ -24,6 +24,7 @@ import '../../onboarding/onboarding_kit.dart';
 import '../../onboarding/onboarding_pages.dart'
     show NotifyIntroPage, notifyAskedDuringSetup;
 import '../../settings_transfer.dart';
+import '../../mail/mail_access.dart' show mailStoreOf;
 import '../kit.dart';
 import '../live/live_data.dart' show settingsRevision;
 import 'settings_widgets.dart';
@@ -429,6 +430,12 @@ class _DeviceReceivePageState extends ConsumerState<DeviceReceivePage> {
                     : a.username,
               ),
             SettingsRow(icon: Icons.tune, label: t.devWhatSettings),
+            if (data.accounts.any((a) => a.mail))
+              SettingsRow(
+                icon: Icons.mail_outline,
+                label: t.devMailLabel,
+                detail: t.devMailDetail,
+              ),
           ],
         ),
         if (widget.firstSetup) ...[
@@ -578,6 +585,9 @@ class _DeviceSendPageState extends ConsumerState<DeviceSendPage> {
       final accounts = await ref.read(accountsProvider.future);
       final sendable = <TransferAccount>[];
       final noPassword = <String>[];
+      final withMail = {
+        for (final m in mailStoreOf(ref).accounts()) ...m.accountIds,
+      };
       for (final a in accounts) {
         final full = await db.getAccount(a.localId);
         // Ursache: getAccount liefert '' (database.dart _rowToClearText),
@@ -594,6 +604,7 @@ class _DeviceSendPageState extends ConsumerState<DeviceSendPage> {
             username: full.username,
             password: full.password,
             accountType: full.accountType,
+            mail: withMail.contains(a.localId),
           ),
         );
       }

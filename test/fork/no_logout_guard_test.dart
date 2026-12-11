@@ -23,10 +23,17 @@ void main() {
     expect(s.substring(start, end), isNot(contains('deAuthenticate(')));
   });
 
-  test('Familie: dispose ohne Abmelden', () {
-    final s = src('lib/fork/ui/live/family.dart');
-    final start = s.indexOf('void dispose()');
-    final end = s.indexOf('super.dispose();', start);
-    expect(s.substring(start, end), contains('_drop(id, logout: false)'));
+  test('Familie meldet nie ab', () {
+    expect(
+      src('lib/fork/ui/live/family.dart'),
+      isNot(contains('deAuthenticate(')),
+    );
+  });
+
+  test('Konto entfernen meldet nicht ab', () {
+    final s = src('packages/liblanis/lib/src/providers/core_providers.dart');
+    final start = s.indexOf('Future<void> remove(int id)');
+    final end = s.indexOf('Future<void> setAccountType', start);
+    expect(s.substring(start, end), contains('skipDeauthenticate: true'));
   });
 }
