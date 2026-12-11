@@ -265,8 +265,8 @@ class _FamilyScopeState extends ConsumerState<FamilyScope> {
   /// Ursache (Entscheidung 11.12.26): `logout=all` beendete womöglich
   /// dasselbe Konto auf anderen Handys der Familie (geteilte Schülerkonten);
   /// ist das Konto gerade zum aktiven geworden, hätte es auch die neue
-  /// Sitzung der App treffen können. Vorher meldete _drop ab, wenn das Konto
-  /// gelöscht wurde oder die Familie abgebaut wurde. Grenze: Die Sitzung
+  /// Sitzung der App treffen können. Vorher meldete _drop gelöschte Konten
+  /// ab (bis 9567 auch beim Abbau der Familie). Grenze: Die Sitzung
   /// bleibt im Portal gültig, bis sie dort abläuft; ihr Cookie liegt nur im
   /// Speicher und ist mit dem Container weg.
   void _drop(int id) {

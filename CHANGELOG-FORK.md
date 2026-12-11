@@ -2,8 +2,9 @@
 
 **4.1.0+9568** – Anmeldung bleibt frisch
 
-- Zurück in die App nach mehr als 2 Minuten: Die App prüft die Anmeldung und meldet sich bei Bedarf still neu an. Bisher blieb eine im Portal abgelaufene Sitzung bis zum Neustart tot.
-- Konto entfernen meldet nicht mehr beim Schulportal ab (wie Kontowechsel seit 9567).
+- Zurück in die App nach mehr als 2 Minuten: Die App prüft die Anmeldung und meldet sich bei Bedarf still neu an. Bisher merkte sie eine im Portal abgelaufene Sitzung erst, wenn ein Abruf scheiterte.
+- Konto entfernen und „Abmelden“ melden nicht mehr beim Schulportal ab (wie Kontowechsel seit 9567); das Konto wird vom Gerät entfernt.
+- Wurde das Passwort anderswo geändert, versucht die App die Neuanmeldung je Abruf nur noch einmal statt für jede Quelle – sonst drohte eine Sperre des Portals.
 - Kalender, Woche: Stunden mit Ausfall, Vertretung oder Raumänderung öffnen wieder den Tag mit der Änderung, nicht den Kurs.
 - Kalender, Tag: Info-Knopf an jeder Stunde mit Kurs öffnet Lehrkraft und Details.
 - Gerätewechsel: Das neue Gerät erinnert daran, die Schul-E-Mail neu zu verbinden (sie wird nicht übertragen).

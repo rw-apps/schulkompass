@@ -88,8 +88,11 @@ class Accounts extends _$Accounts {
     await db.deleteAccount(id);
     if (active?.localId == id) {
       // Fork (Entscheidung 11.12.26): ohne Abmelden – `logout=all` beendete
-      // womöglich dasselbe Konto auf anderen Handys der Familie. Abmelden
-      // auf Wunsch (AuthController.logout) meldet weiter ab.
+      // womöglich dasselbe Konto auf anderen Handys der Familie. Grenze:
+      // Auch „Abmelden“ in den Einstellungen und der Kontenliste führt hierher
+      // (removeAccountAndContinue); die App meldet damit nirgends mehr im
+      // Portal ab – „Abmelden“ heißt: vom Gerät entfernen. Die Sitzung läuft
+      // im Portal ab; ihr Cookie lag nur im Speicher.
       await ref
           .read(activeAccountProvider.notifier)
           .clear(skipDeauthenticate: true);

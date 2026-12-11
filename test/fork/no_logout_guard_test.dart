@@ -35,5 +35,6 @@ void main() {
     final start = s.indexOf('Future<void> remove(int id)');
     final end = s.indexOf('Future<void> setAccountType', start);
     expect(s.substring(start, end), contains('skipDeauthenticate: true'));
+    expect(s.substring(start, end), isNot(contains('deAuthenticate(')));
   });
 }

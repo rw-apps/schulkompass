@@ -531,8 +531,12 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
   ///
   /// Sonst, nach mehr als [resumeSessionCheckAfter] im Hintergrund: Vertretungen und
   /// Nachrichten neu holen – das prüft nebenbei die Anmeldung. Ist sie im
-  /// Portal abgelaufen, scheitert der Abruf, und fetchData (liblanis
-  /// applet_parser.dart) meldet einmal neu an und lädt erneut. Ursache
+  /// Portal abgelaufen, scheitert der Abruf (Vertretungsplan über
+  /// ForkSubstitutionsParser, substitutions_fix.dart – liblanis allein
+  /// lieferte einen leeren Plan; Nachrichten an jsonDecode des leeren
+  /// 302-Inhalts, liblanis conversations/parser.dart), und fetchData
+  /// (applet_parser.dart) meldet einmal neu an und lädt erneut. Konten ohne
+  /// beide Angebote prüft die Rückkehr nicht. Ursache
   /// (Entscheidung 11.12.26, Rückmeldung „Bild öffnete erst nach
   /// Neustart“): Friert Android die App im Hintergrund ein, läuft die
   /// Sitzungs-Erhaltung (90 s, session_guard.dart) nicht; meldet ein
@@ -738,16 +742,23 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       }
     }
     for (final (i, s) in sources.indexed) {
+      Object? refused;
       try {
+        final before = s.parser!.latestResponse;
         await s.parser!.fetchData(forceRefresh: force);
+        refused = loginRefusal(before, s.parser!.latestResponse);
       } catch (e) {
         if (e is WrongCredentialsException || e is LoginTimeoutException) {
-          if (settings != null) noteLoginResult(settings, password, e);
-          if (mounted) _failAll(sources.skip(i), e);
-          return;
+          refused = e;
+        } else {
+          s.fail(e);
+          _changed();
         }
-        s.fail(e);
-        _changed();
+      }
+      if (refused != null) {
+        if (settings != null) noteLoginResult(settings, password, refused);
+        if (mounted) _failAll(sources.skip(i), refused);
+        return;
       }
       if (!mounted) return;
     }
@@ -1288,4 +1299,25 @@ ResumeAction onResume({
     return ResumeAction.checkSession;
   }
   return ResumeAction.none;
+}
+
+/// Abgelehnte Neuanmeldung aus einem Abruf: fetchData (liblanis
+/// applet_parser.dart) wirft sie nicht, sondern meldet sie als Fehler-Antwort
+/// (latestResponse). null = keine, oder die Antwort ist nicht neu
+/// ([before] identisch – fetchData hat nichts geholt, ein alter Fehler zählt
+/// nicht ein zweites Mal).
+///
+/// Ursache (Prüfbefund 9568): Der Zweig in _run für WrongCredentials und
+/// LoginTimeout griff bei Abrufen nie. Mit der Anmeldeprüfung beim
+/// Zurückkehren in die App (onResume) hätte ein anderswo geändertes
+/// Passwort je Rückkehr und Konto zwei falsche Anmeldungen geschickt
+/// (Vertretungsplan, dann Nachrichten) – bis zur Sperre des Portals. Jetzt
+/// merkt sich login_guard.dart die Ablehnung und die übrigen Quellen
+/// entfallen.
+Object? loginRefusal(FetcherResponse? before, FetcherResponse? after) {
+  if (after == null || identical(before, after)) return null;
+  final e = after.error?.exception;
+  return e is WrongCredentialsException || e is LoginTimeoutException
+      ? e
+      : null;
 }

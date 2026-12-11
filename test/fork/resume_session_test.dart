@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/ui/live/live_data.dart';
+import 'package:liblanis/liblanis.dart';
 
 /// Zurück in die App (Entscheidung 11.12.26): nach längerer Pause die
 /// Anmeldung prüfen, damit eine im Portal abgelaufene Sitzung nicht bis zum
@@ -39,5 +40,50 @@ void main() {
       ResumeAction.none,
     );
     expect(at(lastAgo: const Duration(minutes: 5)), ResumeAction.none);
+  });
+
+  test('Grenzen: genau 2 Minuten nichts, Neuladen hat Vorrang', () {
+    expect(
+      at(
+        lastAgo: const Duration(minutes: 5),
+        awayFor: const Duration(minutes: 2),
+      ),
+      ResumeAction.none,
+    );
+    expect(
+      at(
+        lastAgo: const Duration(minutes: 11),
+        awayFor: const Duration(minutes: 11),
+      ),
+      ResumeAction.reload,
+    );
+  });
+
+  group('loginRefusal (Prüfbefund 9568)', () {
+    FetcherResponse<int> err(Object e) => FetcherResponse<int>(
+      status: FetcherStatus.error,
+      error: ExceptionWithStackTrace(
+        exception: e,
+        stackTrace: StackTrace.empty,
+      ),
+    );
+
+    test('abgelehntes Passwort und Sperre aus der Fehler-Antwort', () {
+      expect(
+        loginRefusal(null, err(WrongCredentialsException())),
+        isA<WrongCredentialsException>(),
+      );
+      expect(
+        loginRefusal(null, err(LoginTimeoutException('5'))),
+        isA<LoginTimeoutException>(),
+      );
+    });
+
+    test('andere Fehler und alte Antworten zählen nicht', () {
+      expect(loginRefusal(null, err(NetworkException())), isNull);
+      final old = err(WrongCredentialsException());
+      expect(loginRefusal(old, old), isNull);
+      expect(loginRefusal(null, null), isNull);
+    });
   });
 }

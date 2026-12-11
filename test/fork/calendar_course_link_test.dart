@@ -68,12 +68,13 @@ void main() {
 
   testWidgets('Tag: Info-Knopf nur bei Stunden mit Kurs, öffnet die Details '
       '(Entscheidung 11.12.26)', (t) async {
-    await pump(t);
+    final log = await pump(t);
     // Montag: nur Englisch (zwei Stunden, ein Block) hat einen Kurs.
     expect(find.byIcon(Icons.info_outline), findsOneWidget);
     await t.tap(find.byIcon(Icons.info_outline));
     await t.pumpAndSettle();
     expect(find.text('Lukas Mayer'), findsOneWidget);
+    expect(log, isEmpty);
   });
 
   testWidgets('Woche: Stunde öffnet den Kurs, ohne Kurs den Tag', (t) async {
