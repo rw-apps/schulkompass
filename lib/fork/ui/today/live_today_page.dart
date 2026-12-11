@@ -49,7 +49,7 @@ import '../nav.dart';
 import '../../mail/mail_access.dart' show mailGraphIn, mailStoreIn;
 import '../../mail/payment_request.dart' show paymentRevision;
 import '../messages/payments_route.dart';
-import '../courses/live_courses_page.dart' show courseOfSubject;
+import '../courses/live_courses_page.dart' show CourseOpener;
 
 /// Essen des Kindes in der App öffnen. Ohne Adresse
 /// geschieht nichts – die Oberfläche bietet dann „eintragen“ an.
@@ -446,6 +446,8 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
         }
         // Vor dem Wechsel in einen anderen Reiter das Kind der Karte wählen
         // (gemeinsame Kindwahl), damit dort gleich das richtige Kind steht.
+        // Kurse je Konto einmal je Aufbau aufbereiten (CourseOpener).
+        final openers = <int, CourseOpener>{};
         void select(ChildToday c) =>
             FamilyData.scopeOf(context)?.onSelect?.call(memberOf(c).accountId);
         final scope = FamilyData.scopeOf(context);
@@ -662,15 +664,14 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
                   widget.onOpenExams!();
                 },
           // Fach-Hinweis oder Arbeit: Kursseite des Fachs (Wunsch 11.12.26,
-          // live_courses_page.dart courseOfSubject); null = kein Kurs.
-          courseFor: (c, subject) {
+          // live_courses_page.dart CourseOpener); null = kein Kurs.
+          courseFor: (c, subject, {courseId}) {
             final m = memberOf(c);
-            final open = courseOfSubject(
+            final open = (openers[m.accountId] ??= CourseOpener(
               context,
               m.snapshot,
-              subject,
               member: m,
-            );
+            )).open(subject: subject, courseId: courseId);
             if (open == null) return null;
             return () {
               select(c);

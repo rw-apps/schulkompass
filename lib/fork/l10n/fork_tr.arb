@@ -95,6 +95,7 @@
   "nameUnknown": "Ad bilinmiyor",
   "teacherCode": "Kısaltma {code}",
   "noTeacherGiven": "Öğretmen belirtilmemiş.",
+  "lessonDetailsHint": "Ders ayrıntıları ve öğretmen",
   "tapToNameTeacher": "Ad girmek için dokunun. Ad yalnızca bu cihazda bu hesap için kaydedilir.",
   "nameFor": "{code} için ad",
   "teacherNameHint": "ör. Ayşe Hanım",

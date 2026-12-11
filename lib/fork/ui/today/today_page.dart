@@ -126,7 +126,7 @@ class TodayPage extends StatelessWidget {
 
   /// Kursseite des Fachs ([KidCard.courseFor]); auch für Arbeiten unter
   /// „Demnächst“.
-  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
+  final CourseFor? courseFor;
   final void Function(ChildToday child)? onOpenMessages;
   final VoidCallback? onOpenCalendar;
 
@@ -385,11 +385,10 @@ class KidCard extends StatelessWidget {
   /// „Arbeiten & Noten“ des Kindes (Arbeits-Hinweis, Rückmeldung 30.10.26).
   final void Function(ChildToday child)? onOpenExams;
 
-  /// Öffnen der Kursseite des Fachs [subject] (Wunsch 11.12.26: von einem
-  /// Fach-Hinweis „direkt zum Fach“); null = kein passender Kurs – dann
-  /// gilt der bisherige Weg (Tag, „Arbeiten & Noten“). Beim Aufbau
+  /// Öffnen der Kursseite des Fachs (Wunsch 11.12.26: von einem
+  /// Fach-Hinweis „direkt zum Fach“), siehe [CourseFor]. Beim Aufbau
   /// aufgelöst, damit nur antippbar ist, was auch etwas öffnet.
-  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
+  final CourseFor? courseFor;
   final void Function(ChildToday child)? onOpenMessages;
   final void Function(ChildToday child)? onOrderMeal;
 
@@ -488,6 +487,7 @@ class KidCard extends StatelessWidget {
               h.kind == HintKind.exam
                   ? examSubjectOf(t, h.title, kid.firstName)
                   : h.subject,
+              courseId: h.courseId,
             );
       return course ?? oldTap(h, day);
     }
@@ -1583,7 +1583,7 @@ class UpcomingList extends StatelessWidget {
   final void Function(ChildToday child)? onOpenExams;
 
   /// Arbeit antippen: Kursseite des Fachs ([KidCard.courseFor]).
-  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
+  final CourseFor? courseFor;
 
   @override
   Widget build(BuildContext context) {
@@ -1665,7 +1665,7 @@ class _UpcomingRow extends StatelessWidget {
 
   final WeekItem item;
   final FamilyToday data;
-  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
+  final CourseFor? courseFor;
   final void Function(ChildToday child)? onOpenExams;
 
   @override
@@ -1684,7 +1684,8 @@ class _UpcomingRow extends StatelessWidget {
         ? null
         : courseFor?.call(
                 owner,
-                examSubjectOf(t, item.title, owner.firstName),
+                item.subject ?? examSubjectOf(t, item.title, owner.firstName),
+                courseId: item.courseId,
               ) ??
               (exams == null ? null : () => exams(owner));
     final kind = switch (item.kind) {
@@ -1762,6 +1763,17 @@ class _UpcomingRow extends StatelessWidget {
           );
   }
 }
+
+/// Öffnen der Kursseite eines Fachs des Kindes [child]; null = kein
+/// passender Kurs – dann gilt der bisherige Weg (Tag, „Arbeiten & Noten“).
+/// [courseId]: Kurs einer Arbeit aus der Kursmappe (WeekItem.courseId,
+/// KidHint.courseId) – legt den Kurs fest, [subject] ist dann nur Ersatz.
+typedef CourseFor =
+    VoidCallback? Function(
+      ChildToday child,
+      String subject, {
+      String? courseId,
+    });
 
 /// Hinweise, die zu einem Fach gehören und zur Kursseite führen
 /// (KidCard.courseFor).

@@ -44,7 +44,12 @@ class KidHint {
     this.toMeal = false,
     this.cancelMeal = false,
     this.payment,
+    this.courseId,
   });
+
+  /// Arbeit aus der Kursmappe: Kurs-ID (WeekItem.courseId) für das Antippen
+  /// (KidCard.courseFor); sonst null.
+  final String? courseId;
 
   /// Früheste Zahlung der Zeile (Antippen öffnet die Übersicht,
   /// KidCard.onOpenPayments).
@@ -496,6 +501,7 @@ List<KidHint> kidHints(
         kind: HintKind.exam,
         title: e.title,
         subject: subject,
+        courseId: e.courseId,
         what: missed ? t.hintExamMissed : what,
         slot: examSlot(e.time),
         day: DateTime(e.day.year, e.day.month, e.day.day),

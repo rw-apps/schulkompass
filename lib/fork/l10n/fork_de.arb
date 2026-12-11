@@ -294,6 +294,7 @@
     }
   },
   "noTeacherGiven": "Keine Lehrkraft angegeben.",
+  "lessonDetailsHint": "Stunden-Details und Lehrkraft",
   "tapToNameTeacher": "Antippen, um einen Namen einzutragen. Er wird nur auf diesem Gerät für dieses Konto gespeichert.",
   "nameFor": "Name für {code}",
   "@nameFor": {

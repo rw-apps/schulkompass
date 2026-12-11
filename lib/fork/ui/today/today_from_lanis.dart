@@ -1116,6 +1116,8 @@ List<WeekItem> withCourseExams(
         kind: WeekKind.exam,
         childIndex: childIndex,
         time: e.detail,
+        subject: e.subject,
+        courseId: e.course,
       ),
   ];
 }

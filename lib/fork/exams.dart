@@ -34,9 +34,15 @@ class UpcomingExam {
     required this.kind,
     this.detail,
     this.fromCalendar = false,
+    this.course,
   });
 
   final DateTime day;
+
+  /// Kurs-ID aus der Kursmappe (ScanExam.course); null bei Kalender-Arbeiten.
+  /// Für das Antippen auf „Heute“ und im Kalender: Die Kursseite steht damit
+  /// fest, ohne das Fach aus dem Titel zu raten (Rückmeldung 11.12.26).
+  final String? course;
 
   /// „Mathematik“.
   final String subject;
@@ -57,6 +63,7 @@ class UpcomingExam {
     subject: e.subject,
     kind: e.kind,
     detail: e.hours,
+    course: e.course.isEmpty ? null : e.course,
   );
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
+import '../courses/live_courses_page.dart' show CourseOpener;
 import '../live/family.dart';
 import '../live/live_data.dart';
 import '../live/stale_notice.dart';
@@ -12,6 +13,7 @@ import '../today/today_from_lanis.dart'
         weekItemsFromCalendar,
         withCourseExams;
 import '../today/today_page.dart' show schoolWeek;
+import '../../exams.dart' show examFromCalendar;
 import 'lesson_times_dialog.dart';
 import 'plan_page.dart';
 
@@ -103,7 +105,24 @@ class LiveCalendarPage extends StatelessWidget {
               final d = a.$2.day.compareTo(b.$2.day);
               return d != 0 ? d : a.$1.compareTo(b.$1);
             });
+        // Kursseiten je Kind (Wunsch 11.12.26): Stunde in Tag und Woche,
+        // Arbeit in „Termine“. Ein CourseOpener je Konto und Aufbau, die
+        // Kurse werden erst beim ersten Treffer aufbereitet.
+        final openers = [
+          for (final (m, _) in shown)
+            CourseOpener(context, m.snapshot, member: m),
+        ];
         return PlanPage(
+          courseOfLesson: (i, l) =>
+              i < openers.length ? openers[i].open(lesson: l) : null,
+          courseOfEvent: (w) {
+            final i = w.childIndex;
+            if (i == null || i < 0 || i >= openers.length) return null;
+            return openers[i].open(
+              subject: w.subject ?? examFromCalendar(w).subject,
+              courseId: w.courseId,
+            );
+          },
           viewRequest: viewRequest,
           dayRequest: dayRequest,
           key: ValueKey(

@@ -50,7 +50,19 @@ class PlanPage extends StatefulWidget {
     this.dayRequest,
     this.freeDays = const {},
     this.notices = const [],
+    this.courseOfLesson,
+    this.courseOfEvent,
   });
+
+  /// Kursseite zur Stunde [lesson] des Kindes [kid] (Index in [plans]);
+  /// null = kein passender Kurs. Wunsch 11.12.26: In Tag und Woche öffnet
+  /// das Antippen einer Stunde direkt den Kurs. Ohne Kurs wie bisher: in Tag
+  /// die Stunden-Details, in Woche der Tag. Die Details (Lehrernamen
+  /// eintragen) bleiben in Tag über langes Drücken erreichbar.
+  final VoidCallback? Function(int kid, PlanLesson lesson)? courseOfLesson;
+
+  /// Kursseite zu einer Arbeit in „Termine“ (EventList.courseOf).
+  final VoidCallback? Function(WeekItem item)? courseOfEvent;
 
   /// Ansicht, die von außen verlangt wird (Heute → „Alle Termine“ setzt
   /// [PlanView.events]); die Seite übernimmt sie und setzt den Wert wieder
@@ -320,6 +332,14 @@ class _PlanPageState extends State<PlanPage> {
     widget.onNamesChanged?.call(_names);
   }
 
+  /// Kursseite zur Stunde des gezeigten Kindes (PlanPage.courseOfLesson).
+  VoidCallback? Function(PlanLesson lesson)? get _courseOf {
+    final f = widget.courseOfLesson;
+    if (f == null) return null;
+    final kid = _kid;
+    return (l) => f(kid, l);
+  }
+
   Future<void> _openLesson(PlanLesson lesson, String time) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -518,6 +538,7 @@ class _PlanPageState extends State<PlanPage> {
                     now: widget.now,
                     choice: _choice,
                     onOpenGroup: _openGroupSheet,
+                    courseOf: _courseOf,
                     onOpenDay: (d) => setState(() {
                       _day = d;
                       _view = PlanView.day;
@@ -562,6 +583,7 @@ class _PlanPageState extends State<PlanPage> {
                 (name: p.firstName, color: p.colorIndex),
             ],
             showKid: many && _eventsSel < 0,
+            courseOf: widget.courseOfEvent,
           ),
         ],
       );
@@ -607,6 +629,7 @@ class _PlanPageState extends State<PlanPage> {
             now: _day == _todayIndex ? widget.now : null,
             onOpenGroup: _openGroupSheet,
             onOpenLesson: _openLesson,
+            courseOf: _courseOf,
             onEditTimes: widget.onEditTimes == null
                 ? null
                 : () => widget.onEditTimes!(_kid),
@@ -887,10 +910,14 @@ class DayPlan extends StatelessWidget {
     required this.choice,
     required this.onOpenGroup,
     this.onOpenLesson,
+    this.courseOf,
     this.now,
     this.onEditTimes,
     this.freeLabel,
   });
+
+  /// Kursseite zur Stunde (PlanPage.courseOfLesson); null = kein Kurs.
+  final VoidCallback? Function(PlanLesson lesson)? courseOf;
 
   final KidPlan plan;
   final int day;
@@ -904,7 +931,8 @@ class DayPlan extends StatelessWidget {
   final GroupChoice choice;
   final ValueChanged<String> onOpenGroup;
 
-  /// Antippen einer Stunde: Details mit „Name eintragen“.
+  /// Antippen einer Stunde ohne Kurs bzw. langes Drücken: Details mit
+  /// „Name eintragen“.
   final void Function(PlanLesson lesson, String time)? onOpenLesson;
 
   /// Nur gesetzt, wenn [day] heute ist; dann „läuft“ und erledigt.
@@ -1000,6 +1028,7 @@ class DayPlan extends StatelessWidget {
             now: now,
             onOpenGroup: onOpenGroup,
             onOpenLesson: onOpenLesson,
+            courseOf: courseOf,
           ),
         ),
       );
@@ -1018,6 +1047,7 @@ class _DayRow extends StatelessWidget {
     required this.now,
     required this.onOpenGroup,
     this.onOpenLesson,
+    this.courseOf,
   });
 
   final KidPlan plan;
@@ -1025,6 +1055,7 @@ class _DayRow extends StatelessWidget {
   final DateTime? now;
   final ValueChanged<String> onOpenGroup;
   final void Function(PlanLesson lesson, String time)? onOpenLesson;
+  final VoidCallback? Function(PlanLesson lesson)? courseOf;
 
   @override
   Widget build(BuildContext context) {
@@ -1048,6 +1079,7 @@ class _DayRow extends StatelessWidget {
     String? second;
     Widget? trailing;
     VoidCallback? onTap;
+    VoidCallback? onLongPress;
     var strike = false;
 
     switch (block.content) {
@@ -1070,9 +1102,16 @@ class _DayRow extends StatelessWidget {
         title = x.subject;
         meta = x.room;
         teacher = plan.teacherFull(x.teacher);
-        if (onOpenLesson != null) {
-          onTap = () => onOpenLesson!(x, plan.timed ? '$start–$end' : label);
-        }
+        final open = onOpenLesson;
+        final details = open == null
+            ? null
+            : () => open(x, plan.timed ? '$start–$end' : label);
+        // Wunsch 11.12.26: Antippen öffnet den Kurs; die Details (Lehrkraft,
+        // Namen eintragen) dann über langes Drücken, ohne Kurs wie bisher
+        // beim Antippen.
+        final course = courseOf?.call(x);
+        onTap = course ?? details;
+        if (course != null) onLongPress = details;
         if (x.change == ChangeKind.cancelled) {
           bg = k.p.cancel.bg;
           ink = sub = k.p.cancel.ink;
@@ -1141,92 +1180,108 @@ class _DayRow extends StatelessWidget {
                   : BorderSide.none,
             ),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Sp.ml, Sp.m, Sp.s, Sp.m),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      title,
-                                      style: k
-                                          .planSubject(ink)
-                                          .copyWith(
-                                            decoration: strike
-                                                ? TextDecoration.lineThrough
-                                                : null,
-                                            decorationColor: ink,
-                                          ),
+            // Langes Drücken (Details, Lehrkraft) für TalkBack benannt
+            // (Prüfbefund 9565: sonst nur „doppeltippen und halten“).
+            child: Semantics(
+              onLongPressHint: onLongPress == null
+                  ? null
+                  : context.t.lessonDetailsHint,
+              child: InkWell(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Sp.ml,
+                        Sp.m,
+                        Sp.s,
+                        Sp.m,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.baseline,
+                                  textBaseline: TextBaseline.alphabetic,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        title,
+                                        style: k
+                                            .planSubject(ink)
+                                            .copyWith(
+                                              decoration: strike
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                              decorationColor: ink,
+                                            ),
+                                      ),
                                     ),
-                                  ),
-                                  // Bei offener Wahl steht rechts „Wählen“;
-                                  // die Stunde zusätzlich drückte den Titel
-                                  // zusammen („Textil · 4 Gruppen1. Block“).
-                                  if (block.content is! ResolvedOpen) ...[
-                                    Text(
-                                      running ? context.t.lessonRunning : label,
-                                      style: k.planMeta(sub),
-                                    ),
-                                    const SizedBox(width: Sp.xs),
-                                  ],
-                                ],
-                              ),
-                              // Raum unauffällig, Lehrkraft kräftig („mehr
-                              // Kontur“, Rückmeldung 16.10.26).
-                              if ((meta ?? '').isNotEmpty || teacher != null)
-                                Text.rich(
-                                  TextSpan(
-                                    children: [
-                                      if ((meta ?? '').isNotEmpty)
-                                        TextSpan(
-                                          text: meta,
-                                          style: k.planMeta(sub),
-                                        ),
-                                      if ((meta ?? '').isNotEmpty &&
-                                          teacher != null)
-                                        TextSpan(
-                                          text: ' · ',
-                                          style: k.planMeta(sub),
-                                        ),
-                                      if (teacher != null)
-                                        TextSpan(
-                                          text: teacher,
-                                          style: k.planTeacher(ink),
-                                        ),
+                                    // Bei offener Wahl steht rechts „Wählen“;
+                                    // die Stunde zusätzlich drückte den Titel
+                                    // zusammen („Textil · 4 Gruppen1. Block“).
+                                    if (block.content is! ResolvedOpen) ...[
+                                      Text(
+                                        running
+                                            ? context.t.lessonRunning
+                                            : label,
+                                        style: k.planMeta(sub),
+                                      ),
+                                      const SizedBox(width: Sp.xs),
                                     ],
-                                  ),
+                                  ],
                                 ),
-                              if (second != null)
-                                Text(second, style: k.planMeta(ink)),
-                            ],
+                                // Raum unauffällig, Lehrkraft kräftig („mehr
+                                // Kontur“, Rückmeldung 16.10.26).
+                                if ((meta ?? '').isNotEmpty || teacher != null)
+                                  Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        if ((meta ?? '').isNotEmpty)
+                                          TextSpan(
+                                            text: meta,
+                                            style: k.planMeta(sub),
+                                          ),
+                                        if ((meta ?? '').isNotEmpty &&
+                                            teacher != null)
+                                          TextSpan(
+                                            text: ' · ',
+                                            style: k.planMeta(sub),
+                                          ),
+                                        if (teacher != null)
+                                          TextSpan(
+                                            text: teacher,
+                                            style: k.planTeacher(ink),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                if (second != null)
+                                  Text(second, style: k.planMeta(ink)),
+                              ],
+                            ),
                           ),
-                        ),
-                        ?trailing,
-                      ],
-                    ),
-                  ),
-                  if (progress != null)
-                    SizedBox(
-                      height: Sz.progress,
-                      child: FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: progress.clamp(0, 1),
-                        child: ColoredBox(color: k.p.muted),
+                          ?trailing,
+                        ],
                       ),
                     ),
-                ],
+                    if (progress != null)
+                      SizedBox(
+                        height: Sz.progress,
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: progress.clamp(0, 1),
+                          child: ColoredBox(color: k.p.muted),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1276,10 +1331,15 @@ class WeekGrid extends StatelessWidget {
     required this.choice,
     required this.onOpenGroup,
     required this.onOpenDay,
+    this.courseOf,
   });
 
   final KidPlan plan;
   final List<DateTime> week;
+
+  /// Kursseite zur Stunde (PlanPage.courseOfLesson); ohne Kurs öffnet die
+  /// Zelle wie bisher den Tag ([onOpenDay], auch über den Wochentag oben).
+  final VoidCallback? Function(PlanLesson lesson)? courseOf;
   final int? today;
   final DateTime now;
   final GroupChoice choice;
@@ -1471,6 +1531,7 @@ class WeekGrid extends StatelessWidget {
                 now: now,
                 onOpenGroup: onOpenGroup,
                 onOpenDay: () => onOpenDay(d),
+                courseOf: courseOf,
               ),
             ),
         if (nowY != null)
@@ -1542,6 +1603,7 @@ class _GridCell extends StatelessWidget {
     required this.now,
     required this.onOpenGroup,
     required this.onOpenDay,
+    this.courseOf,
   });
 
   final KidPlan plan;
@@ -1550,6 +1612,7 @@ class _GridCell extends StatelessWidget {
   final DateTime now;
   final ValueChanged<String> onOpenGroup;
   final VoidCallback onOpenDay;
+  final VoidCallback? Function(PlanLesson lesson)? courseOf;
 
   @override
   Widget build(BuildContext context) {
@@ -1589,6 +1652,8 @@ class _GridCell extends StatelessWidget {
         onTap = () => onOpenGroup(o.short);
       case ResolvedLesson r:
         final x = r.lesson;
+        // Wunsch 11.12.26: Stunde antippen öffnet den Kurs, ohne Kurs den Tag.
+        onTap = courseOf?.call(x) ?? onOpenDay;
         // Schlicht ohne Fachfarbe (Abnahme 21.10.26, Variante A): Farbe
         // tragen nur Ausfall, Vertretung und offene Wahl. Ursache: Mit den
         // Fachfarben fielen Signalfarben im Raster kaum auf. Ein Fachstreifen

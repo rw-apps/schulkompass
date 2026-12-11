@@ -147,6 +147,9 @@ void main() {
     );
     expect(wide.last.time, '3., 4. Std. (90 Min.)');
     expect(wide.last.childIndex, 1);
+    // Antippen (Rückmeldung 11.12.26): Fach und Kurs der Kursmappe.
+    expect(wide.last.subject, 'Mathematik');
+    expect(wide.last.courseId, 'm');
     // Ohne Kursmappe: Kalender-Arbeit bereinigt (ohne Klassenangabe).
     expect(
       [for (final x in withCourseExams(cal, null, _now)) x.title],

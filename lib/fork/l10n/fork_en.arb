@@ -95,6 +95,7 @@
   "nameUnknown": "Name unknown",
   "teacherCode": "Code {code}",
   "noTeacherGiven": "No teacher given.",
+  "lessonDetailsHint": "Lesson details and teacher",
   "tapToNameTeacher": "Tap to enter a name. It is only saved on this device for this account.",
   "nameFor": "Name for {code}",
   "teacherNameHint": "e.g. Ms Smith",

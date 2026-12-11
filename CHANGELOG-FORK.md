@@ -1,5 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9565** – Vom Kalender direkt zum Fach
+
+- Heute: Arbeiten unter „Demnächst“ öffnen jetzt zuverlässig die Kursseite. Ursache: Gab es zwei Kurse mit gleichem Namen, fand die App für das ganze Konto keinen Kurs; Arbeiten mit Stufe oder Kursart im Titel („Q2 Deutsch LK“) passten ebenfalls nicht. Arbeiten aus der Kursmappe kennen ihren Kurs jetzt direkt.
+- Kalender, Tag: Eine Stunde antippen öffnet die Kursseite. Lehrkraft und „Name eintragen“ gibt es weiterhin über langes Drücken.
+- Kalender, Woche: Eine Stunde antippen öffnet die Kursseite; der Tag öffnet sich über den Wochentag oben.
+- Kalender, Termine: Arbeiten lassen sich antippen und öffnen das Fach.
+- Ohne passenden Kurs (etwa eine AG) bleibt alles wie bisher.
+
 **4.1.0+9564** – Vom Hinweis direkt zum Fach
 
 - Heute: Ein Hinweis zu einem Fach (Arbeit, Ausfall, Vertretung, Raum) öffnet die Kursseite dieses Fachs. Gibt es keinen passenden Kurs (etwa eine AG), öffnet er wie bisher den Tag bzw. „Arbeiten & Noten“.

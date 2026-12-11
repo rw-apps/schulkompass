@@ -26,6 +26,7 @@ class CourseItem {
     this.entry,
     String? subject,
     this.inShownPlan = true,
+    this.planShort,
   }) : subject = subject ?? title;
 
   /// Kopie mit anderem Erledigt-Stand (Protokoll der App, homework_ledger).
@@ -47,7 +48,14 @@ class CourseItem {
     entry: entry,
     subject: subject,
     inShownPlan: inShownPlan,
+    planShort: planShort,
   );
+
+  /// Kürzel des Kurses im angezeigten Stundenplan (PlanLesson.short,
+  /// courseShortIn); null = nicht im Plan oder kein Plan. Für das Antippen
+  /// einer Stunde im Kalender (Wunsch 11.12.26): Kürzel und Lehrkraft legen
+  /// den Kurs fest, auch wenn zwei Kurse dasselbe Fach haben.
+  final String? planShort;
 
   /// Neuester Eintrag (CurrentEntry.entryID) – Schlüssel der Hausaufgabe.
   final String? entry;
@@ -193,6 +201,7 @@ List<CourseItem> courseItemsFrom(
       teacherCodes: codes,
       subject: subject,
       inShownPlan: mine,
+      planShort: short,
       planOrder: short == null ? null : slots[short],
       extra:
           plan != null && isExtraOffer(plain, inPlan: !mine || short != null),
@@ -234,36 +243,79 @@ String? _blank(String? s) {
 String courseUrl(String id, {required bool firstHalf}) =>
     'meinunterricht.php?a=sus_view&id=$id${firstHalf ? '&halb=1' : ''}';
 
-/// Kurs zum Fach [subject] eines Hinweises auf „Heute“ (Wunsch 11.12.26:
-/// „direkt zum Fach“); null = keiner passt.
+/// Kurse, unter denen „Heute“ und der Kalender nach Stunde oder Fach einen
+/// Kurs suchen dürfen (CourseOpener, live_courses_page.dart); null = keine
+/// sichere Zuordnung.
+///
+/// Im Elternkonto mit mehreren Kindern ([kids]) nur Kurse des Kindes, dessen
+/// Plan die App zeigt (inShownPlan). Sind die Kinder noch unbekannt
+/// (Kaltstart, [kids] leer) und gehören die Kurse mehreren Kindern (Kurs-ID
+/// mit „&p=“, kidOfCourseId), null – sonst könnte der Kurs eines
+/// Geschwisters aufgehen (Prüfbefund 9564). Ursache der engeren Prüfung
+/// (Rückmeldung 11.12.26): Vorher galt jeder Kurs mit Titel ungleich Fach
+/// als Kindvorsatz – auch zwei gleichnamige Kurse im Schülerkonto (Titel
+/// dann der volle Name, courseItemsFrom); dann öffnete nirgends ein Kurs.
+List<CourseItem>? matchableCourses(
+  List<CourseItem> raw,
+  List<ChildLessons> kids,
+) {
+  final owners = {for (final c in raw) ?kidOfCourseId(c.id)};
+  if (kids.isEmpty && owners.length > 1) return null;
+  return kids.length > 1
+      ? [
+          for (final c in raw)
+            if (c.inShownPlan) c,
+        ]
+      : raw;
+}
+
+/// Kurs zum Fach [subject] einer Arbeit oder eines Hinweises (Wunsch
+/// 11.12.26: „direkt zum Fach“); null = keiner passt.
 ///
 /// Rangfolge (Prüfbefund 9564: vorher gewann bei mehreren Treffern der Kurs
 /// mit dem neuesten Eintrag, „Sport“ öffnete so „Sport AG“):
-/// 1. gleicher Name, auch über Kürzel oder Kurzform (subjectLongName:
+/// 4. gleicher Name, auch über Kürzel oder Kurzform (subjectLongName:
 ///    „M“, „Mathe“ → „Mathematik“);
-/// 2. Kursname beginnt mit dem Fach („Mathematik“ für „Mathe“);
-/// 3. sonst eine Zuordnung nach sameSubject (exams.dart), nur für Kurse im
-///    Stundenplan (planOrder) – etwa „Englisch“ für „Englisch LK“.
+/// 3. Kursname steht als ganze Wörter im Fach („Deutsch“ in „Q2 Deutsch
+///    LK“, Kalendertitel mit Stufe und Kursart); bei mehreren gewinnt der
+///    längere Name („Englisch bilingual“ vor „Englisch“). Ursache
+///    (Rückmeldung 11.12.26): Solche Titel trafen bisher nur Kurse aus dem
+///    Stundenplan, ohne Plan gar keinen; „Demnächst“ öffnete keine Kursseite;
+/// 2. Kursname ist die Langform des Fachs („Mathematik“ für „Mathe“): Er
+///    beginnt mit dem Fach, und direkt danach folgt ein Buchstabe. Nach
+///    einer Wortgrenze zählt es nicht – „Sport AG“ ist nicht „Sport“
+///    (Prüfbefund 9565); bei mehreren gewinnt der kürzere Name;
+/// 1. sonst eine Zuordnung nach sameSubject (exams.dart), nur für Kurse im
+///    Stundenplan (planOrder).
 /// Innerhalb einer Stufe zuerst Kurse aus dem Plan, sonst die Reihenfolge
-/// von [courses]. Grenze: Stufe 3 kann bei einem Fach, das selbst keinen
-/// Kurs hat („Deutsch als Zweitsprache“), den Kurs „Deutsch“ treffen.
+/// von [courses]. Grenze: Stufe 3 trifft für ein Fach ohne eigenen Kurs
+/// („Deutsch als Zweitsprache“) den Kurs „Deutsch“.
 CourseItem? pickCourseForSubject(Iterable<CourseItem> courses, String subject) {
   final name = subject.trim();
   if (name.isEmpty) return null;
-  String norm(String s) => s.trim().toLowerCase();
-  final want = norm(name);
+  final want = _norm(name);
+  final wantWords = _words(name);
   final long = subjectLongName(name);
-  final wantLong = long == null ? null : norm(long);
+  final wantLong = long == null ? null : _norm(long);
   final probe = UpcomingExam(day: DateTime(0), subject: name, kind: '');
   int tier(CourseItem c) {
-    final have = norm(c.subject);
+    final have = _norm(c.subject);
     final haveLong = subjectLongName(c.subject);
     if (have == want ||
         (wantLong != null && have == wantLong) ||
-        (haveLong != null && norm(haveLong) == want)) {
+        (haveLong != null && _norm(haveLong) == want)) {
+      return 4;
+    }
+    final haveWords = _words(c.subject);
+    if (haveWords.trim().length >= 4 && wantWords.contains(haveWords)) {
       return 3;
     }
-    if (want.length >= 4 && have.startsWith(want)) return 2;
+    if (want.length >= 4 &&
+        have.length > want.length &&
+        have.startsWith(want) &&
+        _letter.hasMatch(have[want.length])) {
+      return 2;
+    }
     if (c.planOrder != null && sameSubject(c.subject, probe)) return 1;
     return 0;
   }
@@ -273,13 +325,73 @@ CourseItem? pickCourseForSubject(Iterable<CourseItem> courses, String subject) {
   for (final c in courses) {
     final r = tier(c);
     if (r == 0) continue;
-    final better =
-        r > bestTier ||
-        (r == bestTier && best!.planOrder == null && c.planOrder != null);
+    final b = best;
+    var better = b == null || r > bestTier;
+    if (!better && r == bestTier) {
+      final bPlan = b.planOrder != null;
+      final cPlan = c.planOrder != null;
+      if (bPlan != cPlan) {
+        better = cPlan;
+      } else if (r == 3) {
+        better = c.subject.length > b.subject.length;
+      } else if (r == 2) {
+        better = c.subject.length < b.subject.length;
+      }
+    }
     if (better) {
       best = c;
       bestTier = r;
     }
   }
   return best;
+}
+
+String _norm(String s) => s.trim().toLowerCase();
+
+final _letter = RegExp(r'[a-zäöüß]');
+final _nonWord = RegExp(r'[^a-zäöüß0-9]+');
+
+/// „Q2 Deutsch-LK“ → „ q2 deutsch lk “: ganze Wörter mit Leerzeichen
+/// außen, damit `contains` nur ganze Wortfolgen trifft.
+String _words(String s) =>
+    ' ${_norm(s).split(_nonWord).where((w) => w.isNotEmpty).join(' ')} ';
+
+/// Kurs zu einer Stunde im Kalender (Wunsch 11.12.26: Tag und Woche
+/// antippen öffnet die Kursseite); null = keiner passt.
+///
+/// Zuerst das Plankürzel des Kurses (CourseItem.planShort, dieselbe
+/// Zuordnung wie Fachfarbe und „Als Nächstes“), dann lessonBelongsTo, sonst
+/// das Fach wie bei einer Arbeit ([pickCourseForSubject]). Bei mehreren
+/// Treffern gewinnt der Kurs mit einer Lehrkraft der Stunde, dann der mit
+/// dem Fach der Stunde als Namen, dann einer, der kein weiteres Angebot ist
+/// (extra). Ursache (Prüfbefund 9565): Unterrichtet dieselbe Lehrkraft
+/// „Sport“ und „Sport AG“, bekamen beide über lessonBelongsTo dasselbe
+/// Kürzel, und die AG stand vorn. Grenze: Bei einer Vertretung durch eine
+/// fremde Lehrkraft entscheidet allein das Kürzel.
+CourseItem? pickCourseForLesson(Iterable<CourseItem> courses, PlanLesson l) {
+  final codes = KidPlan.kuerzelOf(l.teacher).toSet();
+  final named = pickCourseForSubject(courses, l.subject);
+  CourseItem? best;
+  var bestScore = 0;
+  for (final c in courses) {
+    final base = c.planShort != null && c.planShort == l.short
+        ? 4
+        : lessonBelongsTo(l, c.subject, c.teacherCodes.toSet())
+        ? 2
+        : 0;
+    if (base == 0) continue;
+    final score = base + (c.teacherCodes.any(codes.contains) ? 1 : 0);
+    final b = best;
+    final better =
+        b == null ||
+        score > bestScore ||
+        (score == bestScore &&
+            (identical(c, named) && !identical(b, named) ||
+                (!identical(b, named) && b.extra && !c.extra)));
+    if (better) {
+      best = c;
+      bestScore = score;
+    }
+  }
+  return best ?? named;
 }

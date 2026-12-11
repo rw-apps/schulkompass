@@ -229,11 +229,21 @@ class WeekItem {
     this.time,
     this.until,
     this.place,
+    this.subject,
+    this.courseId,
   });
 
   final DateTime day;
   final String title;
   final WeekKind kind;
+
+  /// Nur Arbeiten (withCourseExams): Fach ohne Art („Mathematik“) und, aus
+  /// der Kursmappe, die Kurs-ID. Antippen öffnet damit die Kursseite
+  /// (CourseOpener). Ursache (Rückmeldung 11.12.26): „Demnächst“ riet das
+  /// Fach aus dem Titel; bei Kursen mit gleichem Namen oder Titeln wie
+  /// „Q2 Deutsch LK“ fand es keinen Kurs. null = aus dem Titel ermitteln.
+  final String? subject;
+  final String? courseId;
 
   /// Letzter Tag bei mehrtägigen Terminen (Ferien), sonst null.
   final DateTime? until;

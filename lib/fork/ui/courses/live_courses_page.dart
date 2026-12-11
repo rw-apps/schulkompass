@@ -610,50 +610,87 @@ fo.DownloadableFile lessonFile(FileInfo f) => fo.DownloadableFile(
   url: fixedLessonFileUrl(f.url, f.name),
 );
 
-/// Kursseite des Fachs [subject] im Konto [s] öffnen – für Fach-Hinweise und
-/// Arbeiten auf „Heute“ (Wunsch 11.12.26: „direkt zum Fach“). Zuordnung:
-/// courses_model.dart pickCourseForSubject. Im Elternkonto mit mehreren
-/// Kindern nur Kurse des Kindes, dessen Plan die Karte zeigt (inShownPlan);
-/// sind die Kinder noch unbekannt (Kaltstart, s.kids leer) und tragen
-/// Kursnamen einen Kindvorsatz, null – sonst könnte der Kurs eines
-/// Geschwisters aufgehen (Prüfbefund 9564). Ebenso null ohne „Mein
-/// Unterricht“ oder solange die Kurse nicht geladen sind; „Heute“ nimmt
-/// dann den bisherigen Weg.
-VoidCallback? courseOfSubject(
-  BuildContext context,
-  LiveSnapshot s,
-  String subject, {
-  FamilyMember? member,
-}) {
-  if (subject.trim().isEmpty || !s.offers('meinunterricht.php')) return null;
-  final lessons = s.lessons.content;
-  if (lessons == null) return null;
-  final live = s.offers('stundenplan.php') && s.timetable.content != null
-      ? livePlanOf(s)
+/// Öffnet Kursseiten des Kontos [s] – für Fach-Hinweise und Arbeiten auf
+/// „Heute“ sowie Stunden und Arbeiten im Kalender (Wunsch 11.12.26: „direkt
+/// zum Fach“). Die Kurse werden beim ersten [open] einmal aufbereitet, nicht
+/// je Zeile (das Wochenraster fragt bis zu 50 Stunden).
+class CourseOpener {
+  CourseOpener(this._context, this._s, {FamilyMember? member})
+    : _member = member;
+
+  final BuildContext _context;
+  final LiveSnapshot _s;
+  final FamilyMember? _member;
+
+  late final ({KidPlan plan, GroupChoice auto})? _live =
+      _s.offers('stundenplan.php') && _s.timetable.content != null
+      ? livePlanOf(_s)
       : null;
-  final raw = courseItemsFrom(
-    lessons,
-    ownNames: s.ownNames,
-    plan: live?.plan,
-    kids: s.kids,
-  );
-  if (s.kids.isEmpty && raw.any((c) => c.title != c.subject)) return null;
-  final mine = s.kids.length > 1
-      ? [
-          for (final c in raw)
-            if (c.inShownPlan) c,
-        ]
-      : raw;
-  final course = pickCourseForSubject(mine, subject);
-  if (course == null) return null;
-  return () => pushInTab<void>(
-    context,
-    (_) => Consumer(
-      builder: (c, r, _) => liveCourseDetail(c, r, s, course, live, raw),
-    ),
-    kidChips: true,
-    member: member,
-  );
+
+  late final List<CourseItem>? _raw = () {
+    if (!_s.offers('meinunterricht.php')) return null;
+    final lessons = _s.lessons.content;
+    if (lessons == null) return null;
+    return courseItemsFrom(
+      lessons,
+      ownNames: _s.ownNames,
+      plan: _live?.plan,
+      kids: _s.kids,
+    );
+  }();
+
+  /// Kurse für die Zuordnung nach Stunde oder Fach (matchableCourses).
+  late final List<CourseItem>? _mine = () {
+    final raw = _raw;
+    return raw == null ? null : matchableCourses(raw, _s.kids);
+  }();
+
+  /// Zuordnung in dieser Reihenfolge: [courseId] (Arbeit aus der
+  /// Kursmappe, steht fest), [lesson] (Stunde im Kalender,
+  /// pickCourseForLesson), sonst [subject] (pickCourseForSubject). null =
+  /// kein Kurs, ohne „Mein Unterricht“ oder solange die Kurse nicht geladen
+  /// sind; der Aufrufer nimmt dann den bisherigen Weg.
+  VoidCallback? open({
+    String subject = '',
+    String? courseId,
+    PlanLesson? lesson,
+  }) {
+    final raw = _raw;
+    if (raw == null) return null;
+    CourseItem? course;
+    if (courseId != null && courseId.isNotEmpty) {
+      for (final c in raw) {
+        if (c.id == courseId) {
+          course = c;
+          break;
+        }
+      }
+    }
+    final mine = _mine;
+    if (course == null && mine != null) {
+      course = lesson != null
+          ? pickCourseForLesson(mine, lesson)
+          : subject.trim().isEmpty
+          ? null
+          : pickCourseForSubject(mine, subject);
+    }
+    if (course == null) return null;
+    final found = course;
+    final live = _live;
+    // Der Context gehört der Seite, die die Tipp-Ziele baut (LiveGate bzw.
+    // State); ist sie abgehängt, gibt es nichts mehr zu öffnen.
+    return () {
+      if (!_context.mounted) return;
+      pushInTab<void>(
+        _context,
+        (_) => Consumer(
+          builder: (c, r, _) => liveCourseDetail(c, r, _s, found, live, raw),
+        ),
+        kidChips: true,
+        member: _member,
+      );
+    };
+  }
 }
 
 /// Kurse des Kontos [s], in denen die Lehrkraft [kuerzel] unterrichtet,

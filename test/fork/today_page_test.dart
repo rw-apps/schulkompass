@@ -269,6 +269,7 @@ void main() {
     required bool found,
     List<ChildToday>? kids,
     int? examKid = 0,
+    List<WeekItem> extra = const [],
   }) {
     final now = DateTime(2026, 12, 9, 10);
     ChildToday kid(String name, int color) => ChildToday(
@@ -294,8 +295,12 @@ void main() {
       locale: const Locale('de'),
       home: Scaffold(
         body: TodayPage(
-          courseFor: (c, subject) =>
-              found ? () => log.add('kurs ${c.firstName}:$subject') : null,
+          courseFor: (c, subject, {courseId}) => found
+              ? () => log.add(
+                  'kurs ${c.firstName}:$subject'
+                  '${courseId == null ? '' : '#$courseId'}',
+                )
+              : null,
           onOpenDay: (c, day) => log.add('tag ${c.firstName}'),
           onOpenExams: (c) => log.add('arbeiten ${c.firstName}'),
           data: FamilyToday(
@@ -307,6 +312,7 @@ void main() {
                 kind: WeekKind.exam,
                 childIndex: examKid,
               ),
+              ...extra,
             ],
             kids: kids ?? [kid('Lena', 0)],
           ),
@@ -325,6 +331,31 @@ void main() {
     await t.tap(find.textContaining('Deutsch', findRichText: true).first);
     await t.tap(find.text('Englisch: Arbeit'));
     expect(log, ['kurs Lena:Deutsch', 'kurs Lena:Englisch']);
+  });
+
+  testWidgets('Arbeit aus der Kursmappe: Fach und Kurs-ID statt Titel '
+      '(Rückmeldung 11.12.26)', (t) async {
+    final log = <String>[];
+    await _pixel(t);
+    await t.pumpWidget(
+      todayWith(
+        log: log,
+        found: true,
+        extra: [
+          WeekItem(
+            day: DateTime(2026, 12, 16),
+            title: 'Q2 Physik LK: Klausur',
+            kind: WeekKind.exam,
+            childIndex: 0,
+            subject: 'Physik',
+            courseId: 'k42',
+          ),
+        ],
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Q2 Physik LK: Klausur'));
+    expect(log, ['kurs Lena:Physik#k42']);
   });
 
   testWidgets('ohne passenden Kurs: Tag bzw. Arbeiten & Noten', (t) async {

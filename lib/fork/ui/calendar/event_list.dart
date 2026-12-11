@@ -35,9 +35,15 @@ class EventList extends StatelessWidget {
     this.kidColor = 0,
     this.kids = const [],
     this.showKid = false,
+    this.courseOf,
   });
 
   final List<WeekItem> items;
+
+  /// Kursseite zu einer Arbeit (Wunsch 11.12.26: auch in „Termine“ direkt
+  /// zum Fach); null = Zeile nicht antippbar wie bisher. Andere Termine
+  /// haben kein Fach und bleiben ohne Antippen.
+  final VoidCallback? Function(WeekItem item)? courseOf;
   final DateTime now;
 
   /// Farbplatz des Kindes (KitPalette.kids) für normale Termine ohne
@@ -93,6 +99,7 @@ class EventList extends StatelessWidget {
             kid: _kidOf(it),
             fallbackColor: kidColor,
             showKid: showKid,
+            onTap: it.kind == WeekKind.exam ? courseOf?.call(it) : null,
           ),
         ),
       );
@@ -116,10 +123,12 @@ class _EventRow extends StatelessWidget {
     required this.kid,
     required this.fallbackColor,
     required this.showKid,
+    this.onTap,
   });
 
   final WeekItem item;
   final DateTime now;
+  final VoidCallback? onTap;
   final ({String name, int color})? kid;
   final int fallbackColor;
   final bool showKid;
@@ -142,74 +151,90 @@ class _EventRow extends StatelessWidget {
       if (until != null) t.barUntil(formatDate(t, t.dateShort, until)),
       ?item.place,
     ].join(' · ');
-    return Container(
-      decoration: BoxDecoration(
-        color: k.p.card,
-        borderRadius: BorderRadius.circular(Rad.row),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: Sp.xs, color: accent),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Sp.m, Sp.m, 0, Sp.m),
-              // Einzeilig, notfalls kleiner: „ganztags“ brach in der schmalen
-              // Spalte als „ganzta/gs“ um (Bildschirmfoto 18.10.26).
-              child: SizedBox(
-                width: Sz.slotColumn,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.topLeft,
-                  child: Text(
-                    item.time ?? t.allDay,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: item.time == null ? k.timeEnd : k.timeStart,
-                  ),
+    // Antippbar: Material statt Container, damit die Tipp-Rückmeldung auf
+    // der Kartenfarbe zu sehen ist (wie „Demnächst“, Prüfbefund 9564).
+    final row = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(width: Sp.xs, color: accent),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Sp.m, Sp.m, 0, Sp.m),
+            // Einzeilig, notfalls kleiner: „ganztags“ brach in der schmalen
+            // Spalte als „ganzta/gs“ um (Bildschirmfoto 18.10.26).
+            child: SizedBox(
+              width: Sz.slotColumn,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topLeft,
+                child: Text(
+                  item.time ?? t.allDay,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: item.time == null ? k.timeEnd : k.timeStart,
                 ),
               ),
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(Sp.s, Sp.m, Sp.m, Sp.m),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.title, style: k.planSubject(k.p.ink)),
-                    if (meta.isNotEmpty)
-                      Text(meta, style: k.planMeta(k.p.muted)),
-                    if (showKid && kid != null && kidInk != null) ...[
-                      const SizedBox(height: Sp.xxs),
-                      Row(
-                        children: [
-                          Container(
-                            width: Sz.dot,
-                            height: Sz.dot,
-                            decoration: BoxDecoration(
-                              color: kidInk,
-                              shape: BoxShape.circle,
-                            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Sp.s, Sp.m, Sp.m, Sp.m),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.title, style: k.planSubject(k.p.ink)),
+                  if (meta.isNotEmpty) Text(meta, style: k.planMeta(k.p.muted)),
+                  if (showKid && kid != null && kidInk != null) ...[
+                    const SizedBox(height: Sp.xxs),
+                    Row(
+                      children: [
+                        Container(
+                          width: Sz.dot,
+                          height: Sz.dot,
+                          decoration: BoxDecoration(
+                            color: kidInk,
+                            shape: BoxShape.circle,
                           ),
-                          const SizedBox(width: Sp.xs + Sp.xxs),
-                          Flexible(
-                            child: Text(
-                              kid!.name,
-                              style: k.tileKid(kidInk),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                        ),
+                        const SizedBox(width: Sp.xs + Sp.xxs),
+                        Flexible(
+                          child: Text(
+                            kid!.name,
+                            style: k.tileKid(kidInk),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ],
+                ],
+              ),
+            ),
+          ),
+          if (onTap != null)
+            Padding(
+              padding: const EdgeInsets.only(right: Sp.s),
+              child: Center(
+                child: Icon(
+                  Icons.chevron_right,
+                  size: Sz.icon,
+                  color: k.p.muted,
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
+    );
+    return Material(
+      color: k.p.card,
+      borderRadius: BorderRadius.circular(Rad.row),
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null
+          ? row
+          : Semantics(
+              button: true,
+              child: InkWell(onTap: onTap, child: row),
+            ),
     );
   }
 }
