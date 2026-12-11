@@ -85,7 +85,14 @@ class _MailTestPageState extends ConsumerState<MailTestPage> {
       _connected = null;
     });
     try {
-      final a = await connectMailbox(ref, m.accountId);
+      // Eine Adresse je Konto (MailStore.takesPayments): Mit Adresse nur
+      // dieselbe neu anmelden, keine zweite anhängen (Prüfbefund 9563).
+      final own = mailStoreOf(ref).of(m.accountId);
+      final a = await connectMailbox(
+        ref,
+        m.accountId,
+        expect: own.isEmpty ? null : own.first.address,
+      );
       if (!mounted) return;
       setState(() {
         _cancelled = a == null;

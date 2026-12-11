@@ -44,14 +44,12 @@ class MailAccount {
   /// „Neu anmelden“.
   final bool needsLogin;
 
-  /// Nur aus Schülerkonten verbunden (Schuladresse des Kindes, Entwurf
-  /// 08.12.26): keine Zahlungsaufforderungen daraus ([MailStore.takesPayments]).
-  /// Ursache: Zahlungen schickt die Schule an Eltern; die Übersicht
-  /// „Zahlungen“ soll nicht aus dem Postfach des Kindes gefüllt werden.
-  /// Grenze: Erst ab 9546 gesetzt – eine vorher aus einem Schülerkonto
-  /// verbundene Adresse gilt bis zum Neu-Verbinden als Elternadresse; teilen
-  /// sich Eltern- und Schülerkonto eine Adresse und trennt das Elternkonto,
-  /// bleibt sie Elternadresse.
+  /// Nur aus Schülerkonten verbunden (Entwurf 08.12.26): Bezeichnung
+  /// „Schüleradresse“ und nie mit Geschwistern geteilt
+  /// (mail_connect_flow.dart). Für Zahlungen zählt das seit 9563 nicht mehr
+  /// ([MailStore.takesPayments], Entscheidung 11.12.26). Grenze: Erst ab
+  /// 9546 gesetzt – eine vorher aus einem Schülerkonto verbundene Adresse
+  /// heißt bis zum Neu-Verbinden „Elternadresse“.
   final bool student;
 
   MailAccount copyWith({
@@ -169,11 +167,21 @@ class MailStore {
   final TypedSettings settings;
   final SecretStore _secrets;
 
-  /// Zahlungen aus [address] annehmen? Nur solange sie verbunden ist
-  /// (PaymentRegister.put) und nicht nur einem Schülerkonto gehört
-  /// ([MailAccount.student]).
+  /// Zahlungen aus [address] annehmen? Solange sie verbunden ist
+  /// (PaymentRegister.put) – auch aus einem Schülerkonto (Entscheidung
+  /// 11.12.26). Ursache: An manchen Schulen gibt es eine Elternadresse,
+  /// aber noch kein Elternkonto im Schulportal; die Adresse hängt dann am
+  /// Schülerkonto, und die Übersicht „Zahlungen“ fehlte. Doppelte Zahlungen
+  /// aus zwei Postfächern desselben Kindes verhindert die Regel „eine
+  /// Adresse je Konto“: Verbinden gibt es nur für ein Konto ohne Adresse
+  /// (settings_page.dart, mail_sources_sheet.dart), eine zweite Adresse
+  /// ersetzt die erste (mail_connect_flow.dart _connectMore). Grenze: Ist
+  /// dasselbe Kind mit Schüler- und Elternkonto auf dem Gerät, kann jedes
+  /// Konto eine eigene Adresse haben; schickt die Schule dieselbe Forderung
+  /// an beide, steht sie doppelt da (distinctPayments fasst nur gleiche
+  /// Konten zusammen, paymentOwnerKeys).
   bool takesPayments(String address) =>
-      accounts().any((a) => a.address == address.toLowerCase() && !a.student);
+      accounts().any((a) => a.address == address.toLowerCase());
 
   List<MailAccount> accounts() {
     try {
@@ -234,18 +242,14 @@ class MailStore {
       // (paymentIsLegacy, Abnahme 09.12.26).
       PaymentSince(settings).set(a, DateTime.now());
     } else {
-      final wasStudent = list[i].student;
+      // Der Tag des Verbindens bleibt: Seit 9563 sucht die App auch in
+      // Schüleradressen Zahlungen (takesPayments); vorher setzte ein
+      // Elternkonto, das eine Schüleradresse dazunahm, ihn neu.
       list[i] = list[i].copyWith(
         accountIds: {...list[i].accountIds, accountId},
         needsLogin: false,
         student: list[i].student && (student ?? true),
       );
-      // Bisher reine Schüleradresse (ohne Zahlungssuche), jetzt auch von
-      // einem Elternkonto: Ab heute zählen Zahlungen – frühere
-      // Aufforderungen sind Altfälle (Nachprüfung 09.12.26).
-      if (wasStudent && !list[i].student) {
-        PaymentSince(settings).set(a, DateTime.now());
-      }
       // Hat die Adresse in der eigenen Auswahl keinen Ordner mehr (alles
       // abgewählt), bringt die erneute Anmeldung den Posteingang zurück –
       // sonst zeigte sie nach dem Verbinden still nichts.
@@ -289,8 +293,7 @@ class MailStore {
     String owner(Set<int> ids) => ([...ids]..sort()).join(',');
     PaymentSince(settings).inherit(address, [
       for (final a in list)
-        if (!a.student && owner(a.accountIds) == owner(gone.accountIds))
-          a.address,
+        if (owner(a.accountIds) == owner(gone.accountIds)) a.address,
     ]);
     // Neu verbunden im selben App-Lauf: wieder suchen (syncPaymentsOnce).
     paymentsSyncedThisRun.remove(address);

@@ -1,5 +1,12 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9563** – Zahlungen auch an Schülerkonten
+
+- Zahlungen: Die App wertet Zahlungsaufforderungen aus jeder verbundenen Adresse aus, auch wenn sie an einem Schülerkonto hängt. Ursache: Manche Schulen haben schon Elternadressen, aber noch keine Elternkonten im Schulportal – dann fehlte die Übersicht „Zahlungen“.
+- Je Konto gibt es weiterhin nur eine Adresse. Grenze: Ist dasselbe Kind mit Schüler- und Elternkonto eingerichtet und schickt die Schule an beide Adressen, kann eine Zahlung doppelt erscheinen.
+- Auf einem neuen Gerät erscheinen bestätigte Zahlungen gleich: Die Prüfung des Absenders läuft weiter, bis alle Zahlungsmails geprüft sind, und prüft Aufforderungen und Bestätigungen abwechselnd.
+- Datenschutzhinweis entsprechend angepasst (Abschnitt 4).
+
 **4.1.0+9562** – Kleinigkeiten aus der Durchsicht
 
 - Heute: Das Guthaben steht unter „Essen“ statt unter „Heute“ – es gilt ja nicht nur heute.

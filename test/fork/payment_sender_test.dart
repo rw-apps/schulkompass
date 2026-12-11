@@ -314,11 +314,23 @@ void main() {
       });
       putReq(store, 'z1');
       expect(await verifyAllPaymentSenders(store, g, a, maxChecks: 3), isFalse);
-      // Höchstens zwei Versuche: erste Runde, zweite ohne Fortschritt.
+      // Genau ein Versuch: Die Runde ändert nichts, die Schleife endet.
       expect(
         ad.calls.where((o) => o.uri.path == '/v1.0/me/messages/z1').length,
-        lessThanOrEqualTo(2),
+        1,
       );
+      expect(PaymentRegister(store.settings).unverifiedIds(a), ['z1']);
+    });
+
+    test('verifyAllPaymentSenders: eine scheitert, die übrigen werden '
+        'geprüft', () async {
+      final (store, g, _) = await setup({
+        'GET /v1.0/me/messages/z1': (o) => (500, {'error': {}}),
+      });
+      for (var i = 1; i <= 4; i++) {
+        putReq(store, 'z$i', received: DateTime(2026, 12, i));
+      }
+      expect(await verifyAllPaymentSenders(store, g, a, maxChecks: 2), isFalse);
       expect(PaymentRegister(store.settings).unverifiedIds(a), ['z1']);
     });
 

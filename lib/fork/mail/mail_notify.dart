@@ -84,8 +84,8 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         final pays = <String, PaymentPreview>{};
         final receiptIds = <String, int>{};
         for (final m in unread) {
-          // Schüleradresse (linked false): auch in der Benachrichtigung
-          // „E-Mail von …“ statt „Zahlung: …“ (MailStore.takesPayments).
+          // Getrennte Adresse (linked false, MailStore.takesPayments): auch
+          // in der Benachrichtigung „E-Mail von …“ statt „Zahlung: …“.
           if (!linked) continue;
           // Nur aus zugelassener Absender-Domain (paymentSenderAllowed);
           // echt erst nach verifyPaymentSenders unten.
@@ -157,10 +157,7 @@ Future<Map<int, List<SummaryItem>>> buildMailSummary({
         };
         final since = paymentSinceFor(
           store.settings,
-          [
-            for (final x in store.accounts())
-              if (!x.student) x.address,
-          ],
+          [for (final x in store.accounts()) x.address],
           owners,
           now,
           write: false,
@@ -374,8 +371,8 @@ Future<bool> syncPayments(
   MailGraph graph,
   String address,
 ) async {
-  // Schuladresse eines Schülerkontos: keine Zahlungssuche
-  // (MailStore.takesPayments, Entwurf 08.12.26) – spart die Abfragen.
+  // Inzwischen getrennt (MailStore.takesPayments): keine Zahlungssuche.
+  // Seit 9563 zählt auch eine Adresse aus einem Schülerkonto.
   if (!store.takesPayments(address)) return true;
   // Tag des Verbindens vor dem ersten Eintrag festhalten: Für eine schon
   // vor 9548 verbundene Adresse ist das der erste Abgleich mit der neuen
@@ -404,9 +401,10 @@ Future<bool> syncPayments(
 /// höchstens 40; der Rest wartete auf das nächste Öffnen von „Heute“, und
 /// bestätigte Zahlungen fehlten im Archiv. Grenze: Ein Fehler oder eine
 /// Runde ohne Fortschritt beendet die Schleife; dann versucht es
-/// syncPaymentsOnce beim nächsten Anlass erneut. Im Hintergrund wartet die
-/// Benachrichtigung höchstens [total] länger (Android lässt dem Abruf
-/// Minuten; iOS wird nicht gebaut).
+/// syncPaymentsOnce beim nächsten Anlass erneut. [total] prüft die Schleife
+/// erst nach einer Runde: Im ungünstigsten Fall wartet die Benachrichtigung
+/// im Hintergrund etwa [total] + 18 s (Runde 8 s + Abfragezeitlimit 10 s)
+/// länger – Android lässt dem Abruf Minuten; iOS wird nicht gebaut.
 Future<bool> verifyAllPaymentSenders(
   MailStore store,
   MailGraph graph,

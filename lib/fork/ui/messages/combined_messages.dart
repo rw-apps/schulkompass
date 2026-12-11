@@ -643,7 +643,8 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
   }
 
   /// „Elternadresse“ bzw. „Schüleradresse“ (aus einem Schülerkonto
-  /// verbunden, MailAccount.student; Entwurf 08.12.26).
+  /// verbunden, MailAccount.student; Entwurf 08.12.26). Nur noch für die
+  /// Bezeichnung – Zahlungen zählen aus jeder Adresse (seit 9563).
   /// Einmal je Aufbau gelesen (build setzt es zurück) statt je Zeile.
   Set<String>? _students;
 
@@ -680,16 +681,13 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
       kidColor: row.item.kidColor ?? row.member.colorIndex,
       source: t.mailPortal,
     ),
-    // Schüleradresse: keine Zahlungszeile (MailAccount.student; PRIVACY.md
-    // Abschnitt 4 – Zahlungen nur aus Elternadressen).
     // Zahlungszeile nur aus zugelassener Absender-Domain mit geprüftem
     // Absender (paymentSenderAllowed, Absenderprüfung 09.12.26); sonst –
     // auch solange die Prüfung aussteht (Nachprüfung 9556) – eine
     // gewöhnliche Mailzeile. Nach der Prüfung baut paymentRevision neu.
-    _MailEntry(:final source, :final mail) => switch (_isStudent(
-              source.address,
+    _MailEntry(:final source, :final mail) => switch (!paymentSenderAllowed(
+              mail.fromAddress,
             ) ||
-            !paymentSenderAllowed(mail.fromAddress) ||
             PaymentRegister(
                   _graph.store.settings,
                 ).trustOf(source.address, mail.id) !=
@@ -764,8 +762,9 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     Map<String, ({String? kids, int color})> owners,
     PaymentMatch match,
   ) {
-    final parsed =
-        _isStudent(source.address) || !paymentSenderAllowed(mail.fromAddress)
+    // Auch aus einer Schüleradresse (MailStore.takesPayments, seit 9563)
+    // – wie die Übersicht „Zahlungen“, die dieselbe Bestätigung zählt.
+    final parsed = !paymentSenderAllowed(mail.fromAddress)
         ? null
         : parsePaymentReceipt(mail.subject, mail.preview);
     // Nur mit geprüftem Absender – bei einer Kopie der des gespeicherten

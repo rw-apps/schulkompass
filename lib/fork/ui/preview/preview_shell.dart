@@ -445,7 +445,8 @@ class _PreviewShellState extends State<PreviewShell> {
       // „Zahlungen“ ganz oben (Abnahme 09.12.26): ein fester Ort, den auch
       // Eltern finden, die die App selten öffnen – mit Stand („2 ohne
       // Bestätigung · 3 bestätigt“) und allen früheren Zahlungen. Sobald
-      // eine Elternadresse verbunden ist (MailStore.takesPayments), auch
+      // eine Adresse verbunden ist (MailStore.takesPayments, seit 9563 auch
+      // an einem Schülerkonto), auch
       // ohne erkannte Zahlung: Dann sagt die Zeile „Noch keine Zahlung
       // erkannt“. Alle Kinder, nicht nur das gewählte – wie auf „Heute“.
       if (store.accounts().any((a) => store.takesPayments(a.address)))

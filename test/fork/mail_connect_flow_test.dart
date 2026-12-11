@@ -135,14 +135,17 @@ void main() {
       },
     );
 
-    test('Schüleradresse: keine Zahlungen; Elternkonto hebt das auf', () async {
+    test('Zahlungen aus jeder verbundenen Adresse, auch aus einem '
+        'Schülerkonto (Entscheidung 11.12.26)', () async {
       final s = MailStore(memSettings(), secrets: MemorySecretStore());
       await s.link(4, 'kind@example.org', 'rt', student: true);
-      expect(s.takesPayments('kind@example.org'), isFalse);
+      expect(s.takesPayments('kind@example.org'), isTrue);
+      expect(s.accounts().single.student, isTrue);
       // Neu anmelden (student null) lässt den Stand.
       await s.link(4, 'kind@example.org', 'rt2');
-      expect(s.takesPayments('kind@example.org'), isFalse);
+      expect(s.accounts().single.student, isTrue);
       await s.link(1, 'kind@example.org', 'rt3', student: false);
+      expect(s.accounts().single.student, isFalse);
       expect(s.takesPayments('kind@example.org'), isTrue);
       await s.link(1, 'eltern@example.org', 'rt');
       expect(s.takesPayments('eltern@example.org'), isTrue);
@@ -276,7 +279,7 @@ void main() {
       expect(find.text(de.done), findsOneWidget);
     });
 
-    testWidgets('Schülerkonto: Schuladresse, nicht geteilt, keine Zahlungen', (
+    testWidgets('Schülerkonto: Schuladresse, nicht geteilt, mit Zahlungen', (
       t,
     ) async {
       await pump(t, (c, ref) async {
@@ -292,7 +295,7 @@ void main() {
       expect(find.text(de.mailMoreQuestion), findsNothing);
       expect(addresses(4), ['mia@example.org']);
       expect(addresses(1), isEmpty);
-      expect(store.takesPayments('mia@example.org'), isFalse);
+      expect(store.takesPayments('mia@example.org'), isTrue);
     });
 
     testWidgets('weitere Adresse: gewähltes Kind bekommt nur die neue', (

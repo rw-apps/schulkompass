@@ -202,10 +202,7 @@ DateTime? similarPaidOn(
 Map<String, DateTime> paymentSinceByAddress(MailStore store, DateTime now) =>
     paymentSinceFor(
       store.settings,
-      [
-        for (final a in store.accounts())
-          if (!a.student) a.address,
-      ],
+      [for (final a in store.accounts()) a.address],
       paymentOwnerKeys(store),
       now,
     );

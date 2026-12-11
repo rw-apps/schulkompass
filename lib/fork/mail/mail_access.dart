@@ -96,8 +96,8 @@ Future<String?> connectMailbox(
 /// Zuordnung merken (MailStore.link), Zugriffstoken für die erste Liste
 /// vorhalten.
 ///
-/// [student]: aus einem Schülerkonto (keine Zahlungen aus dieser Adresse,
-/// MailAccount.student); null = bisheriger Stand.
+/// [student]: aus einem Schülerkonto (Bezeichnung „Schüleradresse“, nie mit
+/// Geschwistern geteilt; MailAccount.student); null = bisheriger Stand.
 Future<void> linkConnection(
   WidgetRef ref,
   int accountId,

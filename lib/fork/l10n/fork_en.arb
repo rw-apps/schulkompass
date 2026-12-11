@@ -1015,7 +1015,7 @@
   "payConfirmedShort": "confirmed on {date}",
   "payPaidShort": "marked on {date}",
   "payOverviewTitle": "Payments",
-  "payOverviewNote": "Payment requests from the parent addresses. Paid is shown only when the school confirms receipt by email or you mark it yourself.",
+  "payOverviewNote": "Payment requests from the connected email addresses. Paid is shown only when the school confirms receipt by email or you mark it yourself.",
   "payOverviewEmpty": "No unconfirmed payments.",
   "payArchive": "Archive · {count}",
   "payArchiveDetail": "Confirmed or marked and older than 3 months, or received before connecting",

@@ -917,23 +917,35 @@ void main() {
       expect(sp.archive.map((x) => x.id), contains('alt'));
     });
 
+    test('link setzt den Tag nur für eine neue Adresse – auch nicht beim '
+        'Wechsel von Schüler- zu Elternadresse (seit 9563)', () async {
+      final s = memSettings();
+      final store = MailStore(s, secrets: MemorySecretStore());
+      await store.link(1, 'kind@example.org', 'rt', student: true);
+      final t = DateTime.now();
+      expect(
+        PaymentSince(s).of('kind@example.org'),
+        DateTime(t.year, t.month, t.day),
+      );
+      PaymentSince(s).set('kind@example.org', DateTime(2026, 1, 1));
+      await store.link(2, 'kind@example.org', 'rt', student: false);
+      expect(PaymentSince(s).of('kind@example.org'), DateTime(2026, 1, 1));
+      // Erneute Anmeldung derselben Elternadresse lässt den Tag.
+      PaymentSince(s).set('kind@example.org', DateTime(2026, 1, 1));
+      await store.link(2, 'kind@example.org', 'rt2');
+      expect(PaymentSince(s).of('kind@example.org'), DateTime(2026, 1, 1));
+    });
+
     test(
-      'link setzt den Tag, auch beim Wechsel von Schüler- zu Elternadresse',
+      'Tag des Verbindens auch für eine Schüleradresse (seit 9563)',
       () async {
         final s = memSettings();
         final store = MailStore(s, secrets: MemorySecretStore());
-        await store.link(1, 'kind@example.org', 'rt', student: true);
+        await store.link(4, 'kind@example.org', 'rt', student: true);
         PaymentSince(s).set('kind@example.org', DateTime(2026, 1, 1));
-        await store.link(2, 'kind@example.org', 'rt', student: false);
-        final t = DateTime.now();
-        expect(
-          PaymentSince(s).of('kind@example.org'),
-          DateTime(t.year, t.month, t.day),
-        );
-        // Erneute Anmeldung derselben Elternadresse lässt den Tag.
-        PaymentSince(s).set('kind@example.org', DateTime(2026, 1, 1));
-        await store.link(2, 'kind@example.org', 'rt2');
-        expect(PaymentSince(s).of('kind@example.org'), DateTime(2026, 1, 1));
+        expect(paymentSinceByAddress(store, DateTime(2026, 12, 11)), {
+          'kind@example.org': DateTime(2026, 1, 1),
+        });
       },
     );
 

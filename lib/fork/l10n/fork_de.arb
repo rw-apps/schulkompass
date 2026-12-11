@@ -2440,7 +2440,7 @@
   "payPaidShort": "markiert am {date}",
   "@payPaidShort": {"placeholders": {"date": {"type": "String"}}},
   "payOverviewTitle": "Zahlungen",
-  "payOverviewNote": "Zahlungsaufforderungen aus den Elternadressen. Bezahlt steht nur da, wenn die Schule den Eingang per Mail bestätigt oder du selbst markierst.",
+  "payOverviewNote": "Zahlungsaufforderungen aus den verbundenen E-Mail-Adressen. Bezahlt steht nur da, wenn die Schule den Eingang per Mail bestätigt oder du selbst markierst.",
   "payOverviewEmpty": "Keine Zahlung ohne Bestätigung.",
   "payArchive": "Archiv · {count}",
   "@payArchive": {"placeholders": {"count": {"type": "int"}}},

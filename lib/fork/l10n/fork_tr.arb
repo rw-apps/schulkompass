@@ -1015,7 +1015,7 @@
   "payConfirmedShort": "{date} tarihinde onaylandı",
   "payPaidShort": "{date} tarihinde işaretlendi",
   "payOverviewTitle": "Ödemeler",
-  "payOverviewNote": "Veli adreslerinden gelen ödeme talepleri. Ödendi yalnızca okul ödemeyi e-postayla onaylarsa veya sen işaretlersen görünür.",
+  "payOverviewNote": "Bağlı e-posta adreslerinden gelen ödeme talepleri. Ödendi yalnızca okul ödemeyi e-postayla onaylarsa veya sen işaretlersen görünür.",
   "payOverviewEmpty": "Onaysız ödeme yok.",
   "payArchive": "Arşiv · {count}",
   "payArchiveDetail": "Onaylanmış veya işaretlenmiş ve 3 aydan eski, ya da bağlanmadan önce gelmiş",
