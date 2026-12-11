@@ -54,10 +54,11 @@ Future<String> _downloadRemote(
 /// Neustart der App): Endet die Sitzung im Portal, während die App offen
 /// ist, antwortet der Datei-Abruf mit einer Umleitung zur Anmeldung (302,
 /// StorageManager.downloadFile → NetworkException „status 302“). Die App
-/// zeigte nur „Fehler“; erst der Neustart meldete neu an. Belegte Auslöser:
-/// Abmelden desselben Kontos anderswo (`index.php?logout=all`, z. B. der
-/// Hintergrundlauf bei geschlossener App, background_service.dart; ein
-/// zweites Gerät mit demselben Konto) oder ein von Android eingefrorener
+/// zeigte nur „Fehler“; erst der Neustart meldete neu an. Mögliche
+/// Auslöser: Abmelden desselben Kontos anderswo (`index.php?logout=all` von
+/// der Webseite oder einer anderen App; der eigene Hintergrundlauf tut das
+/// seit 9567 nicht mehr, background_service.dart) oder ein von Android
+/// eingefrorener
 /// Keep-Alive (session_guard.dart). Welcher es am 11.12.26 war, ist nicht
 /// belegt. Kursseiten-Noten machen es schon so (grades_view.dart, reauth).
 ///

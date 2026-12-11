@@ -362,9 +362,9 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // Fork: jedes Konto für sich abgesichert. Ursache (Prüfbefund
       // 17.10.26): Schlug die Anmeldung oder eine Aufgabe eines Kontos fehl,
       // brach die Schleife ab – alle folgenden Konten blieben ohne Meldung,
-      // und das Abmelden (deAuthenticate) entfiel. Jetzt: Fehler protokollieren,
-      // dieses Konto abmelden, mit dem nächsten weitermachen. Ein Konto mit
-      // abgelehntem Passwort überspringt guardedLogin (login_guard.dart).
+      // Jetzt: Fehler protokollieren, mit dem nächsten weitermachen. Ein
+      // Konto mit abgelehntem Passwort überspringt guardedLogin
+      // (login_guard.dart).
       //
       // Fork: je Konto ein eigener Container (gleiche Datenbank). Ursache
       // (Prüfung 27.10.26): Im Prozess der geöffneten App ([inApp]) meldete
@@ -374,8 +374,17 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // auch die Sitzung der App für dasselbe Konto beendet, ist nicht
       // belegt; „all“ legt es nahe. Mit eigenem Container entfällt das
       // Abmelden beim Wechsel, und [inApp] meldet gar nicht ab – die
-      // Sitzung des Laufs verfällt im Portal von selbst. Grenze: headless
-      // (App geschlossen) wird wie bisher abgemeldet.
+      // Sitzung des Laufs verfällt im Portal von selbst.
+      //
+      // Fork (Entscheidung 11.12.26): Auch headless (App geschlossen) kein
+      // Abmelden mehr. Ursache (Rückmeldung 11.12.26: Bild einer Lehrkraft
+      // öffnete erst nach Neustart): Eltern teilen Schülerkonten über
+      // mehrere Handys; der Lauf auf dem einen Handy meldete mit
+      // `logout=all` womöglich auch die geöffnete App auf dem anderen ab.
+      // Belegt ist das nicht, „all“ legt es nahe. Grenze: Die Sitzung des
+      // Laufs bleibt im Portal gültig, bis sie dort mangels Nutzung abläuft;
+      // ihr Cookie liegt nur im Speicher dieses Laufs (CookieJar,
+      // session.dart prepareDio) und ist mit c.dispose weg.
       final db = container.read(lanisDatabaseProvider);
       // Fork: zwei Durchgänge (Entscheidung 04.12.26). Erst für alle Konten
       // das Wichtige (Vertretungen, Nachrichten, Vorabend), dann die
@@ -388,7 +397,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // nächste fällige Lauf nach.
       var anyLogin = false;
       final deferred = <(int, Future<void> Function())>[];
-      final open = <(ProviderContainer, bool)>[];
+      final open = <ProviderContainer>[];
       try {
         for (final summary in accounts) {
           // Inzwischen entfernt (Abmelden während des Laufs): nichts mehr
@@ -495,7 +504,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
             backgroundLogger.e('Account ${summary.localId} skipped');
             backgroundLogger.e(e, stackTrace: s);
           } finally {
-            open.add((c, authenticated));
+            open.add(c);
           }
         }
 
@@ -558,12 +567,8 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
           }
         }
       } finally {
-        for (final (c, authenticated) in open) {
-          if (authenticated && !inApp) {
-            try {
-              await c.read(sessionProvider.notifier).deAuthenticate();
-            } catch (_) {}
-          }
+        // Ohne Abmelden (siehe oben, Entscheidung 11.12.26).
+        for (final c in open) {
           c.dispose();
         }
       }

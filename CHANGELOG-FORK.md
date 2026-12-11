@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9567** – Hintergrundabruf meldet nicht mehr ab
+
+- Der Abruf im Hintergrund (App geschlossen) meldet sich am Ende nicht mehr beim Schulportal ab. Bisher beendete er womöglich auch die Anmeldung auf anderen Handys mit demselben Konto (z. B. Eltern mit denselben Schülerkonten); dort öffneten sich dann Dateien erst nach einem Neustart. Die Sitzung des Abrufs läuft im Portal von selbst ab.
+
 **4.1.0+9566** – Dateien öffnen nach abgelaufener Sitzung
 
 - Kursdateien (z. B. Bilder der Lehrkraft) öffnen sich jetzt auch dann, wenn das Portal die Anmeldung inzwischen beendet hat: Die App meldet sich einmal neu an und lädt die Datei. Bisher kam nur „Fehler“, erst ein Neustart half.
