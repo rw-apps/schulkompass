@@ -132,14 +132,15 @@ class ActiveAccount extends _$ActiveAccount {
       throw UnknownException('Account $accountId not found');
     }
 
-    final previous = state;
-    if (previous != null && previous.localId != accountId) {
-      final oldSession = ref.read(sessionProvider).asData?.value;
-      try {
-        await oldSession?.deAuthenticate();
-      } catch (_) {}
-    }
-
+    // Fork (Entscheidung 11.12.26): das bisher aktive Konto nicht mehr
+    // abmelden (vorher oldSession.deAuthenticate → index.php?logout=all).
+    // Ursache: Eltern teilen Schülerkonten über mehrere Handys; das Abmelden
+    // beim Kontowechsel beendete womöglich die Sitzung desselben Kontos auf
+    // dem anderen Handy – und in der App selbst meldet sich das alte Konto
+    // als weiteres Familienkonto (family.dart) sofort wieder an. Grenze:
+    // Die alte Sitzung bleibt im Portal gültig, bis sie dort abläuft; ihr
+    // Cookie liegt nur im Speicher (session.dart prepareDio) und ist mit dem
+    // Neuaufbau der Sitzung weg. Abmelden auf Wunsch bleibt (clear).
     state = account;
     final previousId = ref.read(activeAccountIdProvider);
     ref.read(activeAccountIdProvider.notifier).setId(accountId);

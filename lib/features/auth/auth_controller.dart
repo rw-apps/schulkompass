@@ -194,8 +194,9 @@ class AuthController extends Notifier<AuthState> {
     final previousId = ref.read(activeAccountProvider)?.localId;
     state = const AuthState.authenticating();
     try {
-      // [ActiveAccount.select] deauthenticates the previous session and
-      // invalidates account-scoped providers (parsers, settings, feature set).
+      // [ActiveAccount.select] invalidates account-scoped providers (parsers,
+      // settings, feature set). Fork (11.12.26): it no longer logs the
+      // previous account out (packages/liblanis core_providers.dart).
       await ref.read(activeAccountProvider.notifier).select(accountId);
       await _authenticate();
       state = const AuthState.authenticated();

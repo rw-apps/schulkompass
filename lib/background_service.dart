@@ -226,7 +226,8 @@ Future<void> initializeNotifications() async {
 const _runLockKey = 'fork/bg-run-since';
 
 /// Bis hierher (ab Laufbeginn) darf der zweite Durchgang laufen – mit
-/// Abstand zum Ende eines Android-Jobs (_runLockFor) für das Abmelden. Die
+/// Abstand zum Ende eines Android-Jobs (_runLockFor), damit Aufräumen und
+/// Freigabe des Riegels noch vor dem Ende drankommen. Die
 /// Kursmappen prüfen die Frist auch zwischen den Seiten
 /// (BackgroundTaskToolkit.pastDeadline). Grenze: Eine einzelne Anfrage
 /// (bis 30 s, session_guard.dart) kann sie überziehen.
@@ -361,7 +362,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       //
       // Fork: jedes Konto für sich abgesichert. Ursache (Prüfbefund
       // 17.10.26): Schlug die Anmeldung oder eine Aufgabe eines Kontos fehl,
-      // brach die Schleife ab – alle folgenden Konten blieben ohne Meldung,
+      // brach die Schleife ab – alle folgenden Konten blieben ohne Meldung.
       // Jetzt: Fehler protokollieren, mit dem nächsten weitermachen. Ein
       // Konto mit abgelehntem Passwort überspringt guardedLogin
       // (login_guard.dart).
@@ -384,7 +385,9 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
       // Belegt ist das nicht, „all“ legt es nahe. Grenze: Die Sitzung des
       // Laufs bleibt im Portal gültig, bis sie dort mangels Nutzung abläuft;
       // ihr Cookie liegt nur im Speicher dieses Laufs (CookieJar,
-      // session.dart prepareDio) und ist mit c.dispose weg.
+      // session.dart prepareDio) und ist mit c.dispose weg. Kein Keep-Alive
+      // im Lauf (forkProviderOverrides keepAlive: false, session_guard.dart);
+      // dispose bricht offene Anfragen ab (LanisSession.dispose).
       final db = container.read(lanisDatabaseProvider);
       // Fork: zwei Durchgänge (Entscheidung 04.12.26). Erst für alle Konten
       // das Wichtige (Vertretungen, Nachrichten, Vorabend), dann die

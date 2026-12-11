@@ -3,6 +3,8 @@
 **4.1.0+9567** – Hintergrundabruf meldet nicht mehr ab
 
 - Der Abruf im Hintergrund (App geschlossen) meldet sich am Ende nicht mehr beim Schulportal ab. Bisher beendete er womöglich auch die Anmeldung auf anderen Handys mit demselben Konto (z. B. Eltern mit denselben Schülerkonten); dort öffneten sich dann Dateien erst nach einem Neustart. Die Sitzung des Abrufs läuft im Portal von selbst ab.
+- Ebenso ohne Abmelden: Konto wechseln und der Neuaufbau der Familie. Abmelden auf Wunsch und Konto entfernen melden weiterhin ab.
+- Wirkt vollständig, sobald alle Handys mit denselben Konten diese Version haben.
 
 **4.1.0+9566** – Dateien öffnen nach abgelaufener Sitzung
 

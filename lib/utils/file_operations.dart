@@ -56,9 +56,9 @@ Future<String> _downloadRemote(
 /// StorageManager.downloadFile → NetworkException „status 302“). Die App
 /// zeigte nur „Fehler“; erst der Neustart meldete neu an. Mögliche
 /// Auslöser: Abmelden desselben Kontos anderswo (`index.php?logout=all` von
-/// der Webseite oder einer anderen App; der eigene Hintergrundlauf tut das
-/// seit 9567 nicht mehr, background_service.dart) oder ein von Android
-/// eingefrorener
+/// der Webseite, einem anderen Gerät mit älterer App-Version oder beim
+/// Entfernen des Kontos dort; Hintergrundlauf, Kontowechsel und Familie
+/// melden seit 9567 nicht mehr ab) oder ein von Android eingefrorener
 /// Keep-Alive (session_guard.dart). Welcher es am 11.12.26 war, ist nicht
 /// belegt. Kursseiten-Noten machen es schon so (grades_view.dart, reauth).
 ///

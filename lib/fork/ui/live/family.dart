@@ -248,8 +248,15 @@ class _FamilyScopeState extends ConsumerState<FamilyScope> {
   @override
   void dispose() {
     settingsRevision.removeListener(_onSettings);
+    // Ohne Abmelden (Entscheidung 11.12.26). Ursache (Prüfbefund 9567): Die
+    // Familie wird auch abgebaut, wenn die App zur Anmeldung zurückspringt
+    // (auth_redirect.dart → /startup); dann ging für jedes weitere Kind
+    // `logout=all` hinaus – womöglich auch an andere Handys mit demselben
+    // Konto –, und gleich danach meldete die neue Familie es wieder an.
+    // Grenze: Beim Schließen der App läuft dispose meist gar nicht; die
+    // Cookies liegen nur im Speicher.
     for (final id in [..._containers.keys]) {
-      _drop(id);
+      _drop(id, logout: false);
     }
     super.dispose();
   }
