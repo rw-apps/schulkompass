@@ -12,7 +12,8 @@ import 'package:lanis/fork/lessons_student.dart';
 import 'package:lanis/fork/parent_support.dart';
 import 'package:lanis/fork/session_guard.dart';
 import 'package:lanis/fork/substitutions_fix.dart';
-import 'package:lanis/utils/file_operations.dart' show downloadRevalidated;
+import 'package:lanis/utils/file_operations.dart'
+    show downloadRevalidated, downloadWithRelogin;
 import 'package:liblanis/liblanis.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
@@ -403,6 +404,97 @@ void main() {
       );
       final path = await downloadRevalidated(storage, url, 'a.pdf');
       expect(File(path).readAsStringSync(), 'alt');
+    });
+
+    test('abgelaufene Sitzung: einmal neu anmelden, dann laden '
+        '(Rückmeldung 11.12.26)', () async {
+      var loggedIn = false;
+      final s = await _session(
+        (_) => loggedIn
+            ? ResponseBody.fromBytes(utf8.encode('bild'), 200)
+            : _text('', 302),
+        cacheDir: dir.path,
+      );
+      final storage = StorageManager(
+        session: s.session,
+        config: LanisClient.config!,
+        accountId: 1,
+      );
+      var logins = 0;
+      final path = await downloadWithRelogin(
+        storage,
+        url,
+        'b.jpg',
+        relogin: () async {
+          logins++;
+          loggedIn = true;
+        },
+      );
+      expect(File(path).readAsStringSync(), 'bild');
+      expect(logins, 1);
+    });
+
+    test('bleibt die Sitzung weg: nur ein Versuch, dann Fehler', () async {
+      final s = await _session((_) => _text('', 302), cacheDir: dir.path);
+      final storage = StorageManager(
+        session: s.session,
+        config: LanisClient.config!,
+        accountId: 1,
+      );
+      var logins = 0;
+      await expectLater(
+        downloadWithRelogin(
+          storage,
+          url,
+          'c.jpg',
+          relogin: () async => logins++,
+        ),
+        throwsA(isA<NetworkException>()),
+      );
+      expect(logins, 1);
+    });
+
+    test('302 von fremdem Server (Moodle): keine Portal-Anmeldung', () async {
+      final s = await _session((_) => _text('', 302), cacheDir: dir.path);
+      final storage = StorageManager(
+        session: s.session,
+        config: LanisClient.config!,
+        accountId: 1,
+      );
+      var logins = 0;
+      await expectLater(
+        downloadWithRelogin(
+          storage,
+          'https://moodle.example.org/pluginfile.php/1/a.pdf',
+          'd.pdf',
+          relogin: () async => logins++,
+        ),
+        throwsA(isA<NetworkException>()),
+      );
+      expect(logins, 0);
+    });
+
+    test('scheitert die Anmeldung: deren Fehler, kein zweiter Abruf', () async {
+      var calls = 0;
+      final s = await _session((o) {
+        if (o.uri.toString() == url) calls++;
+        return _text('', 302);
+      }, cacheDir: dir.path);
+      final storage = StorageManager(
+        session: s.session,
+        config: LanisClient.config!,
+        accountId: 1,
+      );
+      await expectLater(
+        downloadWithRelogin(
+          storage,
+          url,
+          'e.jpg',
+          relogin: () async => throw WrongCredentialsException(),
+        ),
+        throwsA(isA<WrongCredentialsException>()),
+      );
+      expect(calls, 1);
     });
   });
 }

@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9566** – Dateien öffnen nach abgelaufener Sitzung
+
+- Kursdateien (z. B. Bilder der Lehrkraft) öffnen sich jetzt auch dann, wenn das Portal die Anmeldung inzwischen beendet hat: Die App meldet sich einmal neu an und lädt die Datei. Bisher kam nur „Fehler“, erst ein Neustart half.
+- Scheitert das Öffnen selbst, erscheint jetzt eine Fehlermeldung, statt dass die Kursseite zugeht.
+
 **4.1.0+9565** – Vom Kalender direkt zum Fach
 
 - Heute: Arbeiten unter „Demnächst“ öffnen jetzt zuverlässig die Kursseite. Ursache: Gab es zwei Kurse mit gleichem Namen, fand die App für das ganze Konto keinen Kurs; Arbeiten mit Stufe oder Kursart im Titel („Q2 Deutsch LK“) passten ebenfalls nicht. Arbeiten aus der Kursmappe kennen ihren Kurs jetzt direkt.

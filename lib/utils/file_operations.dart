@@ -5,7 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/utils/safe_launch.dart';
 import 'package:liblanis/liblanis.dart'
-    show StorageManager, storageManagerProvider;
+    show
+        NetworkException,
+        StorageManager,
+        TypedSettings,
+        lanisDatabaseProvider,
+        storageManagerProvider;
 import 'package:open_file/open_file.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
@@ -14,17 +19,77 @@ import 'package:mime/mime.dart';
 import 'file_icons.dart';
 import 'root_nav.dart';
 import 'package:lanis/fork_identity.dart';
+import 'package:lanis/fork/error_log.dart' show ErrorLog;
+import 'package:lanis/fork/login_guard.dart' show guardedLogin;
+import 'package:lanis/fork/portal_fault.dart' show FaultKind, portalFault;
 
 Future<String> _downloadRemote(
   BuildContext context,
   String url,
   String filename,
 ) async {
-  final storage = ProviderScope.containerOf(
-    context,
-  ).read(storageManagerProvider);
+  final container = ProviderScope.containerOf(context);
+  final storage = container.read(storageManagerProvider);
   if (storage == null) return '';
-  return downloadRevalidated(storage, url, filename);
+  final account = storage.session.account;
+  final db = container.read(lanisDatabaseProvider);
+  return downloadWithRelogin(
+    storage,
+    url,
+    filename,
+    // Über die Anmeldesperre (login_guard.dart): Ein schon abgelehntes
+    // Passwort wird nicht bei jedem Tippen erneut ans Portal geschickt.
+    relogin: () => guardedLogin(
+      TypedSettings.account(db, account.localId),
+      account.password,
+      () => storage.session.authenticate(),
+    ),
+  );
+}
+
+/// [downloadRevalidated], bei abgelaufener Sitzung einmal neu anmelden und
+/// erneut laden.
+///
+/// Ursache (Rückmeldung 11.12.26: Bild einer Lehrkraft öffnete erst nach
+/// Neustart der App): Endet die Sitzung im Portal, während die App offen
+/// ist, antwortet der Datei-Abruf mit einer Umleitung zur Anmeldung (302,
+/// StorageManager.downloadFile → NetworkException „status 302“). Die App
+/// zeigte nur „Fehler“; erst der Neustart meldete neu an. Belegte Auslöser:
+/// Abmelden desselben Kontos anderswo (`index.php?logout=all`, z. B. der
+/// Hintergrundlauf bei geschlossener App, background_service.dart; ein
+/// zweites Gerät mit demselben Konto) oder ein von Android eingefrorener
+/// Keep-Alive (session_guard.dart). Welcher es am 11.12.26 war, ist nicht
+/// belegt. Kursseiten-Noten machen es schon so (grades_view.dart, reauth).
+///
+/// Grenze: Nur bei 302 von einer Adresse des Schulportals
+/// (*.schulportal.hessen.de), einmal je Abruf – eine Moodle-Umleitung
+/// würde sonst eine volle Portal-Anmeldung auslösen und dabei auch die
+/// Moodle-Cookies leeren (Prüfbefund 9566). Zeitüberschreitung oder ein
+/// abgelehntes Passwort bleiben ein Fehler. Liegt eine ältere Kopie vor,
+/// kommt die ohne Neuanmeldung (downloadRevalidated). Laufen gleichzeitig
+/// Feed-Abrufe, kann deren eigene Neuanmeldung (jar.deleteAll in
+/// session.dart) den zweiten Versuch selten noch einmal scheitern lassen.
+Future<String> downloadWithRelogin(
+  StorageManager storage,
+  String url,
+  String filename, {
+  required Future<void> Function() relogin,
+}) async {
+  try {
+    return await downloadRevalidated(storage, url, filename);
+  } on NetworkException catch (e) {
+    final host = Uri.tryParse(url)?.host ?? '';
+    if (!e.cause.contains('status 302') ||
+        !(host == 'schulportal.hessen.de' ||
+            host.endsWith('.schulportal.hessen.de'))) {
+      rethrow;
+    }
+    // Im Fehlerbericht sichtbar, wie oft das vorkommt (Rückmeldung
+    // 11.12.26: Ursache des Neustart-Falls war nicht belegbar).
+    ErrorLog.instance.notice('datei', 'session-302', {});
+    await relogin();
+    return downloadRevalidated(storage, url, filename);
+  }
 }
 
 /// Wie lange eine gespeicherte Datei ohne neuen Abruf geöffnet wird.
@@ -255,15 +320,25 @@ void launchFile(
   }
 
   // For remote files, download then open
+  // Ladedialog nur einmal schließen. Ursache (Prüfbefund 9566): Warf nach dem
+  // Schließen noch etwas (Öffnen, callback), schloss catchError erneut – und
+  // traf dann eine andere Route des Root-Navigators (Datei-Blatt, Vollbild).
+  // Kursseiten im Reiter-Navigator (pushInTab) betraf das nicht. Schließt
+  // der Nutzer den Dialog mit Zurück, schließt ihn die App nicht noch einmal.
+  var loading = true;
   showDialog(
     context: context,
     barrierDismissible: false,
     builder: (BuildContext context) => downloadDialog(context, file.size),
-  );
+  ).whenComplete(() => loading = false);
+  void closeLoading() {
+    if (loading && context.mounted) popRootDialog(context);
+    loading = false;
+  }
 
   _downloadRemote(context, file.url.toString(), filename)
       .then((filepath) async {
-        if (context.mounted) popRootDialog(context);
+        closeLoading();
 
         if (filepath == "" && context.mounted) {
           showDialog(
@@ -271,7 +346,11 @@ void launchFile(
             builder: (context) => errorDialog(context),
           );
         } else {
-          final result = await OpenFile.open(filepath);
+          // Fehler beim Öffnen selbst hier abfangen und als Ergebnis
+          // behandeln (Fehlerdialog unten), statt im catchError zu landen.
+          final result = await OpenFile.open(filepath).catchError(
+            (Object e) => OpenResult(type: ResultType.error, message: '$e'),
+          );
           //sketchy, but "open_file" left us no other choice
           if (result.message.contains("No APP found to open this file") &&
               context.mounted) {
@@ -291,13 +370,29 @@ void launchFile(
                 ],
               ),
             );
+          } else if (result.type != ResultType.done) {
+            // Nur die Art (ErrorLog: nie Text oder Pfade aus Portal/Datei).
+            ErrorLog.instance.notice('datei', 'open-${result.type.name}', {});
+            if (context.mounted) {
+              showDialog(
+                context: context,
+                builder: (context) => errorDialog(context),
+              );
+            }
           }
           callback();
         }
       })
-      .catchError((Object _) {
+      .catchError((Object e, StackTrace st) {
+        // Ins Protokoll, damit der nächste Bericht die Ursache zeigt (302,
+        // Anmeldung, Datei) statt nur „Fehler“ (Rückmeldung 11.12.26). Wie
+        // bei der Familie (family.dart) ohne Funkloch, Portalstörung und
+        // abgelehntes Passwort – die sind kein Fehler der App.
+        if (portalFault(e).kind == FaultKind.other) {
+          ErrorLog.instance.record('datei', e, st);
+        }
+        closeLoading();
         if (context.mounted) {
-          popRootDialog(context);
           showDialog(
             context: context,
             builder: (context) => errorDialog(context),
