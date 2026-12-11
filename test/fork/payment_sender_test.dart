@@ -273,6 +273,55 @@ void main() {
       expect(PaymentRegister(store.settings).unverifiedIds(a), ['z1']);
     });
 
+    void putReceipt(MailStore store, String id, {DateTime? received}) =>
+        PaymentReceipts(store.settings).put(
+          a,
+          id,
+          linked: true,
+          cents: 1500,
+          received: received ?? DateTime(2026, 12, 3),
+          now: now,
+          trusted: null,
+        );
+
+    test('Aufforderungen und Bestätigungen abwechselnd (Rückmeldung '
+        '11.12.26)', () async {
+      final (store, g, _) = await setup({});
+      putReq(store, 'z1', received: DateTime(2026, 12, 5));
+      putReq(store, 'z2', received: DateTime(2026, 12, 4));
+      putReceipt(store, 'b1', received: DateTime(2026, 12, 6));
+      putReceipt(store, 'b2', received: DateTime(2026, 12, 5));
+      expect(await verifyPaymentSenders(store, g, a, maxChecks: 2), isFalse);
+      // Je die neueste von beiden Sorten – vorher erst alle Aufforderungen.
+      expect(PaymentRegister(store.settings).unverifiedIds(a), ['z2']);
+      expect(PaymentReceipts(store.settings).unverifiedIds(a), ['b2']);
+    });
+
+    test('verifyAllPaymentSenders: Runden bis alles geprüft ist', () async {
+      final (store, g, _) = await setup({});
+      for (var i = 0; i < 5; i++) {
+        putReq(store, 'z$i', received: DateTime(2026, 12, 1 + i));
+        putReceipt(store, 'b$i', received: DateTime(2026, 12, 2 + i));
+      }
+      expect(await verifyAllPaymentSenders(store, g, a, maxChecks: 3), isTrue);
+      expect(PaymentRegister(store.settings).unverifiedIds(a), isEmpty);
+      expect(PaymentReceipts(store.settings).unverifiedIds(a), isEmpty);
+    });
+
+    test('verifyAllPaymentSenders: Runde ohne Fortschritt beendet', () async {
+      final (store, g, ad) = await setup({
+        'GET /v1.0/me/messages/z1': (o) => (500, {'error': {}}),
+      });
+      putReq(store, 'z1');
+      expect(await verifyAllPaymentSenders(store, g, a, maxChecks: 3), isFalse);
+      // Höchstens zwei Versuche: erste Runde, zweite ohne Fortschritt.
+      expect(
+        ad.calls.where((o) => o.uri.path == '/v1.0/me/messages/z1').length,
+        lessThanOrEqualTo(2),
+      );
+      expect(PaymentRegister(store.settings).unverifiedIds(a), ['z1']);
+    });
+
     test('Begrenzung: neueste zuerst, Rest meldet false', () async {
       final (store, g, _) = await setup({});
       putReq(store, 'alt', received: DateTime(2026, 11, 1));

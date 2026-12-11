@@ -381,25 +381,58 @@ Future<bool> syncPayments(
   // vor 9548 verbundene Adresse ist das der erste Abgleich mit der neuen
   // Version (PaymentSince, Altfälle).
   PaymentSince(store.settings).ensure([address], DateTime.now());
-  // Gleichzeitig: Beide zusammen bleiben im Zeitlimit [perAddress] (iOS
-  // gibt dem Hintergrundabruf 30 s); danach die Absenderprüfung mit eigenem
-  // Budget (verifyPaymentSenders, keine neue Runde nach 8 s). Grenze: Im
-  // ungünstigsten Fall (Suchen 15 s, letzte Prüfrunde 10 s) wird es knapp;
-  // Android lässt dem Hintergrund Minuten, iOS wird nicht gebaut. Was
-  // übrig bleibt, prüft der nächste Lauf.
+  // Gleichzeitig: Beide zusammen bleiben im Zeitlimit [perAddress]; danach
+  // die Absenderprüfung in Runden zu 8 s, bis alles geprüft ist
+  // (verifyAllPaymentSenders, höchstens 45 s; Rückmeldung 11.12.26).
+  // Android lässt dem Hintergrund Minuten, iOS wird nicht gebaut. Was nach
+  // einem Fehler übrig bleibt, prüft der nächste Lauf.
   // true nur, wenn beide Suchen durchliefen (payments_route.dart
   // syncPaymentsOnce versucht es sonst später noch einmal).
   final ok = await Future.wait([
     _syncRequests(store, graph, address),
     _syncReceipts(store, graph, address),
   ]);
-  final checked = await verifyPaymentSenders(
-    store,
-    graph,
-    address,
-    budget: const Duration(seconds: 8),
-  );
+  final checked = await verifyAllPaymentSenders(store, graph, address);
   return ok.every((x) => x) && checked;
+}
+
+/// Absender prüfen, bis nichts mehr offen ist: Runden zu je 8 s
+/// ([verifyPaymentSenders]), solange jede Runde etwas schafft, höchstens
+/// [total] lang. Ursache (Rückmeldung 11.12.26, zweites Gerät mit derselben
+/// Elternadresse): Beim ersten Verbinden liegen bis zu 25 Aufforderungen
+/// und 25 Bestätigungen an (MailGraph.paymentCandidates), eine Runde prüft
+/// höchstens 40; der Rest wartete auf das nächste Öffnen von „Heute“, und
+/// bestätigte Zahlungen fehlten im Archiv. Grenze: Ein Fehler oder eine
+/// Runde ohne Fortschritt beendet die Schleife; dann versucht es
+/// syncPaymentsOnce beim nächsten Anlass erneut. Im Hintergrund wartet die
+/// Benachrichtigung höchstens [total] länger (Android lässt dem Abruf
+/// Minuten; iOS wird nicht gebaut).
+Future<bool> verifyAllPaymentSenders(
+  MailStore store,
+  MailGraph graph,
+  String address, {
+  int maxChecks = 40,
+  Duration round = const Duration(seconds: 8),
+  Duration total = const Duration(seconds: 45),
+}) async {
+  final end = DateTime.now().add(total);
+  int left() =>
+      PaymentRegister(store.settings).unverifiedIds(address).length +
+      PaymentReceipts(store.settings).unverifiedIds(address).length;
+  var before = left();
+  while (true) {
+    final ok = await verifyPaymentSenders(
+      store,
+      graph,
+      address,
+      maxChecks: maxChecks,
+      budget: round,
+    );
+    if (ok) return true;
+    final now = left();
+    if (now == 0 || now >= before || DateTime.now().isAfter(end)) return false;
+    before = now;
+  }
 }
 
 /// Absender der noch ungeprüften Zahlungsmails und Bestätigungen dieser
@@ -410,8 +443,9 @@ Future<bool> syncPayments(
 /// im Stil der Vorlage mit eigener IBAN wurde sonst zur Zahlungskarte.
 ///
 /// Je Mail eine Abfrage, nur einmal (das Ergebnis bleibt); neueste zuerst,
-/// höchstens [maxChecks] je Lauf, vier gleichzeitig, keine neue Runde nach
-/// [budget] (Hintergrund: iOS gibt dem Abruf 30 s). [onlyIds]: nur diese
+/// Aufforderungen und Bestätigungen abwechselnd, höchstens [maxChecks] je
+/// Lauf, vier gleichzeitig, keine neue Runde nach [budget]
+/// ([verifyAllPaymentSenders] reiht Runden aneinander). [onlyIds]: nur diese
 /// Mails (Meldung: die ungelesenen). Endgültig gelöscht (404): markGone –
 /// eine Bestätigung zählt weiter, eine markierte ausgeblendete Zahlung
 /// ebenso, eine andere fällt weg. false, wenn eine Abfrage scheiterte oder
@@ -427,11 +461,23 @@ Future<bool> verifyPaymentSenders(
 }) async {
   final reg = PaymentRegister(store.settings);
   final receipts = PaymentReceipts(store.settings);
-  final all = [
+  final requests = [
     for (final id in reg.unverifiedIds(address))
       if (onlyIds == null || onlyIds.contains(id)) (id, true),
+  ];
+  final receiptsTodo = [
     for (final id in receipts.unverifiedIds(address))
       if (onlyIds == null || onlyIds.contains(id)) (id, false),
+  ];
+  // Abwechselnd Aufforderung und Bestätigung, je neueste zuerst. Ursache
+  // (Rückmeldung 11.12.26): Vorher kamen alle Aufforderungen vor allen
+  // Bestätigungen; bei vielen Mails blieben die Bestätigungen in der
+  // ersten Runde ungeprüft, bezahlte Zahlungen standen ohne „bestätigt“.
+  final all = [
+    for (var i = 0; i < requests.length || i < receiptsTodo.length; i++) ...[
+      if (i < requests.length) requests[i],
+      if (i < receiptsTodo.length) receiptsTodo[i],
+    ],
   ];
   final todo = all.take(maxChecks).toList();
   var ok = todo.length == all.length;
