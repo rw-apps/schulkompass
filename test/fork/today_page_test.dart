@@ -3,6 +3,7 @@ import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/ui/preview/demo_family.dart';
 import 'package:lanis/fork/ui/preview/preview_shell.dart';
+import 'package:lanis/fork/ui/today/kid_hints.dart' show examSubjectOf;
 import 'package:lanis/fork/ui/today/today_model.dart';
 import 'package:lanis/fork/ui/today/today_page.dart';
 
@@ -261,6 +262,111 @@ void main() {
     expect(line, findsOneWidget);
     await t.tap(line);
     expect(opened, ['Lena']);
+  });
+
+  Widget todayWith({
+    required List<String> log,
+    required bool found,
+    List<ChildToday>? kids,
+    int? examKid = 0,
+  }) {
+    final now = DateTime(2026, 12, 9, 10);
+    ChildToday kid(String name, int color) => ChildToday(
+      firstName: name,
+      school: 'Musterschule',
+      className: '7b',
+      colorIndex: color,
+      lessons: const [
+        DayLesson(slot: '5.', subject: 'Deutsch', start: '11:40', end: '12:25'),
+      ],
+      changes: [
+        ChangeItem(
+          day: DateTime(2026, 12, 9),
+          slot: '5.',
+          subject: 'Deutsch',
+          kind: ChangeKind.substitution,
+        ),
+      ],
+    );
+    return MaterialApp(
+      localizationsDelegates: ForkL10n.localizationsDelegates,
+      supportedLocales: ForkL10n.supportedLocales,
+      locale: const Locale('de'),
+      home: Scaffold(
+        body: TodayPage(
+          courseFor: (c, subject) =>
+              found ? () => log.add('kurs ${c.firstName}:$subject') : null,
+          onOpenDay: (c, day) => log.add('tag ${c.firstName}'),
+          onOpenExams: (c) => log.add('arbeiten ${c.firstName}'),
+          data: FamilyToday(
+            now: now,
+            week: [
+              WeekItem(
+                day: DateTime(2026, 12, 15),
+                title: 'Englisch: Arbeit',
+                kind: WeekKind.exam,
+                childIndex: examKid,
+              ),
+            ],
+            kids: kids ?? [kid('Lena', 0)],
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('Fach-Hinweis und Arbeit unter Demnächst öffnen das Fach '
+      '(Wunsch 11.12.26)', (t) async {
+    final log = <String>[];
+    await _pixel(t);
+    await t.pumpWidget(todayWith(log: log, found: true, examKid: null));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    await t.tap(find.textContaining('Deutsch', findRichText: true).first);
+    await t.tap(find.text('Englisch: Arbeit'));
+    expect(log, ['kurs Lena:Deutsch', 'kurs Lena:Englisch']);
+  });
+
+  testWidgets('ohne passenden Kurs: Tag bzw. Arbeiten & Noten', (t) async {
+    final log = <String>[];
+    await _pixel(t);
+    await t.pumpWidget(todayWith(log: log, found: false));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('Deutsch', findRichText: true).first);
+    await t.tap(find.text('Englisch: Arbeit'));
+    expect(log, ['tag Lena', 'arbeiten Lena']);
+  });
+
+  testWidgets('Arbeit ohne Kindzuordnung bei zwei Kindern: nicht antippbar', (
+    t,
+  ) async {
+    final log = <String>[];
+    ChildToday kid(String name, int color) => ChildToday(
+      firstName: name,
+      school: 'Musterschule',
+      className: '7b',
+      colorIndex: color,
+      lessons: const [],
+    );
+    await _pixel(t);
+    await t.pumpWidget(
+      todayWith(
+        log: log,
+        found: true,
+        examKid: null,
+        kids: [kid('Lena', 0), kid('Tom', 1)],
+      ),
+    );
+    await t.pumpAndSettle();
+    final row = find.text('Englisch: Arbeit');
+    if (row.evaluate().isNotEmpty) await t.tap(row, warnIfMissed: false);
+    expect(log, isEmpty);
+  });
+
+  test('examSubjectOf: Kindvorsatz fällt weg (Prüfbefund 9564)', () {
+    expect(examSubjectOf(de, 'Lena: Mathematik: Arbeit', 'Lena'), 'Mathematik');
+    expect(examSubjectOf(de, 'Mathematik: Arbeit', 'Lena'), 'Mathematik');
+    expect(examSubjectOf(de, 'Tom: Mathematik: Arbeit', 'Lena'), 'Tom');
   });
 
   testWidgets('Krankmeldung nur bei Schule mit Modul', (t) async {

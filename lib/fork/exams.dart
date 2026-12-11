@@ -153,6 +153,11 @@ bool sameSubject(String subject, UpcomingExam cal) {
   return full != null && full.toLowerCase() == s;
 }
 
+/// Langform eines Fachkürzels oder einer Kurzform („M“, „Mathe“ →
+/// „Mathematik“), null = unbekannt. Für die Kurszuordnung auf „Heute“
+/// (courses_model.dart pickCourseForSubject).
+String? subjectLongName(String short) => _longName(short);
+
 String? _longName(String short) {
   final s = short.trim();
   final byCode = SubjectNames.known[s.toUpperCase()];

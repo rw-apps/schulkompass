@@ -71,7 +71,9 @@ void main() {
     );
     final de = forkL10nFor('de');
     expect(find.text('eltern.lena@example.org'), findsOneWidget);
-    expect(find.text(de.mailOnbLine), findsNothing);
+    // Eltern- und Schülerzeile heißen seit 9564 gleich („Schul-E-Mail“);
+    // nur die unverbundene Zeile von Tim trägt den Text.
+    expect(de.mailOnbLine, de.mailOnbLineStudent);
     expect(find.text(de.mailOnbLineStudent), findsOneWidget);
     expect(find.text('Verbinden'), findsOneWidget);
   });

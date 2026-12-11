@@ -34,7 +34,7 @@ Die App hat **keinen eigenen Server für deine Inhalte**. Sie verbindet sich dir
 | Fehlerprotokoll **ohne Inhalte** (App-Version, Bereich, Fehlerart, Stelle im Code) | Fehlersuche | die letzten Einträge; gelöscht mit der App |
 | Fachbegriffe, die die App nicht kennt, und Kontext ohne Namen (Abschnitt 5) | Fehlersuche | höchstens 40 Begriffe; löschbar unter „Erkannte Probleme“, sonst mit der App |
 
-Passwörter und der Anmeldeschlüssel von Microsoft liegen im geschützten Schlüsselspeicher von Android (Keystore). Die Mails selbst speichert die App nicht dauerhaft; sie lädt sie beim Anzeigen von Microsoft. Beim Umzug auf ein neues Gerät (Geräteumzug) wird die Elternadresse nicht mitgenommen; dort verbindest du sie neu. Benachrichtigungen und das Startbildschirm-Widget entstehen auf dem Gerät; es gibt keinen Push-Dienst.
+Passwörter und der Anmeldeschlüssel von Microsoft liegen im geschützten Schlüsselspeicher von Android (Keystore). Die Mails selbst speichert die App nicht dauerhaft; sie lädt sie beim Anzeigen von Microsoft. Beim Umzug auf ein neues Gerät (Geräteumzug) wird die Schul-E-Mail nicht mitgenommen; dort verbindest du sie neu. Benachrichtigungen und das Startbildschirm-Widget entstehen auf dem Gerät; es gibt keinen Push-Dienst.
 
 ## 4. Mit wem die App Verbindung aufnimmt
 
@@ -68,7 +68,7 @@ GitHub und Cloudflare sitzen in den USA, Microsoft hat dort seinen Hauptsitz. Al
 
 ## 7. Kinder und Jugendliche
 
-Die App wird auch mit Schülerkonten genutzt. Sie sammelt von niemandem Daten für den Verantwortlichen, außer über die freiwilligen Fehlerberichte, die keine Personendaten enthalten (Abschnitt 5). Im Schülerkonto kann das Kind seine eigene Schuladresse verbinden; die App ordnet sie nur diesem Konto zu, nie Geschwistern. Zahlungsaufforderungen des Schulmanagers wertet die App auch aus dieser Adresse aus (Abschnitt 4). Sind Eltern- und Schülerkonto auf demselben Gerät eingerichtet, erscheinen ihre Mails dort in „Nachrichten“ (gekennzeichnet als „Schüleradresse“) und in der Benachrichtigung. Bei Kindern unter 16 Jahren sollten die Eltern über die Zustimmung zu Fehlerberichten entscheiden.
+Die App wird auch mit Schülerkonten genutzt. Sie sammelt von niemandem Daten für den Verantwortlichen, außer über die freiwilligen Fehlerberichte, die keine Personendaten enthalten (Abschnitt 5). Im Schülerkonto kann das Kind seine eigene Schuladresse verbinden; die App ordnet sie nur diesem Konto zu, nie Geschwistern. Zahlungsaufforderungen des Schulmanagers wertet die App auch aus dieser Adresse aus (Abschnitt 4). Sind Eltern- und Schülerkonto auf demselben Gerät eingerichtet, erscheinen die Mails beider Adressen dort in „Nachrichten“ und in der Benachrichtigung. Bei Kindern unter 16 Jahren sollten die Eltern über die Zustimmung zu Fehlerberichten entscheiden.
 
 ## 8. Was die App nicht tut
 

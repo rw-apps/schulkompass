@@ -1,5 +1,6 @@
 import 'package:liblanis/liblanis.dart';
 
+import '../../exams.dart' show UpcomingExam, sameSubject, subjectLongName;
 import '../../name_repair.dart' show repairWithKuerzel;
 import '../../lessons_parent.dart';
 import '../plan/plan_model.dart';
@@ -232,3 +233,53 @@ String? _blank(String? s) {
 /// (notify_task.dart).
 String courseUrl(String id, {required bool firstHalf}) =>
     'meinunterricht.php?a=sus_view&id=$id${firstHalf ? '&halb=1' : ''}';
+
+/// Kurs zum Fach [subject] eines Hinweises auf „Heute“ (Wunsch 11.12.26:
+/// „direkt zum Fach“); null = keiner passt.
+///
+/// Rangfolge (Prüfbefund 9564: vorher gewann bei mehreren Treffern der Kurs
+/// mit dem neuesten Eintrag, „Sport“ öffnete so „Sport AG“):
+/// 1. gleicher Name, auch über Kürzel oder Kurzform (subjectLongName:
+///    „M“, „Mathe“ → „Mathematik“);
+/// 2. Kursname beginnt mit dem Fach („Mathematik“ für „Mathe“);
+/// 3. sonst eine Zuordnung nach sameSubject (exams.dart), nur für Kurse im
+///    Stundenplan (planOrder) – etwa „Englisch“ für „Englisch LK“.
+/// Innerhalb einer Stufe zuerst Kurse aus dem Plan, sonst die Reihenfolge
+/// von [courses]. Grenze: Stufe 3 kann bei einem Fach, das selbst keinen
+/// Kurs hat („Deutsch als Zweitsprache“), den Kurs „Deutsch“ treffen.
+CourseItem? pickCourseForSubject(Iterable<CourseItem> courses, String subject) {
+  final name = subject.trim();
+  if (name.isEmpty) return null;
+  String norm(String s) => s.trim().toLowerCase();
+  final want = norm(name);
+  final long = subjectLongName(name);
+  final wantLong = long == null ? null : norm(long);
+  final probe = UpcomingExam(day: DateTime(0), subject: name, kind: '');
+  int tier(CourseItem c) {
+    final have = norm(c.subject);
+    final haveLong = subjectLongName(c.subject);
+    if (have == want ||
+        (wantLong != null && have == wantLong) ||
+        (haveLong != null && norm(haveLong) == want)) {
+      return 3;
+    }
+    if (want.length >= 4 && have.startsWith(want)) return 2;
+    if (c.planOrder != null && sameSubject(c.subject, probe)) return 1;
+    return 0;
+  }
+
+  CourseItem? best;
+  var bestTier = 0;
+  for (final c in courses) {
+    final r = tier(c);
+    if (r == 0) continue;
+    final better =
+        r > bestTier ||
+        (r == bestTier && best!.planOrder == null && c.planOrder != null);
+    if (better) {
+      best = c;
+      bestTier = r;
+    }
+  }
+  return best;
+}

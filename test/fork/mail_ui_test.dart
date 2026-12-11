@@ -249,7 +249,7 @@ void main() {
     expect(find.byTooltip('Schulportal + E-Mail'), findsOneWidget);
     // Platzhalter der Suche nennt die Quellen (Entwurf Post-Kopf B).
     expect(find.text('Schulportal + E-Mail durchsuchen'), findsOneWidget);
-    expect(find.text('Schule 1 · Elternadresse'), findsNWidgets(3));
+    expect(find.text('Schule 1 · Schul-E-Mail'), findsNWidgets(3));
     expect(find.text('Schule 1 · Schulportal'), findsOneWidget);
     expect(find.text('Schule 2 · Schulportal'), findsOneWidget);
     // 16.10. Mail, 14.10. Portal, 10.10. Mail; das Portal vom 01.10. erst,
@@ -394,10 +394,7 @@ void main() {
       const FolderSource('eltern.a@example.org', 'TRIP'),
     });
     expect(find.text('Packliste'), findsOneWidget);
-    expect(
-      find.text('Schule 1 · Elternadresse · Klassenfahrt'),
-      findsOneWidget,
-    );
+    expect(find.text('Schule 1 · Schul-E-Mail · Klassenfahrt'), findsOneWidget);
     expect(find.text('AG-Zeiten'), findsNothing);
   });
 
@@ -405,7 +402,7 @@ void main() {
     await pump(t);
     await t.tap(find.text('Elternbrief Januar'));
     await settle(t);
-    expect(find.text('Schule 1 · Elternadresse'), findsOneWidget);
+    expect(find.text('Schule 1 · Schul-E-Mail'), findsOneWidget);
     expect(find.text('Von: Sekretariat'), findsOneWidget);
     expect(find.text('An: Eltern 9c'), findsOneWidget);
     expect(find.text('Termine.pdf'), findsOneWidget);
@@ -661,10 +658,10 @@ void main() {
   testWidgets('gemeinsame Adresse steht im Blatt einmal', (t) async {
     await store.link(2, 'eltern.a@example.org', 'rt');
     await pump(t);
-    expect(find.text('Schule 1 + Schule 2 · Elternadresse'), findsWidgets);
+    expect(find.text('Schule 1 + Schule 2 · Schul-E-Mail'), findsWidgets);
     await t.tap(find.byTooltip('Schulportal + E-Mail'));
     await settle(t);
-    expect(find.text('Elternadresse'), findsOneWidget);
+    expect(find.text('Schul-E-Mail'), findsOneWidget);
     expect(find.textContaining('Schule 1 + Schule 2'), findsWidgets);
   });
 
@@ -846,7 +843,7 @@ void main() {
       );
       await t.pumpAndSettle();
       final before = store.accounts().length;
-      await t.tap(find.text('Elternadresse verbinden'));
+      await t.tap(find.text('Schul-E-Mail verbinden'));
       await t.pumpAndSettle();
       expect(find.text('Entwicklerfunktion'), findsOneWidget);
       expect(find.textContaining('kein Passwort'), findsOneWidget);

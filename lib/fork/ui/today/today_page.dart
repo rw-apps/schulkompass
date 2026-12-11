@@ -96,6 +96,7 @@ class TodayPage extends StatelessWidget {
     this.onOpenHomework,
     this.onOpenPayments,
     this.onOpenExams,
+    this.courseFor,
     this.onOpenMessages,
     this.onOpenCalendar,
     this.onOpenDay,
@@ -122,6 +123,10 @@ class TodayPage extends StatelessWidget {
 
   /// „Arbeiten & Noten“ des Kindes (Arbeits-Hinweis, Rückmeldung 30.10.26).
   final void Function(ChildToday child)? onOpenExams;
+
+  /// Kursseite des Fachs ([KidCard.courseFor]); auch für Arbeiten unter
+  /// „Demnächst“.
+  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
   final void Function(ChildToday child)? onOpenMessages;
   final VoidCallback? onOpenCalendar;
 
@@ -202,6 +207,7 @@ class TodayPage extends StatelessWidget {
           onOpenHomework: onOpenHomework,
           onOpenPayments: onOpenPayments,
           onOpenExams: onOpenExams,
+          courseFor: courseFor,
           onOpenMessages: onOpenMessages,
           onOrderMeal: onOrderMeal,
           onCancelMeal: onCancelMeal,
@@ -253,6 +259,8 @@ class TodayPage extends StatelessWidget {
             data: data,
             max: wide ? 10 : 5,
             onOpenAll: onOpenCalendar,
+            courseFor: courseFor,
+            onOpenExams: onOpenExams,
           );
 
     // Kopf (Datum, Stand) fest, Inhalt scrollt darunter (PinnedPage).
@@ -340,6 +348,7 @@ class KidCard extends StatelessWidget {
     this.onOpenHomework,
     this.onOpenPayments,
     this.onOpenExams,
+    this.courseFor,
     this.onOpenMessages,
     this.onOrderMeal,
     this.onCancelMeal,
@@ -375,6 +384,12 @@ class KidCard extends StatelessWidget {
 
   /// „Arbeiten & Noten“ des Kindes (Arbeits-Hinweis, Rückmeldung 30.10.26).
   final void Function(ChildToday child)? onOpenExams;
+
+  /// Öffnen der Kursseite des Fachs [subject] (Wunsch 11.12.26: von einem
+  /// Fach-Hinweis „direkt zum Fach“); null = kein passender Kurs – dann
+  /// gilt der bisherige Weg (Tag, „Arbeiten & Noten“). Beim Aufbau
+  /// aufgelöst, damit nur antippbar ist, was auch etwas öffnet.
+  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
   final void Function(ChildToday child)? onOpenMessages;
   final void Function(ChildToday child)? onOrderMeal;
 
@@ -446,7 +461,7 @@ class KidCard extends StatelessWidget {
     // „nicht bestellt“ öffnen die Essensbestellung.
     // Arbeit: „Arbeiten & Noten“ des Kindes statt des Tages (Rückmeldung
     // 30.10.26); ohne diesen Weg wie bisher der Tag.
-    VoidCallback? tapHint(KidHint h, DateTime day) =>
+    VoidCallback? oldTap(KidHint h, DateTime day) =>
         h.cancelMeal && onCancelMeal != null
         ? () => onCancelMeal!(kid, day)
         : h.toMeal
@@ -459,6 +474,23 @@ class KidCard extends StatelessWidget {
         : h.kind == HintKind.payment
         ? (onOpenPayments == null ? null : () => onOpenPayments!(kid))
         : (onOpenDay == null ? null : () => onOpenDay!(kid, day));
+    // Fach-Hinweise (Arbeit, Ausfall, Vertretung, Raum) öffnen die
+    // Kursseite des Fachs (Wunsch 11.12.26). Ohne passenden Kurs (kein
+    // „Mein Unterricht“, Fach nicht zuzuordnen) wie bisher. Bei einer
+    // Arbeit das Fach aus dem Titel ohne Kindvorsatz („Lena: Mathematik:
+    // Arbeit“ im Elternkonto, examSubjectOf).
+    VoidCallback? tapHint(KidHint h, DateTime day) {
+      final find = courseFor;
+      final course = find == null || !_subjectKinds.contains(h.kind)
+          ? null
+          : find(
+              kid,
+              h.kind == HintKind.exam
+                  ? examSubjectOf(t, h.title, kid.firstName)
+                  : h.subject,
+            );
+      return course ?? oldTap(h, day);
+    }
 
     return Container(
       padding: const EdgeInsets.all(Sp.l),
@@ -1539,11 +1571,19 @@ class UpcomingList extends StatelessWidget {
     required this.data,
     this.max = 5,
     this.onOpenAll,
+    this.courseFor,
+    this.onOpenExams,
   });
 
   final FamilyToday data;
   final int max;
   final VoidCallback? onOpenAll;
+
+  /// Arbeit ohne passenden Kurs: „Arbeiten & Noten“ des Kindes.
+  final void Function(ChildToday child)? onOpenExams;
+
+  /// Arbeit antippen: Kursseite des Fachs ([KidCard.courseFor]).
+  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
 
   @override
   Widget build(BuildContext context) {
@@ -1600,7 +1640,12 @@ class UpcomingList extends StatelessWidget {
             children: [
               for (final (i, w) in shown.indexed) ...[
                 if (i > 0) Divider(height: 1, color: k.p.line),
-                _UpcomingRow(item: w, data: data),
+                _UpcomingRow(
+                  item: w,
+                  data: data,
+                  courseFor: courseFor,
+                  onOpenExams: onOpenExams,
+                ),
               ],
             ],
           ),
@@ -1611,10 +1656,17 @@ class UpcomingList extends StatelessWidget {
 }
 
 class _UpcomingRow extends StatelessWidget {
-  const _UpcomingRow({required this.item, required this.data});
+  const _UpcomingRow({
+    required this.item,
+    required this.data,
+    this.courseFor,
+    this.onOpenExams,
+  });
 
   final WeekItem item;
   final FamilyToday data;
+  final VoidCallback? Function(ChildToday child, String subject)? courseFor;
+  final void Function(ChildToday child)? onOpenExams;
 
   @override
   Widget build(BuildContext context) {
@@ -1623,6 +1675,18 @@ class _UpcomingRow extends StatelessWidget {
     final ci = item.childIndex;
     final kid = ci == null || ci >= data.kids.length ? null : data.kids[ci];
     final color = kid == null ? k.p.muted : k.kid(kid.colorIndex).accent;
+    // Arbeit: zur Kursseite des Fachs (Wunsch 11.12.26), ohne passenden
+    // Kurs zu „Arbeiten & Noten“ des Kindes. Ohne Kindzuordnung nur bei
+    // einem einzigen Kind – sonst wüsste die Zeile nicht, wessen Kurs.
+    final owner = kid ?? (data.kids.length == 1 ? data.kids.first : null);
+    final exams = onOpenExams;
+    final VoidCallback? onTap = item.kind != WeekKind.exam || owner == null
+        ? null
+        : courseFor?.call(
+                owner,
+                examSubjectOf(t, item.title, owner.firstName),
+              ) ??
+              (exams == null ? null : () => exams(owner));
     final kind = switch (item.kind) {
       WeekKind.exam => t.kindExam,
       WeekKind.free => t.kindFree,
@@ -1636,7 +1700,7 @@ class _UpcomingRow extends StatelessWidget {
         t.barUntil(formatDate(t, t.dateShort, item.until!)),
       ?kind,
     ].join(' · ');
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: Sp.s + Sp.xxs),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1678,8 +1742,32 @@ class _UpcomingRow extends StatelessWidget {
           ),
           const SizedBox(width: Sp.xs + Sp.xxs),
           Text(kid?.firstName ?? t.forEveryone, style: k.tileKid(color)),
+          if (onTap != null) ...[
+            const SizedBox(width: Sp.xs),
+            Icon(Icons.chevron_right, size: Sz.icon, color: k.p.muted),
+          ],
         ],
       ),
     );
+    // Material durchsichtig: Die Karte darunter (UpcomingList, Container mit
+    // Farbe) verdeckte sonst die Tipp-Rückmeldung (Prüfbefund 9564).
+    return onTap == null
+        ? row
+        : Semantics(
+            button: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(onTap: onTap, child: row),
+            ),
+          );
   }
 }
+
+/// Hinweise, die zu einem Fach gehören und zur Kursseite führen
+/// (KidCard.courseFor).
+const _subjectKinds = {
+  HintKind.exam,
+  HintKind.cancelled,
+  HintKind.substitution,
+  HintKind.roomChange,
+};

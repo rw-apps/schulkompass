@@ -49,6 +49,7 @@ import '../nav.dart';
 import '../../mail/mail_access.dart' show mailGraphIn, mailStoreIn;
 import '../../mail/payment_request.dart' show paymentRevision;
 import '../messages/payments_route.dart';
+import '../courses/live_courses_page.dart' show courseOfSubject;
 
 /// Essen des Kindes in der App öffnen. Ohne Adresse
 /// geschieht nichts – die Oberfläche bietet dann „eintragen“ an.
@@ -660,6 +661,22 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
                   select(c);
                   widget.onOpenExams!();
                 },
+          // Fach-Hinweis oder Arbeit: Kursseite des Fachs (Wunsch 11.12.26,
+          // live_courses_page.dart courseOfSubject); null = kein Kurs.
+          courseFor: (c, subject) {
+            final m = memberOf(c);
+            final open = courseOfSubject(
+              context,
+              m.snapshot,
+              subject,
+              member: m,
+            );
+            if (open == null) return null;
+            return () {
+              select(c);
+              open();
+            };
+          },
           onOpenMessages: widget.onOpenMessages == null
               ? null
               : (c) {

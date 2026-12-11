@@ -95,8 +95,8 @@ class _SourcesSheetState extends ConsumerState<_SourcesSheet> {
     });
   }
 
-  /// „Schüleradresse“ für eine aus einem Schülerkonto verbundene Adresse
-  /// (MailAccount.student), sonst „Elternadresse“ (Entwurf 08.12.26).
+  /// Bezeichnung nach MailAccount.student (Entwurf 08.12.26); seit 9564
+  /// für beide „Schul-E-Mail“ (Wunsch 11.12.26, combined_messages.dart).
   String _label(ForkL10n t, MailAccount a) =>
       a.student ? t.mailAddressStudent : t.mailAddress;
 

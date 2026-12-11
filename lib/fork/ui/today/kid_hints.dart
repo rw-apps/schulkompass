@@ -133,6 +133,21 @@ String? examSlot(String? detail) {
   return n.length == 1 ? '${n.first}.' : '${n.first}.–${n.last}.';
 }
 
+/// Fach einer Arbeit für die Kursseite (today_page.dart courseFor): wie
+/// [examParts], aber ohne Kindvorsatz. Ursache (Prüfbefund 9564): Im
+/// Elternkonto mit mehreren Kindern heißen Kursmappen-Arbeiten „Lena:
+/// Mathematik: Arbeit“ (courseItemsFrom ohne kids, notify_task.dart);
+/// examParts lieferte dann „Lena“ als Fach. Grenze: Nur der Vorsatz mit dem
+/// Namen [kidName] fällt weg – der eines anderen Kindes bleibt, und es
+/// findet sich kein Kurs.
+String examSubjectOf(ForkL10n t, String title, String kidName) {
+  final name = kidName.trim();
+  final rest = name.isNotEmpty && title.startsWith('$name: ')
+      ? title.substring(name.length + 2)
+      : title;
+  return examParts(t, rest).$1;
+}
+
 /// Fach und Art einer Arbeit aus ihrem Titel: „Mathematik: Arbeit“
 /// (UpcomingExam.title, withCourseExams) wird geteilt; sonst das Art-Wort
 /// aus dem Titel gelöst („Klassenarbeit Englisch“, PortalRules.examKind).

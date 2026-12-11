@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9564** – Vom Hinweis direkt zum Fach
+
+- Heute: Ein Hinweis zu einem Fach (Arbeit, Ausfall, Vertretung, Raum) öffnet die Kursseite dieses Fachs. Gibt es keinen passenden Kurs (etwa eine AG), öffnet er wie bisher den Tag bzw. „Arbeiten & Noten“.
+- Heute: Arbeiten unter „Demnächst“ lassen sich antippen und öffnen ebenfalls das Fach.
+- Die verbundene Adresse heißt in der App überall „Schul-E-Mail“ statt „Elternadresse“ oder „Schüleradresse“.
+
 **4.1.0+9563** – Zahlungen auch an Schülerkonten
 
 - Zahlungen: Die App wertet Zahlungsaufforderungen aus jeder verbundenen Adresse aus, auch wenn sie an einem Schülerkonto hängt. Ursache: Manche Schulen haben schon Elternadressen, aber noch keine Elternkonten im Schulportal – dann fehlte die Übersicht „Zahlungen“.

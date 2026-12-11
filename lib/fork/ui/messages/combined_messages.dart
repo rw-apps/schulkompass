@@ -642,9 +642,11 @@ class _CombinedMessagesState extends ConsumerState<_CombinedMessages> {
     return out;
   }
 
-  /// „Elternadresse“ bzw. „Schüleradresse“ (aus einem Schülerkonto
-  /// verbunden, MailAccount.student; Entwurf 08.12.26). Nur noch für die
-  /// Bezeichnung – Zahlungen zählen aus jeder Adresse (seit 9563).
+  /// Bezeichnung der Adresse nach MailAccount.student (Entwurf 08.12.26).
+  /// Seit 9564 heißen beide „Schul-E-Mail“ (Wunsch 11.12.26: eine
+  /// Elternadresse hängt oft am Schülerkonto); die Unterscheidung bleibt,
+  /// falls die Texte wieder auseinandergehen. Zahlungen zählen aus jeder
+  /// Adresse (seit 9563).
   /// Einmal je Aufbau gelesen (build setzt es zurück) statt je Zeile.
   Set<String>? _students;
 

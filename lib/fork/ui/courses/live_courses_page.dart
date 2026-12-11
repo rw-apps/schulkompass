@@ -610,6 +610,52 @@ fo.DownloadableFile lessonFile(FileInfo f) => fo.DownloadableFile(
   url: fixedLessonFileUrl(f.url, f.name),
 );
 
+/// Kursseite des Fachs [subject] im Konto [s] öffnen – für Fach-Hinweise und
+/// Arbeiten auf „Heute“ (Wunsch 11.12.26: „direkt zum Fach“). Zuordnung:
+/// courses_model.dart pickCourseForSubject. Im Elternkonto mit mehreren
+/// Kindern nur Kurse des Kindes, dessen Plan die Karte zeigt (inShownPlan);
+/// sind die Kinder noch unbekannt (Kaltstart, s.kids leer) und tragen
+/// Kursnamen einen Kindvorsatz, null – sonst könnte der Kurs eines
+/// Geschwisters aufgehen (Prüfbefund 9564). Ebenso null ohne „Mein
+/// Unterricht“ oder solange die Kurse nicht geladen sind; „Heute“ nimmt
+/// dann den bisherigen Weg.
+VoidCallback? courseOfSubject(
+  BuildContext context,
+  LiveSnapshot s,
+  String subject, {
+  FamilyMember? member,
+}) {
+  if (subject.trim().isEmpty || !s.offers('meinunterricht.php')) return null;
+  final lessons = s.lessons.content;
+  if (lessons == null) return null;
+  final live = s.offers('stundenplan.php') && s.timetable.content != null
+      ? livePlanOf(s)
+      : null;
+  final raw = courseItemsFrom(
+    lessons,
+    ownNames: s.ownNames,
+    plan: live?.plan,
+    kids: s.kids,
+  );
+  if (s.kids.isEmpty && raw.any((c) => c.title != c.subject)) return null;
+  final mine = s.kids.length > 1
+      ? [
+          for (final c in raw)
+            if (c.inShownPlan) c,
+        ]
+      : raw;
+  final course = pickCourseForSubject(mine, subject);
+  if (course == null) return null;
+  return () => pushInTab<void>(
+    context,
+    (_) => Consumer(
+      builder: (c, r, _) => liveCourseDetail(c, r, s, course, live, raw),
+    ),
+    kidChips: true,
+    member: member,
+  );
+}
+
 /// Kurse des Kontos [s], in denen die Lehrkraft [kuerzel] unterrichtet,
 /// mit Öffnen der Kursseite – für „Zum Kurs …“ in einer Unterhaltung
 /// (course_links.dart, Wunsch 09.12.26). Zuordnung über das Kürzel wie bei
