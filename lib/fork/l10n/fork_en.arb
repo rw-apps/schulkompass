@@ -1200,11 +1200,12 @@
   "scanNoCamera": "Taking photos needs camera permission.",
   "notifyChannelDescription": "App notices about school and meals",
   "dayBarTitle": "Day bar",
-  "dayBarDone": "Over",
+  "dayBarDone": "Finished",
   "dayBarNow": "Happening now",
   "dayBarLater": "Still to come",
-  "dayBarChange": "Substitution or room change",
+  "dayBarChange": "Changed: substitution, room or unclear",
   "dayBarCancelled": "Cancelled",
-  "dayBarDot": "This lesson is shown below",
-  "dayBarTap": "Tap a section to see the lesson. The bar runs from the first to the last lesson that takes place."
+  "dayBarDot": "The line below is about this lesson",
+  "dayBarTap": "Tap a section to see the lesson. The bar runs from the first to the last lesson that takes place.",
+  "dayBarInfo": "Explain the day bar"
 }

@@ -623,8 +623,13 @@ class KidCard extends StatelessWidget {
             text: t.timetableTitle,
             link: t.wholeDay,
             onTap: openDay,
-            // Farben und Antippen der Tagesleiste (Wunsch 12.12.26).
-            onInfo: () => showDayBarLegend(context),
+            // Farben und Antippen der Tagesleiste (Wunsch 12.12.26). Nur
+            // mit Leiste – Bedingung wie unten beim _DayBar (Nachprüfung:
+            // sonst erklärte das (i) an schulfreien Tagen eine Leiste, die
+            // fehlt).
+            onInfo: planKid.lessons.any((x) => !x.cancelled)
+                ? () => showDayBarLegend(context)
+                : null,
           ),
           // Rahmen statt Fläche: gefüllt = Hinweis, umrandet = Plan. Die
           // ganze umrandete Fläche öffnet den Tag (alle Stunden, Pausen).
@@ -954,24 +959,32 @@ class _SectionHead extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Flexible(child: Text(text, style: k.cardSection)),
-          if (onInfo != null)
-            IconButton(
-              onPressed: onInfo,
-              tooltip: context.t.moreInfo,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(
-                minWidth: Sz.buttonTiny,
-                minHeight: Sz.buttonTiny,
-              ),
-              icon: Icon(
-                Icons.info_outline,
-                size: Sz.icon,
-                color: k.p.onNavSelected,
-              ),
+          // Titel und (i) teilen sich den ganzen Platz vor dem Link.
+          // Ursache (Nachprüfung 9573): Mit Flexible + Spacer bekam der
+          // Titel nur die Hälfte und brach bei großer Schrift früh um.
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(child: Text(text, style: k.cardSection)),
+                if (onInfo != null)
+                  IconButton(
+                    onPressed: onInfo,
+                    tooltip: context.t.dayBarInfo,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: Sz.buttonTiny,
+                      minHeight: Sz.buttonTiny,
+                    ),
+                    icon: Icon(
+                      Icons.info_outline,
+                      size: Sz.icon,
+                      color: k.p.onNavSelected,
+                    ),
+                  ),
+              ],
             ),
-          const Spacer(),
+          ),
           if (link != null && onTap != null)
             InkWell(
               onTap: onTap,
@@ -995,6 +1008,9 @@ class _SectionHead extends StatelessWidget {
 /// man Abschnitte antippen kann, standen nirgends; alle übrigen Anzeigen
 /// auf Heute tragen ihr Wort („Vertretung“, „fällt aus“). Die Farben kommen
 /// aus denselben Kit-Werten wie die Leiste (colorFor in [_DayBarState]).
+/// Grenze: Die Zuordnung ist nachgebaut, nicht geteilt – wer colorFor
+/// ändert, muss diese Liste mit ändern. Nicht erklärt (bewusst knapp): der
+/// Rahmen um einen angetippten Abschnitt.
 Future<void> showDayBarLegend(BuildContext context) =>
     showModalBottomSheet<void>(
       context: context,

@@ -775,7 +775,7 @@
   "widgetLegendHomework": "Teslimi gelen ödevler (sayı)",
   "widgetLegendMeal": "Yemek sipariş et veya bakiye yükle (!)",
   "widgetLegendSub": "Vekil öğretmen",
-  "widgetLegendRoom": "Sınıf değişikliği",
+  "widgetLegendRoom": "Derslik değişikliği",
   "widgetLegendTap": "Dokunmak ilgili sayfayı açar.",
   "widgetLegendPerWidget": "Her widget’ı ayrı ayarlayın: uzun basın → “Widget’ı ayarla”.",
   "mensaForSchool": "Okulunuz için",
@@ -1203,8 +1203,9 @@
   "dayBarDone": "Bitti",
   "dayBarNow": "Şu an devam ediyor",
   "dayBarLater": "Henüz başlamadı",
-  "dayBarChange": "Vekil öğretmen veya sınıf değişikliği",
+  "dayBarChange": "Değişti: vekil öğretmen, derslik veya belirsiz",
   "dayBarCancelled": "İptal",
-  "dayBarDot": "Bu ders aşağıda gösterilir",
-  "dayBarTap": "Dersi görmek için bir bölüme dokunun. Çubuk, yapılan ilk dersten son derse kadar uzanır."
+  "dayBarDot": "Alttaki satır bu derse ait",
+  "dayBarTap": "Dersi görmek için bir bölüme dokunun. Çubuk, yapılan ilk dersten yapılan son derse kadar uzanır.",
+  "dayBarInfo": "Gün çubuğunu açıkla"
 }
