@@ -170,17 +170,15 @@ class LiveCoursesPage extends ConsumerWidget {
             onOpenCourse: (id) {
               final i = items.where((c) => c.id == id).firstOrNull;
               if (i == null) return null;
-              return () => pushInTab<void>(
+              return () => pushCourseDetail(
                 context,
-                (_) => liveCourseDetail(context, ref, s, i, live, items),
-                kidChips: true,
+                (c, r) => liveCourseDetail(c, r, s, i, live, items),
               );
             },
           ),
-          onOpen: (i) => pushInTab<void>(
+          onOpen: (i) => pushCourseDetail(
             context,
-            (_) => liveCourseDetail(context, ref, s, i, live, items),
-            kidChips: true,
+            (c, r) => liveCourseDetail(c, r, s, i, live, items),
           ),
           onOpenAbsences: (id) => pushInTab<void>(
             context,
@@ -245,6 +243,30 @@ List<SubEntry> liveSubmissionEntries(
       ),
   ];
 }
+
+/// Kursseite im Navigator des Reiters öffnen (pushInTab, mit Kind-Pillen).
+///
+/// [page] bekommt Context und `ref` der NEUEN Route (Consumer darin), nie
+/// die der öffnenden Seite. Ursache (Fehlerbericht 23, 9565, „_TypeError“
+/// 21× beim Öffnen einer Kursdatei, symbolisiert: launchFile → showDialog →
+/// Navigator.of → StatefulElement.state): Die Liste „Unterricht“ gab ihren
+/// eigenen Context an liveCourseDetail weiter. Wird die Liste abgebaut,
+/// während die Kursseite darüber offen bleibt (vermutlich Neuaufbau des
+/// Reiters, z. B. beim Kontowechsel), suchten Datei öffnen, teilen,
+/// speichern oder „Neueste Nachricht“ den Navigator über einen abgehängten
+/// Context und stürzten ab. Die Ansicht
+/// „Alle“ und die Kurs-Verlinkung öffneten schon so. Grenze: Öffnen selbst
+/// braucht weiter einen eingehängten [context] (Aufruf beim Tippen).
+Future<void> pushCourseDetail(
+  BuildContext context,
+  Widget Function(BuildContext c, WidgetRef r) page, {
+  FamilyMember? member,
+}) => pushInTab<void>(
+  context,
+  (_) => Consumer(builder: (c, r, _) => page(c, r)),
+  kidChips: true,
+  member: member,
+);
 
 /// Kursseite eines Kurses mit Lehrkräften, Nachrichten und Terminen des
 /// Kontos [s] (auch aus der Ansicht „Alle“, im Rahmen des Kontos).
@@ -465,13 +487,9 @@ class LiveAllCoursesPage extends ConsumerWidget {
           onReopen: () => toggle(h, false),
           onOpen: course == null
               ? null
-              : () => pushInTab<void>(
+              : () => pushCourseDetail(
                   context,
-                  (_) => Consumer(
-                    builder: (c, r, _) =>
-                        liveCourseDetail(c, r, s, course, live, raw),
-                  ),
-                  kidChips: true,
+                  (c, r) => liveCourseDetail(c, r, s, course, live, raw),
                   member: m,
                 ),
         );
@@ -491,13 +509,9 @@ class LiveAllCoursesPage extends ConsumerWidget {
           onOpenCourse: (id) {
             final course = byId[id];
             if (course == null) return null;
-            return () => pushInTab<void>(
+            return () => pushCourseDetail(
               context,
-              (_) => Consumer(
-                builder: (c, r, _) =>
-                    liveCourseDetail(c, r, s, course, live, raw),
-              ),
-              kidChips: true,
+              (c, r) => liveCourseDetail(c, r, s, course, live, raw),
               member: m,
             );
           },
@@ -681,12 +695,9 @@ class CourseOpener {
     // State); ist sie abgehängt, gibt es nichts mehr zu öffnen.
     return () {
       if (!_context.mounted) return;
-      pushInTab<void>(
+      pushCourseDetail(
         _context,
-        (_) => Consumer(
-          builder: (c, r, _) => liveCourseDetail(c, r, _s, found, live, raw),
-        ),
-        kidChips: true,
+        (c, r) => liveCourseDetail(c, r, _s, found, live, raw),
         member: _member,
       );
     };
@@ -722,13 +733,9 @@ List<(String, VoidCallback)> coursesOfTeacher(
       if (course.teacherCodes.contains(kz))
         (
           course.title,
-          () => pushInTab<void>(
+          () => pushCourseDetail(
             context,
-            (_) => Consumer(
-              builder: (c, r, _) =>
-                  liveCourseDetail(c, r, s, course, live, raw),
-            ),
-            kidChips: true,
+            (c, r) => liveCourseDetail(c, r, s, course, live, raw),
             member: member,
           ),
         ),
