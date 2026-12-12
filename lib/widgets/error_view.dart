@@ -91,7 +91,7 @@ class AppletErrorView extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Text("Stack Trace"),
+                child: Text(EmergencyText.technicalDetails.text()),
               ),
             ],
           ),

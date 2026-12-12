@@ -1197,5 +1197,6 @@
   "scanOpenSettings": "Ayarlar",
   "scanDiscardQuestion": "Sayfalar silinsin mi?",
   "scanDiscard": "Sil",
-  "scanNoCamera": "Fotoğraf çekmek için kamera izni gerekli."
+  "scanNoCamera": "Fotoğraf çekmek için kamera izni gerekli.",
+  "notifyChannelDescription": "Okul ve yemekle ilgili uygulama bildirimleri"
 }

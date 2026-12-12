@@ -554,13 +554,19 @@ AlertDialog errorDialog(BuildContext context) => AlertDialog(
   ],
 );
 
-AlertDialog downloadDialog(
-  BuildContext context,
-  String? fileSize,
-) => AlertDialog(
-  title: Text([AppLocalizations.of(context).downloading, ?fileSize].join(' ')),
-  content: const Center(heightFactor: 1.1, child: CircularProgressIndicator()),
-);
+AlertDialog downloadDialog(BuildContext context, String? fileSize) =>
+    AlertDialog(
+      title: Text(
+        [
+          AppLocalizations.of(context).downloading,
+          if (fileSize != null && fileSize.isNotEmpty) fileSize,
+        ].join(' '),
+      ),
+      content: const Center(
+        heightFactor: 1.1,
+        child: CircularProgressIndicator(),
+      ),
+    );
 
 Future<File> moveFile(String originPath, String targetPath) async {
   final originFile = File.fromUri(Uri.file(originPath));

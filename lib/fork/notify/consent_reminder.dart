@@ -8,6 +8,7 @@ import 'package:lanis/utils/privacy_policy.dart';
 
 import '../l10n/l10n.dart';
 import '../ui/language.dart' show languageKey;
+import 'channel_text.dart';
 
 /// Einmal je neuem Datenschutzhinweis daran erinnern, die App zu öffnen.
 ///
@@ -43,7 +44,7 @@ Future<void> remindPrivacyConsent(
         android: AndroidNotificationDetails(
           channelId,
           forkAppName,
-          channelDescription: 'Applet notifications',
+          channelDescription: notifyChannelDescription(t),
           // Wie sendMessage: Legt diese Meldung den Kanal als erste an,
           // bliebe er sonst dauerhaft auf Standard (kein Aufpoppen mehr).
           importance: Importance.high,

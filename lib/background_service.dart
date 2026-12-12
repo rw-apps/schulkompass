@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:liblanis/liblanis.dart';
 import 'package:lanis/fork/kid_name.dart';
+import 'package:lanis/fork/notify/channel_text.dart';
 import 'package:lanis/fork/notify/consent_reminder.dart';
 import 'package:lanis/fork/login_guard.dart';
 import 'package:lanis/fork/notify/notify_keys.dart';
@@ -700,7 +701,7 @@ class BackgroundTaskToolkit {
       final androidDetails = AndroidNotificationDetails(
         notificationChannelId,
         forkAppName,
-        channelDescription: 'Applet notifications',
+        channelDescription: notifyChannelDescription(),
         importance: Importance.high,
         priority: Priority.high,
         styleInformation: BigTextStyleInformation(message),

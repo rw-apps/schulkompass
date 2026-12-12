@@ -6,6 +6,7 @@ import 'package:lanis/background_service.dart' show notificationChannelId;
 import 'package:lanis/fork_identity.dart' show forkAppName;
 
 import '../l10n/l10n.dart';
+import 'channel_text.dart';
 import '../widget/launch_target.dart';
 import 'notify_keys.dart' show notifyHideLockScreen;
 import 'notify_launch.dart' show notifyPayload;
@@ -388,7 +389,7 @@ Future<void> showSummary(
         android: AndroidNotificationDetails(
           notificationChannelId,
           forkAppName,
-          channelDescription: 'Applet notifications',
+          channelDescription: notifyChannelDescription(t),
           importance: Importance.high,
           priority: Priority.high,
           styleInformation: InboxStyleInformation(lines, contentTitle: title),

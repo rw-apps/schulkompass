@@ -48,9 +48,12 @@ enum EmergencyText {
   cancel('Abbrechen', 'Cancel', 'İptal'),
   reset('Zurücksetzen', 'Reset', 'Sıfırla'),
   resetApp('App zurücksetzen', 'Reset app', 'Uygulamayı sıfırla'),
-  // Bericht-Ansicht (mono_text_viewer.dart): Sie öffnet auch aus der
-  // Notfallansicht (main.dart errorWidget), wo die Übersetzungen der App
-  // fehlen können (Wächter l10n_guard_test.dart, 12.12.26).
+  // Bericht-Ansicht (mono_text_viewer.dart, error_view.dart): vorher fest
+  // Englisch („Stack Trace“, „Export Report File“; Wächter
+  // l10n_guard_test.dart, 12.12.26). Hier statt in den arb-Dateien, weil
+  // main.dart errorWidget dieselben Titel nutzt. Grenze: Aufgerufen wird die
+  // Ansicht heute nur unter geladenen Übersetzungen (error_view,
+  // debug_export) – showFileModal danach braucht sie ohnehin.
   technicalDetails(
     'Technische Details',
     'Technical details',

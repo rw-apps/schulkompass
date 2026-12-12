@@ -525,7 +525,8 @@ class _MoodleWebViewState extends ConsumerState<MoodleWebView> {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            errorUrl?.toString() ?? "Unknown error",
+                            errorUrl?.toString() ??
+                                AppLocalizations.of(context).unknownError,
                             style: Theme.of(context).textTheme.bodyMedium,
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
@@ -568,7 +569,9 @@ class _MoodleWebViewState extends ConsumerState<MoodleWebView> {
                           if (error != null) {
                             await Clipboard.setData(
                               ClipboardData(
-                                text: errorUrl?.toString() ?? "Unknown error",
+                                text:
+                                    errorUrl?.toString() ??
+                                    AppLocalizations.of(context).unknownError,
                               ),
                             );
                             return;

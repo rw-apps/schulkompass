@@ -16,8 +16,10 @@ import 'package:flutter_test/flutter_test.dart';
 ///   Namen und Beschreibungen der Startbildschirm-Widgets.
 ///
 /// Grenze: Der Text-Wächter findet Zeichenketten direkt an Textstellen
-/// (`Text('…')`, `tooltip: '…'`, `label: '…'` usw.). Ein Text, der erst in
-/// einer Variablen landet und dann angezeigt wird, fällt nicht auf.
+/// (siehe [uiLiterals]). Nicht erkannt werden Texte, die erst in einer
+/// Variablen landen, Positionsargumente eigener Widgets und Funktionen
+/// (z. B. `show(id, 'Titel', …)`) und Ersatzwerte hinter Aufrufen mit
+/// Argumenten (`f(x) ?? '…'`).
 void main() {
   group('Übersetzungsdateien vollständig', () {
     for (final base in ['lib/fork/l10n/fork', 'lib/l10n/intl']) {
@@ -59,7 +61,8 @@ void main() {
               .cast<String, Object?>();
       final du = RegExp(
         r'(^|[^\wçğıöşüÇĞİÖŞÜ])(sen|senin|sana|seni|kendin|kendine)'
-        r'($|[^\wçğıöşüÇĞİÖŞÜ])|(yorsun|ebilirsin|abilirsin)\b',
+        r'($|[^\wçğıöşüÇĞİÖŞÜ])|(yorsun|ebilirsin|abilirsin|mısın|misin|'
+        r'musun|müsün)($|[^\wçğıöşüÇĞİÖŞÜ])',
         caseSensitive: false,
       );
       expect([
@@ -125,9 +128,29 @@ void main() {
 final a = Text('Hallo Welt');
 final b = Text('\$x · \${y.z(1)}');
 final c = IconButton(tooltip: "Mehr", onPressed: null);
-final d = Text(t.ok); /* Text('Block') */
+final d = Text(t.ok); /* Text('Block') /* Text('innen') */ */
+final e = FilledButton(child: const Text('Speichern'));
+Widget f() {
+  return Text(r'Roh');
+}
+final g = SelectableText('Kopierbar');
+final h = Text(url?.toString() ?? 'Unbekannt');
+final i = Text(on ? 'An' : 'Aus');
+final j = Details(channelDescription: 'Kanal');
+final k = Text('\${xs.map((e) { return e; }).join(', ')}');
+final l = foo('nicht', 'gemeint');
 ''';
-    expect(uiLiterals(src).map((l) => l.text), ['Hallo Welt', 'Mehr']);
+    expect(uiLiterals(src).map((l) => l.text), [
+      'Hallo Welt',
+      'Mehr',
+      'Speichern',
+      'Roh',
+      'Kopierbar',
+      'Unbekannt',
+      'An',
+      'Aus',
+      'Kanal',
+    ]);
   });
 }
 
@@ -168,14 +191,8 @@ Set<String> topLevelArgs(String s) {
   final out = <String>{};
   var depth = 0;
   for (var i = 0; i < s.length; i++) {
+    // Apostrophe gelten wörtlich (l10n.yaml ohne use-escaping).
     final c = s[i];
-    if (c == "'") {
-      final j = s.indexOf("'", i + 1);
-      if (j > i) {
-        i = j;
-        continue;
-      }
-    }
     if (c == '{') {
       if (depth == 0) {
         final m = RegExp(r'\{\s*(\w+)\s*[,}]').matchAsPrefix(s, i);
@@ -192,35 +209,66 @@ Set<String> topLevelArgs(String s) {
 typedef UiLiteral = ({String text, int line});
 
 /// Zeichenketten an Textstellen der Oberfläche, die Buchstaben enthalten
-/// (ohne Platzhalter `$x`/`${…}`). Kommentare werden übersprungen.
+/// (ohne Platzhalter `$x`/`${…}`). Erkannt werden `Text('…')` (auch mit
+/// `const`/`return`, `SelectableText`, Raw-Strings), `TextSpan(text: '…')`,
+/// benannte Text-Parameter (`tooltip:`, `label:`, `channelDescription:` …)
+/// sowie der Ersatzwert nach `??` oder `? … :`. Kommentare (auch
+/// verschachtelte Blockkommentare) werden übersprungen.
+/// Ursache der breiten Form (Nachprüfung 9573): Die erste Fassung entfernte
+/// alle Leerzeichen und übersah dadurch `const Text('…')`, die häufigste
+/// Form.
 List<UiLiteral> uiLiterals(String src) {
   final out = <UiLiteral>[];
+  const named =
+      'tooltip|hintText|labelText|helperText|semanticLabel|semanticsLabel|'
+      'message|title|subtitle|label|content|text|errorText|counterText|'
+      'prefixText|suffixText|placeholder|channelDescription|channelName|body';
   final ctx = RegExp(
-    r'(?:\bText\(|\bTextSpan\(text:|\b(?:tooltip|hintText|labelText|'
-    r'helperText|semanticLabel|semanticsLabel|message|title|subtitle|label|'
-    r'content|text|errorText|counterText|prefixText|suffixText|placeholder)'
-    r':(?:const)?(?:Text\()?)$',
+    r'(?:(?<![\w.$])(?:SelectableText|Text)\(\s*'
+    r'|\bTextSpan\(\s*text:\s*'
+    '|\\b(?:$named)\\s*:\\s*(?:const\\s+)?(?:(?:Selectable)?Text\\(\\s*)?)'
+    // Ersatzwert: „a ?? '…'“, „b ? '…' : '…'“ (leere Klammern erlaubt).
+    r'(?:(?:[^,;(){}]|\(\))*(?:\?\??|:)\s*)?$',
   );
-  final code = StringBuffer(); // Code ohne Kommentare und Zeichenketten
+  final code = StringBuffer(); // Code ohne Kommentare, Strings als „S“
   var i = 0;
   var line = 1;
+  var space = false;
   while (i < src.length) {
     final c = src[i];
-    if (c == '\n') line++;
     if (src.startsWith('//', i)) {
       final e = src.indexOf('\n', i);
       i = e < 0 ? src.length : e;
       continue;
     }
     if (src.startsWith('/*', i)) {
-      final e = src.indexOf('*/', i + 2);
-      final end = e < 0 ? src.length : e + 2;
-      line += '\n'.allMatches(src.substring(i, end)).length;
-      i = end;
+      var depth = 0;
+      var j = i;
+      while (j < src.length) {
+        if (src.startsWith('/*', j)) {
+          depth++;
+          j += 2;
+        } else if (src.startsWith('*/', j)) {
+          depth--;
+          j += 2;
+          if (depth == 0) break;
+        } else {
+          j++;
+        }
+      }
+      line += '\n'.allMatches(src.substring(i, j)).length;
+      i = j;
       continue;
     }
     if (c == "'" || c == '"') {
-      final raw = i > 0 && src[i - 1] == 'r';
+      var raw = false;
+      final cs = code.toString();
+      if (cs.endsWith('r') &&
+          (cs.length == 1 || !RegExp(r'[\w$]').hasMatch(cs[cs.length - 2]))) {
+        raw = true;
+        code.clear();
+        code.write(cs.substring(0, cs.length - 1));
+      }
       final triple = src.startsWith(c * 3, i);
       final q = triple ? c * 3 : c;
       var j = i + q.length;
@@ -238,15 +286,16 @@ List<UiLiteral> uiLiterals(String src) {
           j += 2;
           continue;
         }
+        if (depth > 0 && src[j] == '{') depth++;
         if (depth > 0 && src[j] == '}') depth--;
         if (depth == 0 && src.startsWith(q, j)) break;
         buf.write(src[j]);
         j++;
       }
       final text = buf.toString();
-      final before = code.toString().replaceAll(RegExp(r'\s+'), '');
-      final tail = before.length > 80
-          ? before.substring(before.length - 80)
+      final before = code.toString();
+      final tail = before.length > 160
+          ? before.substring(before.length - 160)
           : before;
       if (ctx.hasMatch(tail)) {
         final bare = _stripInterpolation(text);
@@ -256,10 +305,18 @@ List<UiLiteral> uiLiterals(String src) {
       }
       line += '\n'.allMatches(text).length;
       code.write('S');
+      space = false;
       i = j + q.length;
       continue;
     }
-    code.write(c);
+    if (c == '\n') line++;
+    if (c.trim().isEmpty) {
+      if (!space) code.write(' ');
+      space = true;
+    } else {
+      code.write(c);
+      space = false;
+    }
     i++;
   }
   return out;
