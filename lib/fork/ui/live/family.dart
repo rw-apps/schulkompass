@@ -454,7 +454,15 @@ class _FamilyScopeState extends ConsumerState<FamilyScope> {
         ),
         // Zwischengespeicherte Widgets: Ein Neuaufbau hier baut die weiteren
         // Konten nicht neu (sonst neuer Stand → _report → Neuaufbau …).
-        for (final h in _hosts.values) Offstage(child: h),
+        // Mit Schlüssel je Konto. Ursache (Prüfbefund 12.12.26): Ohne ihn
+        // ordnete Flutter nach Position zu – wurde ab drei Konten ein
+        // mittleres entfernt, lief der Lade-Zustand von Kind X für Kind Y
+        // weiter (Fehler von X erschienen bei Y).
+        for (final e in _hosts.entries)
+          KeyedSubtree(
+            key: ValueKey('host-${e.key}'),
+            child: Offstage(child: e.value),
+          ),
       ],
     );
   }

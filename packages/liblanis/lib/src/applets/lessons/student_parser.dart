@@ -144,8 +144,11 @@ class LessonsStudentParser extends AppletParser<Lessons> {
       String courseURL = hyperlinkToCourse.attributes["href"]!;
 
       // find lesson by courseURL and add attendances
+      // Fork (Prüfbefund 12.12.26): Kurs-ID exakt, nicht per Teilstring –
+      // sonst nahm Kurs 12 die Zeile von Kurs 123.
+      final rowId = Uri.tryParse(courseURL)?.queryParameters['id'];
       for (var lesson in lessons) {
-        if (courseURL.contains(lesson.courseID)) {
+        if (rowId != null && lesson.courseURL.queryParameters['id'] == rowId) {
           lesson.attendances = attendances;
           break;
         }

@@ -73,7 +73,9 @@ class _StartupScreenState extends ConsumerState<StartupScreen> {
         exception: exception,
         onRetry: () {
           Navigator.of(sheetContext).pop();
-          ref.read(authControllerProvider.notifier).retry();
+          // Das Blatt kann die Seite überdauern (Wächter
+          // no_foreign_context_test.dart, Prüfung 12.12.26).
+          if (mounted) ref.read(authControllerProvider.notifier).retry();
         },
       ),
     );

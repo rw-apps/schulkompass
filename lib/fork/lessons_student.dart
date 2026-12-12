@@ -170,7 +170,10 @@ Uri? fixedLessonFileUrl(Uri? url, String? name) {
   // erwartungsgemäß nicht – daher das ERSTE.
   final i = raw.indexOf('&f=');
   if (i < 0) return url;
-  return Uri.parse('${raw.substring(0, i)}&f=${Uri.encodeComponent(name)}');
+  return Uri.tryParse(
+        '${raw.substring(0, i)}&f=${Uri.encodeComponent(name)}',
+      ) ??
+      url;
 }
 
 /// Kurs-ID (`id=`) einer Kursadresse des Portals; null ohne lesbare

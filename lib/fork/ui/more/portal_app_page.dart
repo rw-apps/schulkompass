@@ -344,6 +344,9 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
     });
     try {
       final cookies = CookieManager.instance();
+      // Vor dem ersten await lesen (Prüfbefund 12.12.26: nach dem Löschen
+      // des Cookies unten stand ref.read ohne mounted-Prüfung).
+      final config = ref.read(lanisConfigProvider);
       await claimPortalWeb(
         ref.read(sharedOverAccountSettingsProvider),
         '${widget.session.account.localId}',
@@ -361,7 +364,7 @@ class _PortalAppPageState extends ConsumerState<PortalAppPage> {
         url: WebUri('https://start.schulportal.hessen.de'),
         name: 'sid',
       );
-      final config = ref.read(lanisConfigProvider);
+      if (!mounted || _leaving) return;
       final login = await LanisSession.getLoginURL(
         widget.session.account,
         config,

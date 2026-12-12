@@ -12,43 +12,105 @@ import 'package:flutter_test/flutter_test.dart';
 /// Context der neuen Route nehmen – `(c) => Seite(… c …)` oder ein Consumer
 /// darin (openCourseDetail, live_courses_page.dart).
 ///
-/// Prüft jeden Seiten-Builder `(_) => …` nach pushInTab, pushFullScreen,
-/// MaterialPageRoute, showDialog und showModalBottomSheet. Erlaubt:
-/// `portalBackend(ref)` – nav.dart `_once` baut die Seite genau einmal
-/// direkt nach dem Öffnen, der Wert wird dabei gelesen und nicht
-/// festgehalten. Grenze: Es ist eine Textsuche; ein Builder mit eigenem
-/// Namen (statt `_`) oder eine Hilfsfunktion, die `context` weiterreicht,
-/// rutscht durch.
+/// Prüft den ersten Seiten-Builder `(x) => …` nach pushInTab,
+/// pushFullScreen, MaterialPageRoute, showDialog, showModalBottomSheet und
+/// pushCourseDetail. Eigener Context/ref zählt nur als Parameter eines
+/// Lambdas im Builder (`(context) =>`, `(c, ref, _) =>`), nicht als
+/// Argument eines Aufrufs (Prüfbefund 12.12.26: `launchFile(context, …)`
+/// galt vorher als „eigener“ Context). Erlaubt: `portalBackend(ref)` –
+/// nav.dart `_once` baut die Seite genau einmal direkt nach dem Öffnen, der
+/// Wert wird dabei gelesen und nicht festgehalten, und ein Rumpf mit
+/// mounted-Prüfung. Grenze: Textsuche;
+/// Hilfsfunktionen, die `context` in eine Route weiterreichen
+/// (showMensaSheet u. ä.), prüft sie nicht.
+List<String> foreignContext(String source) {
+  // Kommentare ausblenden (gleiche Länge, Zeilennummern bleiben): Ein
+  // erwähntes „pushFullScreen“ im Kommentar ist kein Aufruf.
+  final s = source.replaceAllMapped(
+    RegExp(r'//[^\n]*'),
+    (m) => ' ' * m[0]!.length,
+  );
+  final call = RegExp(
+    r'\b(pushInTab|pushFullScreen|MaterialPageRoute|showDialog|'
+    r'showModalBottomSheet|PageRouteBuilder|pushCourseDetail)\b',
+  );
+  final builder = RegExp(r'\((\w+)\)\s*=>');
+  final found = <String>[];
+  for (final m in call.allMatches(s)) {
+    final window = s.substring(m.end, (m.end + 400).clamp(0, s.length));
+    final b = builder.firstMatch(window);
+    if (b == null) continue;
+    final param = b[1]!;
+    final body = _argument(window.substring(b.end));
+    final ownContext =
+        param == 'context' ||
+        RegExp(r'\(\s*context\s*(,\s*\w+\s*)*\)\s*(=>|\{)').hasMatch(body);
+    final ownRef = RegExp(
+      r'\(\s*\w+\s*,\s*ref\s*(,\s*\w+\s*)*\)\s*(=>|\{)',
+    ).hasMatch(body);
+    final usesContext = RegExp(r'\bcontext\b').hasMatch(body);
+    final usesRef = RegExp(
+      r'\bref\b',
+    ).hasMatch(body.replaceAll('portalBackend(ref)', ''));
+    // Eine mounted-Prüfung im Builder gilt als bewusst abgesichert.
+    final guarded = RegExp(r'\bmounted\b').hasMatch(body);
+    if (!guarded && ((usesContext && !ownContext) || (usesRef && !ownRef))) {
+      found.add('${'\n'.allMatches(s.substring(0, m.start)).length + 1}');
+    }
+  }
+  return found;
+}
+
 void main() {
   test('kein fremder context/ref in Seiten-Buildern', () {
-    final call = RegExp(
-      r'\b(pushInTab|pushFullScreen|MaterialPageRoute|showDialog|'
-      r'showModalBottomSheet|PageRouteBuilder|pushCourseDetail)\b',
-    );
-    final builder = RegExp(r'\(_\)\s*=>');
     final found = <String>[];
     for (final f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
       if (f.path.contains('/l10n/gen/')) continue;
-      final s = f.readAsStringSync();
-      for (final m in call.allMatches(s)) {
-        final window = s.substring(m.end, (m.end + 600).clamp(0, s.length));
-        final b = builder.firstMatch(window);
-        if (b == null) continue;
-        final body = _argument(window.substring(b.end));
-        final ownContext = RegExp(r'\(\s*context\b').hasMatch(body);
-        final ownRef = RegExp(r'\(\s*\w+\s*,\s*ref\b').hasMatch(body);
-        final usesContext = RegExp(r'\bcontext\b').hasMatch(body);
-        final usesRef = RegExp(
-          r'\bref\b',
-        ).hasMatch(body.replaceAll('portalBackend(ref)', ''));
-        if ((usesContext && !ownContext) || (usesRef && !ownRef)) {
-          final line = '\n'.allMatches(s.substring(0, m.start)).length + 1;
-          found.add('${f.path}:$line');
-        }
+      for (final line in foreignContext(f.readAsStringSync())) {
+        found.add('${f.path}:$line');
       }
     }
     expect(found, isEmpty, reason: 'Context/ref der öffnenden Seite');
+  });
+
+  test('erkennt die Formen aus Fehlerbericht 23 (Positiv-Proben)', () {
+    expect(
+      foreignContext(
+        'pushInTab(context, (_) => liveCourseDetail(context, ref, s), '
+        'kidChips: true);',
+      ),
+      isNotEmpty,
+    );
+    expect(
+      foreignContext(
+        'pushInTab(context, (_) => Page(onOpen: (f) => '
+        'fo.launchFile(context, f, () {})));',
+      ),
+      isNotEmpty,
+    );
+    expect(
+      foreignContext(
+        'pushFullScreen(context, (c) => Page(go: () => '
+        'editMensa(context, s)));',
+      ),
+      isNotEmpty,
+    );
+    // Richtig: Context der neuen Route.
+    expect(
+      foreignContext(
+        'pushInTab(context, (_) => Consumer(builder: (c, ref, _) => '
+        'Page(c, ref)));',
+      ),
+      isEmpty,
+    );
+    expect(
+      foreignContext(
+        'pushFullScreen(context, (c) => Page(go: () => '
+        'editMensa(c, s)));',
+      ),
+      isEmpty,
+    );
   });
 }
 

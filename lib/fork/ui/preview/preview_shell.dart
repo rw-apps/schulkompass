@@ -6,7 +6,10 @@ import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liblanis/liblanis.dart'
-    show activeAccountProvider, sharedOverAccountSettingsProvider;
+    show
+        accountsProvider,
+        activeAccountProvider,
+        sharedOverAccountSettingsProvider;
 
 import 'package:lanis/applets/external_definitions.dart';
 import 'package:lanis/fork/start.dart';
@@ -294,6 +297,21 @@ class _PreviewShellState extends State<PreviewShell> {
     }
     Navigator.of(context).maybePop();
     router?.go(path);
+  }
+
+  /// Unterseiten aller Reiter außer dem gezeigten schließen – ein weiteres
+  /// Konto wurde entfernt ([_AccountSwitchWatch.onRemoved]).
+  ///
+  /// Ursache (Prüfbefund 12.12.26): Eine offene Kursseite des entfernten
+  /// Kindes blieb mit dessen Daten stehen und hing an seinem schon
+  /// entsorgten Container – „Nachricht schreiben“ zeigte einen
+  /// Fehlerbildschirm. Grenze: Der gezeigte Reiter bleibt (dort liegt die
+  /// Kontenliste, aus der entfernt wurde); welche Seite zu welchem Konto
+  /// gehört, wissen die Navigatoren nicht – deshalb alle übrigen.
+  void _closeOtherSubpages() {
+    for (final e in _navKeys.entries) {
+      if (e.key != _tab) e.value.currentState?.popUntil((r) => r.isFirst);
+    }
   }
 
   /// Alle Unterseiten der Reiter schließen (Kontowechsel, siehe
@@ -710,6 +728,7 @@ class _PreviewShellState extends State<PreviewShell> {
           child: widget.liveData
               ? _AccountSwitchWatch(
                   onSwitch: _closeSubpages,
+                  onRemoved: _closeOtherSubpages,
                   // Startbildschirm-Widget mit dem Stand der App
                   // (home_widget_sync.dart): unter FamilyScope, damit es
                   // jedes Konto der Familie erreicht.
@@ -1189,9 +1208,16 @@ class _TabNavigatorState extends State<_TabNavigator> {
 /// seiner Übersicht. Grenze: Seiten über der ganzen App (pushFullScreen)
 /// bleiben – sie sind während der Einstellungen nicht offen.
 class _AccountSwitchWatch extends ConsumerWidget {
-  const _AccountSwitchWatch({required this.onSwitch, required this.child});
+  const _AccountSwitchWatch({
+    required this.onSwitch,
+    required this.onRemoved,
+    required this.child,
+  });
 
   final VoidCallback onSwitch;
+
+  /// Ein Konto verschwand aus der Liste (entfernt), das aktive blieb.
+  final VoidCallback onRemoved;
   final Widget child;
 
   @override
@@ -1202,6 +1228,16 @@ class _AccountSwitchWatch extends ConsumerWidget {
     ) {
       if (before != null && before != now) onSwitch();
     });
+    ref.listen<Set<int>?>(
+      accountsProvider.select(
+        (v) => v.asData?.value.map((a) => a.localId).toSet(),
+      ),
+      (before, now) {
+        if (before != null && now != null && !now.containsAll(before)) {
+          onRemoved();
+        }
+      },
+    );
     return child;
   }
 }
