@@ -38,6 +38,35 @@ void main() {
     });
   });
 
+  test('liest einmal je Infoliste (Kalender-Neuaufbau)', () {
+    final days = [
+      SubstitutionDay(
+        parsedDate: '14.12.2026',
+        infos: [
+          SubstitutionInfo(header: 'Allgemein', values: ['<i>Wandertag</i>']),
+        ],
+      ),
+    ];
+    final before = schoolInfoParses;
+    for (var i = 0; i < 5; i++) {
+      expect(schoolInfosByDay(days), {
+        DateTime(2026, 12, 14): ['Wandertag'],
+      });
+    }
+    expect(schoolInfoParses - before, 1);
+    // Neuer Abruf = neue Liste = neu gelesen.
+    final fresh = [
+      SubstitutionDay(
+        parsedDate: '14.12.2026',
+        infos: [
+          SubstitutionInfo(header: 'Allgemein', values: ['Kiosk zu']),
+        ],
+      ),
+    ];
+    expect(schoolInfosOf(fresh).single.text, 'Kiosk zu');
+    expect(schoolInfoParses - before, 2);
+  });
+
   test('Hinweis heute und am nächsten Schultag', () {
     final kid = ChildToday(
       firstName: 'Lena',

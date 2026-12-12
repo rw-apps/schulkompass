@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
+import '../../mensa_catalog.dart' show mensaCatererForUrl;
 import '../../settings_transfer.dart';
 import '../kit.dart';
 import '../live/live_data.dart' show settingsRevision;
@@ -213,71 +214,208 @@ class _TransferPageState extends ConsumerState<TransferPage> {
   }
 }
 
-/// Neue Essensseiten je Konto einzeln bestätigen (transferMensaChanges);
-/// Rückgabe: Konten, deren Essensseite bleibt (applyTransferValues
-/// skipMensaFor), null = Seite verlassen. Für Eingaben-Datei UND
-/// Geräteübertragung. Ursache (Prüfbefund 12.12.26): Die Übertragung per
-/// QR-Code übernahm Essensseiten ohne Rückfrage – wer den ersten Code
-/// abfotografiert, hätte eigene Daten unterschieben können (nachgemachte
-/// Anmeldeseite des Caterers); der Prüfcode belegt nur dem alten Gerät den
-/// Schlüssel des neuen.
+/// Neue Essensseiten bestätigen (transferMensaChanges); Rückgabe: Konten,
+/// deren Essensseite bleibt (applyTransferValues skipMensaFor), null = Seite
+/// verlassen. Für Eingaben-Datei, Geräteübertragung und Sicherung.
+/// Ursache Rückfrage (Prüfbefund 12.12.26): Die Übertragung per QR-Code
+/// übernahm Essensseiten ohne Rückfrage – wer den ersten Code abfotografiert,
+/// hätte eigene Daten unterschieben können (nachgemachte Anmeldeseite des
+/// Caterers); der Prüfcode belegt nur dem alten Gerät den Schlüssel des
+/// neuen. Eine Änderung: Einzelfenster (Entwurf haertung, Abnahme
+/// 09.12.26); mehrere: ein Sammelfenster ([MensaChangesDialog], Wunsch
+/// 12.12.26 – vorher ein Fenster je Konto beim Umzug auf ein leeres Handy).
 Future<Set<String>?> confirmMensaChanges(
   BuildContext context,
   LanisDatabase db,
   Map<String, Map<String, String>> data,
   List<AccountSummary> matched,
 ) async {
-  final t = context.t;
-  final skipMensaFor = <String>{};
-  for (final ch in transferMensaChanges(db, data, matched)) {
-    if (!context.mounted) return null;
-    final take = await showDialog<bool>(
+  final changes = transferMensaChanges(db, data, matched);
+  if (changes.isEmpty) return {};
+  if (!context.mounted) return null;
+  String keyOf(MensaChange ch) =>
+      transferAccountKey(ch.account.schoolID, ch.account.username);
+  if (changes.length > 1) {
+    final taken = await showDialog<Set<int>>(
       context: context,
-      builder: (c) {
-        final k = Kit.of(c);
-        return AlertDialog(
-          title: Text(t.transferMensaTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Benutzername dazu: zwei Konten derselben Schule wären sonst
-              // nicht zu unterscheiden (Nachprüfung 9556).
-              Text(
-                '${ch.account.username} · '
-                '${ch.account.schoolName.isEmpty ? '${ch.account.schoolID}' : ch.account.schoolName}',
-                style: k.body,
-              ),
-              if (ch.before.isNotEmpty) ...[
-                const SizedBox(height: Sp.s),
-                Text(t.transferMensaBefore, style: k.meta),
-                Text(ch.before.join(', '), style: k.body),
-              ],
-              const SizedBox(height: Sp.xs),
-              Text(t.transferMensaNew, style: k.meta),
-              Text(ch.after.join(', '), style: k.boxStrong(k.p.change)),
+      builder: (_) => MensaChangesDialog(changes: changes),
+    );
+    return {
+      for (final (i, ch) in changes.indexed)
+        if (taken == null || !taken.contains(i)) keyOf(ch),
+    };
+  }
+  final ch = changes.single;
+  final t = context.t;
+  final take = await showDialog<bool>(
+    context: context,
+    builder: (c) {
+      final k = Kit.of(c);
+      return AlertDialog(
+        title: Text(t.transferMensaTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Benutzername dazu: zwei Konten derselben Schule wären sonst
+            // nicht zu unterscheiden (Nachprüfung 9556).
+            Text(mensaAccountLine(ch.account), style: k.body),
+            if (ch.before.isNotEmpty) ...[
               const SizedBox(height: Sp.s),
-              Text(t.transferMensaOnlyOwn, style: k.meta),
+              Text(t.transferMensaBefore, style: k.meta),
+              Text(ch.before.join(', '), style: k.body),
             ],
+            const SizedBox(height: Sp.xs),
+            Text(t.transferMensaNew, style: k.meta),
+            Text(ch.after.join(', '), style: k.boxStrong(k.p.change)),
+            const SizedBox(height: Sp.s),
+            Text(t.transferMensaOnlyOwn, style: k.meta),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(t.transferMensaKeep),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: Text(t.transferMensaKeep),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(t.transferApply),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(t.transferApply),
+          ),
+        ],
+      );
+    },
+  );
+  return {if (take != true) keyOf(ch)};
+}
+
+typedef MensaChange = ({
+  AccountSummary account,
+  List<String> before,
+  List<String> after,
+});
+
+/// „Benutzername · Schule“ (Schulnummer, wenn der Name fehlt).
+String mensaAccountLine(AccountSummary a) =>
+    '${a.username} · ${a.schoolName.isEmpty ? '${a.schoolID}' : a.schoolName}';
+
+/// Caterer aus der Liste (mensa_catalog.dart) zu einer Seite
+/// („https://host“), null = unbekannt. Grenze: Mandanten einer geteilten
+/// Plattform (prefix) erkennt der Host allein nicht – sie gelten als
+/// unbekannt und sind nicht vorab angehakt; dort kann jeder Caterer einen
+/// Mandanten haben.
+String? knownMensaCaterer(String site) => mensaCatererForUrl(site)?.name;
+
+/// Sammelfenster für mehrere neue Essensseiten (Wunsch 12.12.26): je Konto
+/// ein Häkchen. Vorab angehakt nur, wenn alle neuen Seiten des Kontos in
+/// der Caterer-Liste stehen; unbekannte Seiten muss man selbst anhaken
+/// (Schutz vor nachgemachten Anmeldeseiten, siehe [confirmMensaChanges]).
+/// Rückgabe (pop): Nummern der angehakten Konten; Zurück = keine.
+class MensaChangesDialog extends StatefulWidget {
+  const MensaChangesDialog({
+    super.key,
+    required this.changes,
+    this.catererOf = knownMensaCaterer,
+  });
+
+  final List<MensaChange> changes;
+  final String? Function(String site) catererOf;
+
+  @override
+  State<MensaChangesDialog> createState() => _MensaChangesDialogState();
+}
+
+class _MensaChangesDialogState extends State<MensaChangesDialog> {
+  late final Set<int> _taken = {
+    for (final (i, ch) in widget.changes.indexed)
+      if (ch.after.every((s) => widget.catererOf(s) != null)) i,
+  };
+
+  static String _named(String? caterer) => caterer == null ? '' : ' ($caterer)';
+
+  static String _host(String site) =>
+      site.replaceFirst(RegExp(r'^https?://'), '');
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    return AlertDialog(
+      title: Text(t.transferMensaTitleMany),
+      contentPadding: const EdgeInsets.fromLTRB(Sp.s, Sp.m, Sp.l, 0),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (i, ch) in widget.changes.indexed)
+              InkWell(
+                borderRadius: BorderRadius.circular(Rad.row),
+                onTap: () => setState(
+                  () => _taken.contains(i) ? _taken.remove(i) : _taken.add(i),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Sp.xs),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Checkbox(
+                        value: _taken.contains(i),
+                        activeColor: k.p.strong,
+                        checkColor: k.p.onStrong,
+                        onChanged: (v) => setState(
+                          () => v == true ? _taken.add(i) : _taken.remove(i),
+                        ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: Sp.s),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(mensaAccountLine(ch.account), style: k.body),
+                              for (final s in ch.after)
+                                Text(
+                                  '${t.transferMensaNew}: ${_host(s)}'
+                                  '${_named(widget.catererOf(s))}',
+                                  style: k.boxStrong(k.p.change),
+                                ),
+                              if (ch.after.any(
+                                (s) => widget.catererOf(s) == null,
+                              ))
+                                Text(t.transferMensaUnknown, style: k.meta),
+                              if (ch.before.isNotEmpty)
+                                Text(
+                                  '${t.transferMensaBefore}: '
+                                  '${ch.before.map(_host).join(', ')}',
+                                  style: k.meta,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Sp.s, Sp.s, 0, 0),
+              child: Text(t.transferMensaOnlyOwn, style: k.meta),
             ),
           ],
-        );
-      },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, <int>{}),
+          child: Text(t.transferMensaKeepAll),
+        ),
+        FilledButton(
+          onPressed: _taken.isEmpty
+              ? null
+              : () => Navigator.pop(context, {..._taken}),
+          child: Text(t.transferApply),
+        ),
+      ],
     );
-    if (take != true) {
-      skipMensaFor.add(
-        transferAccountKey(ch.account.schoolID, ch.account.username),
-      );
-    }
   }
-  return skipMensaFor;
 }

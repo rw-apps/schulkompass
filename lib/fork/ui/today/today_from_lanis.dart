@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:html/parser.dart' as html_parser;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../data/holidays_hessen.dart';
 import 'package:liblanis/liblanis.dart';
@@ -721,20 +722,40 @@ List<({DateTime day, String text})> schoolInfosOf(List<SubstitutionDay> days) {
       continue;
     }
     final day = DateTime(date.year, date.month, date.day);
-    final seen = <String>{};
-    for (final info in infos) {
-      for (final v in info.values) {
-        final text = html_parser
-            .parseFragment(v)
-            .text!
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .trim();
-        if (text.isEmpty || !seen.add(text)) continue;
-        out.add((day: day, text: text));
-      }
+    for (final text in _schoolInfoTexts[infos] ??= _parseSchoolInfos(infos)) {
+      out.add((day: day, text: text));
     }
   }
   return out;
+}
+
+/// Zwischenspeicher je Liste `SubstitutionDay.infos`. Ursache (Prüfbefund
+/// 9570): Der Kalender (live_plan_page.dart dayNotes) las das HTML bei
+/// jedem Neuaufbau neu aus. Grenze: Schlüssel ist das Listenobjekt – ein
+/// neuer Abruf liefert neue Listen und wird neu gelesen; die Ablage
+/// (substitution_history.dart) gibt dieselben Objekte zurück. Expando hält
+/// die Liste nicht fest. Beleg: school_info_test.dart „liest einmal“.
+final _schoolInfoTexts = Expando<List<String>>('schoolInfoTexts');
+
+@visibleForTesting
+int schoolInfoParses = 0;
+
+List<String> _parseSchoolInfos(List<SubstitutionInfo> infos) {
+  schoolInfoParses++;
+  final seen = <String>{};
+  final out = <String>[];
+  for (final info in infos) {
+    for (final v in info.values) {
+      final text = html_parser
+          .parseFragment(v)
+          .text!
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      if (text.isEmpty || !seen.add(text)) continue;
+      out.add(text);
+    }
+  }
+  return List.unmodifiable(out);
 }
 
 /// [schoolInfosOf] je Tag (Kalender, Tagesansicht).
