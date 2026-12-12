@@ -3,6 +3,7 @@
 **4.1.0+9569** – Kursdateien ohne Absturz
 
 - Kursseite: Datei öffnen, teilen oder speichern stürzte ab, wenn die Liste „Unterricht“ darunter inzwischen neu aufgebaut wurde (z. B. nach einem Kontowechsel). Die Kursseite nutzt jetzt immer ihre eigene Route (Fehlerbericht 23).
+- Gleicher Fehler beim Zahnrad im Wochenplan „Essen“ behoben. Ein Wächter-Test verhindert das Muster künftig; Datei-Aktionen stürzen in so einem Fall nicht mehr ab, sondern vermerken ihn im Fehlerbericht.
 
 **4.1.0+9568** – Anmeldung bleibt frisch
 

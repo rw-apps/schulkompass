@@ -66,7 +66,7 @@ Future<void> openMensa(
   String kid, {
   String? name,
   int colorIndex = 0,
-  Future<bool> Function()? onSettings,
+  Future<bool> Function(BuildContext context)? onSettings,
   DateTime? cancelDay,
 }) async {
   final url = s.mensa.of(kid);
@@ -74,14 +74,19 @@ Future<void> openMensa(
   final owner = s.mensaOwner(kid);
   await pushFullScreen<void>(
     context,
-    (_) => MealWeekPage(
+    (c) => MealWeekPage(
       url: url,
       owner: owner,
       childName: name,
       colorIndex: colorIndex,
       cancelDay: cancelDay,
       // Zahnrad: Blatt dieses Kindes (meal_hub_page.dart, editMensa).
-      onSettings: onSettings ?? () => editMensa(context, s, kid, name: name),
+      // Mit dem Context der Wochen-Route, nicht dem der öffnenden Seite:
+      // Wird die im Hintergrund neu gebaut (Kindwahl, zweites Konto meldet
+      // sich an – wie Fehlerbericht 23), fände das Blatt keinen Navigator
+      // (Prüfung 12.12.26, Wächter no_foreign_context_test.dart).
+      onSettings: () =>
+          onSettings != null ? onSettings(c) : editMensa(c, s, kid, name: name),
     ),
   );
 }

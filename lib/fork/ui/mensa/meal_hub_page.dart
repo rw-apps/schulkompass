@@ -151,7 +151,7 @@ Future<void> openMealWeek(
     k.kid,
     name: named && k.name.isNotEmpty ? k.name : null,
     colorIndex: k.member.colorIndex,
-    onSettings: () => editMensa(context, s, k.kid, name: k.name),
+    onSettings: (c) => editMensa(c, s, k.kid, name: k.name),
   );
 }
 
