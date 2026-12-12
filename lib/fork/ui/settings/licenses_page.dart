@@ -73,7 +73,9 @@ class LicensesPage extends StatelessWidget {
               onTap: () => showLicensePage(
                 context: context,
                 applicationName: forkAppName,
-                applicationVersion: version,
+                applicationVersion: version == null
+                    ? null
+                    : appVersionDisplay(version!),
               ),
             ),
           ],

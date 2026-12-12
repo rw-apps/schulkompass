@@ -138,7 +138,12 @@ class _StartupScreenState extends ConsumerState<StartupScreen> {
             builder: (context, snapshot) {
               if (!snapshot.hasData) return const SizedBox.shrink();
               return Text(
-                'v${appVersionDisplay(appVersionLabel(snapshot.data!.version, snapshot.data!.buildNumber))}',
+                appVersionDisplay(
+                  appVersionLabel(
+                    snapshot.data!.version,
+                    snapshot.data!.buildNumber,
+                  ),
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               );
             },
