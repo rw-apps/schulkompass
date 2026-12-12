@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.1 (9573)** – Übersetzungen vollständig
+
+- Restliche feste Texte übersetzt: „OK“, „Abbrechen“/„Öffnen“ beim Link-Fenster, Download-Fenster und die Ansicht „Technische Details“ bei Fehlern (vorher teils Englisch).
+- Ein Wächter-Test stellt sicher, dass alle Texte zentral in den Übersetzungsdateien stehen und Deutsch, Englisch und Türkisch vollständig sind (lib/fork/l10n/README.md).
+
 **5.0 (9572)** – Eigene Versionsnummer
 
 - Schulkompass zählt jetzt eigene Versionen: 5.0, 5.1, 5.2 … Die Zahl in Klammern ist die Build-Nummer wie bisher. „Über die App“, Startbild und der Update-Hinweis zeigen „5.0 (9572)“.
