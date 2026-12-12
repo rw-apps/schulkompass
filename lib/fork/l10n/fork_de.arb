@@ -2611,7 +2611,9 @@
   "transferMensaOnlyOwn": "Nur übernehmen, wenn die Datei von dir ist.",
   "transferMensaTitleMany": "Andere Essensseiten?",
   "transferMensaKeepAll": "Alle behalten",
-  "transferMensaUnknown": "Unbekannte Seite – nur anhaken, wenn du sie kennst.",
+  "transferMensaKnown": "Bekannte Caterer",
+  "transferMensaUnknown": "Unbekannte Seiten",
+  "transferMensaUnknownHint": "Nur anhaken, wenn du sie kennst.",
   "transferMensaKeep": "Behalten",
   "transferMensaHosts": "Bestellseiten für „Essen“ aus der Datei: {hosts}. Nur übernehmen, wenn du diese Seiten kennst.",
   "@transferMensaHosts": {

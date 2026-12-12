@@ -325,82 +325,101 @@ class MensaChangesDialog extends StatefulWidget {
 }
 
 class _MensaChangesDialogState extends State<MensaChangesDialog> {
+  bool _known(MensaChange ch) =>
+      ch.after.every((s) => widget.catererOf(s) != null);
+
   late final Set<int> _taken = {
     for (final (i, ch) in widget.changes.indexed)
-      if (ch.after.every((s) => widget.catererOf(s) != null)) i,
+      if (_known(ch)) i,
   };
-
-  static String _named(String? caterer) => caterer == null ? '' : ' ($caterer)';
 
   static String _host(String site) =>
       site.replaceFirst(RegExp(r'^https?://'), '');
+
+  // Zwei Gruppen statt Vermerk je Zeile (Rückmeldung 12.12.26: „nicht ganz
+  // klar, was bekannt ist“): oben Seiten aus der Caterer-Liste (angehakt),
+  // unten unbekannte mit Warnzeichen (nicht angehakt).
+  Widget _row(Kit k, int i, MensaChange ch) {
+    String line(String s) => switch (widget.catererOf(s)) {
+      final n? => '$n · ${_host(s)}',
+      null => _host(s),
+    };
+    void toggle() =>
+        setState(() => _taken.contains(i) ? _taken.remove(i) : _taken.add(i));
+    return InkWell(
+      borderRadius: BorderRadius.circular(Rad.row),
+      onTap: toggle,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Checkbox(
+            value: _taken.contains(i),
+            activeColor: k.p.strong,
+            checkColor: k.p.onStrong,
+            onChanged: (_) => toggle(),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Sp.s),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(mensaAccountLine(ch.account), style: k.body),
+                  for (final s in ch.after) Text(line(s), style: k.meta),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final t = context.t;
+    final rows = widget.changes.indexed;
+    final known = [
+      for (final r in rows)
+        if (_known(r.$2)) r,
+    ];
+    final unknown = [
+      for (final r in rows)
+        if (!_known(r.$2)) r,
+    ];
+    Widget head(String text, {IconData? icon}) => Padding(
+      padding: const EdgeInsets.fromLTRB(Sp.s, Sp.m, 0, Sp.xxs),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: Sz.iconSmall, color: k.p.cancel.strong),
+            const SizedBox(width: Sp.xs),
+          ],
+          Expanded(child: Text(text, style: k.cardSection)),
+        ],
+      ),
+    );
     return AlertDialog(
       title: Text(t.transferMensaTitleMany),
-      contentPadding: const EdgeInsets.fromLTRB(Sp.s, Sp.m, Sp.l, 0),
+      contentPadding: const EdgeInsets.fromLTRB(Sp.s, 0, Sp.l, 0),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (final (i, ch) in widget.changes.indexed)
-              InkWell(
-                borderRadius: BorderRadius.circular(Rad.row),
-                onTap: () => setState(
-                  () => _taken.contains(i) ? _taken.remove(i) : _taken.add(i),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Sp.xs),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Checkbox(
-                        value: _taken.contains(i),
-                        activeColor: k.p.strong,
-                        checkColor: k.p.onStrong,
-                        onChanged: (v) => setState(
-                          () => v == true ? _taken.add(i) : _taken.remove(i),
-                        ),
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: Sp.s),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(mensaAccountLine(ch.account), style: k.body),
-                              for (final s in ch.after)
-                                Text(
-                                  '${t.transferMensaNew}: ${_host(s)}'
-                                  '${_named(widget.catererOf(s))}',
-                                  style: k.boxStrong(k.p.change),
-                                ),
-                              if (ch.after.any(
-                                (s) => widget.catererOf(s) == null,
-                              ))
-                                Text(t.transferMensaUnknown, style: k.meta),
-                              if (ch.before.isNotEmpty)
-                                Text(
-                                  '${t.transferMensaBefore}: '
-                                  '${ch.before.map(_host).join(', ')}',
-                                  style: k.meta,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            if (known.isNotEmpty) ...[
+              head(t.transferMensaKnown),
+              for (final (i, ch) in known) _row(k, i, ch),
+            ],
+            if (unknown.isNotEmpty) ...[
+              head(t.transferMensaUnknown, icon: Icons.warning_amber_rounded),
+              Padding(
+                padding: const EdgeInsets.only(left: Sp.s),
+                child: Text(t.transferMensaUnknownHint, style: k.meta),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Sp.s, Sp.s, 0, 0),
-              child: Text(t.transferMensaOnlyOwn, style: k.meta),
-            ),
+              for (final (i, ch) in unknown) _row(k, i, ch),
+            ],
           ],
         ),
       ),
