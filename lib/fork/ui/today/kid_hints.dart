@@ -29,6 +29,9 @@ enum HintKind {
   balance,
   submission,
   payment,
+
+  /// Nachricht der Schule aus dem Vertretungsplan (ChildToday.schoolInfos).
+  schoolInfo,
 }
 
 class KidHint {
@@ -461,6 +464,24 @@ List<KidHint> kidHints(
     );
   }
   final nextDay = next ?? nextSchoolDay(now);
+  // Nachrichten der Schule (Wunsch 12.12.26): heute und am nächsten
+  // Schultag, wie Planänderungen. Grau (keine Planänderung).
+  KidHint info(({DateTime day, String text}) i) => KidHint(
+    kind: HintKind.schoolInfo,
+    title: i.text,
+    subject: t.hintSchoolInfo,
+    what: i.text,
+    day: i.day,
+    when: dayDiff(now, i.day) == 0 ? null : relativeDay(t, i.day, now),
+  );
+  for (final i in kid.schoolInfos) {
+    if (dayDiff(now, i.day) == 0) out.add(info(i));
+  }
+  for (final i in kid.schoolInfos) {
+    if (dayDiff(nextDay, i.day) == 0 && dayDiff(now, i.day) != 0) {
+      out.add(info(i));
+    }
+  }
   for (final c in kid.changes) {
     if (dayDiff(nextDay, c.day) != 0 || sick(c.day)) continue;
     out.add(fromItem(c, when: relativeDay(t, c.day, now)));

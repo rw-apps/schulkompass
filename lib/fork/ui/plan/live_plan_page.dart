@@ -10,6 +10,7 @@ import '../today/today_from_lanis.dart'
     show
         freeDaysFrom,
         planWithSubstitutions,
+        schoolInfosByDay,
         weekItemsFromCalendar,
         withCourseExams;
 import '../today/today_page.dart' show schoolWeek;
@@ -142,6 +143,10 @@ class LiveCalendarPage extends StatelessWidget {
               ),
           ],
           freeDays: {for (var i = 0; i < free.length; i++) i: free[i]},
+          dayNotes: {
+            for (final (i, (m, _)) in shown.indexed)
+              i: schoolInfosByDay(m.snapshot.substitutionDaysWithPast(now)),
+          },
           now: now,
           // Gemeinsame Kindwahl aller Reiter (FamilyData.selectedAccount).
           selectedKid: () {

@@ -1082,7 +1082,9 @@ class _HintLine extends StatelessWidget {
     // Rot = Ausfall, Gelb = Vertretung/Raum/Essen).
     final tone = h.cancelled
         ? k.p.cancel
-        : h.kind == HintKind.exam || h.kind == HintKind.payment
+        : h.kind == HintKind.exam ||
+              h.kind == HintKind.payment ||
+              h.kind == HintKind.schoolInfo
         ? k.p.todo
         : k.p.change;
     final icon = switch (h.kind) {
@@ -1095,6 +1097,7 @@ class _HintLine extends StatelessWidget {
       HintKind.balance => Icons.account_balance_wallet_outlined,
       HintKind.submission => Icons.upload_file_outlined,
       HintKind.payment => Icons.euro_symbol,
+      HintKind.schoolInfo => Icons.campaign_outlined,
     };
     final slot = h.slot;
     final detail = h.detail;

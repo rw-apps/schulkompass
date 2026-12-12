@@ -512,6 +512,7 @@
   "devCompare": "Yeni cihaz aynı kontrol kodunu gösteriyor mu?",
   "devCompareHint": "Yalnızca eşleşirse gerçekten yeni cihazınızdır.",
   "devWhatAccounts": "{count, plural, =1{1 hesap için giriş} other{{count} hesap için giriş}}",
+  "hintSchoolInfo": "Okul",
   "devMailLabel": "Okul e-postası",
   "devMailDetail": "Aktarılmaz – sonra yeniden bağlayın",
   "devWhatSettings": "Sınıf, renkler, ders saatleri, yemekhane ve tamamlanan ödevler gibi ayarlar",

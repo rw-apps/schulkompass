@@ -49,6 +49,7 @@ class PlanPage extends StatefulWidget {
     this.viewRequest,
     this.dayRequest,
     this.freeDays = const {},
+    this.dayNotes = const {},
     this.notices = const [],
     this.courseOfLesson,
     this.courseOfEvent,
@@ -80,6 +81,11 @@ class PlanPage extends StatefulWidget {
   /// die Tagesansicht nennt dann den Grund statt „kein Unterricht“. Die
   /// Pläne selbst sind an diesen Tagen schon leer (planWithSubstitutions).
   final Map<int, Map<DateTime, String>> freeDays;
+
+  /// Nachrichten der Schule je Kind (Index in [plans]) und Tag aus dem
+  /// Vertretungsplan (today_from_lanis.dart schoolInfosOf, Wunsch
+  /// 12.12.26); stehen in der Tagesansicht über den Stunden.
+  final Map<int, Map<DateTime, List<String>>> dayNotes;
 
   /// Hinweise über dem Inhalt (z. B. „Portal nicht erreichbar“,
   /// stale_notice.dart) – in Tag und Terminen oben in der Liste, in der
@@ -639,6 +645,7 @@ class _PlanPageState extends State<PlanPage> {
             day: _day,
             choice: _choice,
             freeLabel: widget.freeDays[_kid]?[_week[_day]],
+            notes: widget.dayNotes[_kid]?[_week[_day]] ?? const [],
             now: _day == _todayIndex ? widget.now : null,
             onOpenGroup: _openGroupSheet,
             onOpenLesson: _openLesson,
@@ -927,7 +934,11 @@ class DayPlan extends StatelessWidget {
     this.now,
     this.onEditTimes,
     this.freeLabel,
+    this.notes = const [],
   });
+
+  /// Nachrichten der Schule für diesen Tag (PlanPage.dayNotes).
+  final List<String> notes;
 
   /// Kursseite zur Stunde (PlanPage.courseOfLesson); null = kein Kurs.
   final VoidCallback? Function(PlanLesson lesson)? courseOf;
@@ -957,19 +968,47 @@ class DayPlan extends StatelessWidget {
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final blocks = dayBlocks(plan, day, choice);
-    if (blocks.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(Sp.xl),
-        child: Text(
-          freeLabel == null
-              ? context.t.noLessonsThisDay
-              : '${context.t.kindFree} · $freeLabel',
-          style: k.meta,
-          textAlign: TextAlign.center,
+    final noteCards = [
+      for (final n in notes)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Sp.s),
+          child: Container(
+            padding: const EdgeInsets.all(Sp.m),
+            decoration: BoxDecoration(
+              color: k.p.card,
+              borderRadius: BorderRadius.circular(Rad.row),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.campaign_outlined, size: Sz.icon, color: k.p.muted),
+                const SizedBox(width: Sp.m),
+                Expanded(child: Text(n, style: k.body)),
+              ],
+            ),
+          ),
         ),
+    ];
+    if (blocks.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...noteCards,
+          Padding(
+            padding: const EdgeInsets.all(Sp.xl),
+            child: Text(
+              freeLabel == null
+                  ? context.t.noLessonsThisDay
+                  : '${context.t.kindFree} · $freeLabel',
+              style: k.meta,
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
       );
     }
     final rows = <Widget>[
+      ...noteCards,
       if (plan.customTimes)
         Padding(
           padding: const EdgeInsets.only(left: Sp.xs, bottom: Sp.s),

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:html/parser.dart' as html_parser;
+
 import '../../data/holidays_hessen.dart';
 import 'package:liblanis/liblanis.dart';
 
@@ -699,7 +701,49 @@ ChildToday childTodayFromLanis({
     reportedAbsence: reportedAbsence,
     sickDays: sickDays,
     mealCancel: mealCancel,
+    schoolInfos: schoolInfosOf(substitutions),
   );
+}
+
+/// Nachrichten der Schule je Tag aus dem Vertretungsplan
+/// ([ChildToday.schoolInfos]): Zeilen der Tabelle `.infos` als Text, ohne
+/// Überschrift („Allgemein“) und ohne leere Zeilen; doppelte Texte eines
+/// Tages einmal. Grenze: Formatierung (fett, Listen) geht verloren.
+List<({DateTime day, String text})> schoolInfosOf(List<SubstitutionDay> days) {
+  final out = <({DateTime day, String text})>[];
+  for (final d in days) {
+    final infos = d.infos;
+    if (infos == null || infos.isEmpty) continue;
+    final DateTime date;
+    try {
+      date = d.dateTime;
+    } catch (_) {
+      continue;
+    }
+    final day = DateTime(date.year, date.month, date.day);
+    final seen = <String>{};
+    for (final info in infos) {
+      for (final v in info.values) {
+        final text = html_parser
+            .parseFragment(v)
+            .text!
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        if (text.isEmpty || !seen.add(text)) continue;
+        out.add((day: day, text: text));
+      }
+    }
+  }
+  return out;
+}
+
+/// [schoolInfosOf] je Tag (Kalender, Tagesansicht).
+Map<DateTime, List<String>> schoolInfosByDay(List<SubstitutionDay> days) {
+  final out = <DateTime, List<String>>{};
+  for (final i in schoolInfosOf(days)) {
+    (out[i.day] ??= []).add(i.text);
+  }
+  return out;
 }
 
 /// „Musterschule (Frankfurt)“ → „Musterschule“.

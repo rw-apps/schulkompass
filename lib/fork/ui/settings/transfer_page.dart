@@ -148,61 +148,12 @@ class _TransferPageState extends ConsumerState<TransferPage> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     final db = ref.read(lanisDatabaseProvider);
     // Neue Essensseite einzeln bestätigen (Entwurf haertung, Abnahme
-    // 09.12.26; transferMensaChanges).
-    final skipMensaFor = <String>{};
-    for (final ch in transferMensaChanges(db, data, matched)) {
-      if (!mounted) return;
-      final take = await showDialog<bool>(
-        context: context,
-        builder: (c) {
-          final k = Kit.of(c);
-          return AlertDialog(
-            title: Text(t.transferMensaTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Benutzername dazu: zwei Konten derselben Schule wären sonst
-                // nicht zu unterscheiden (Nachprüfung 9556).
-                Text(
-                  '${ch.account.username} · '
-                  '${ch.account.schoolName.isEmpty ? '${ch.account.schoolID}' : ch.account.schoolName}',
-                  style: k.body,
-                ),
-                if (ch.before.isNotEmpty) ...[
-                  const SizedBox(height: Sp.s),
-                  Text(t.transferMensaBefore, style: k.meta),
-                  Text(ch.before.join(', '), style: k.body),
-                ],
-                const SizedBox(height: Sp.xs),
-                Text(t.transferMensaNew, style: k.meta),
-                Text(ch.after.join(', '), style: k.boxStrong(k.p.change)),
-                const SizedBox(height: Sp.s),
-                Text(t.transferMensaOnlyOwn, style: k.meta),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: Text(t.transferMensaKeep),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: Text(t.transferApply),
-              ),
-            ],
-          );
-        },
-      );
-      if (take != true) {
-        skipMensaFor.add(
-          transferAccountKey(ch.account.schoolID, ch.account.username),
-        );
-      }
-    }
+    // 09.12.26; confirmMensaChanges).
+    final skipMensaFor = await confirmMensaChanges(context, db, data, matched);
+    if (skipMensaFor == null || !mounted) return;
     applyTransferValues(db, data, matched, skipMensaFor: skipMensaFor);
     settingsRevision.value++;
     _snack(t.transferDone);
@@ -260,4 +211,73 @@ class _TransferPageState extends ConsumerState<TransferPage> {
       ),
     );
   }
+}
+
+/// Neue Essensseiten je Konto einzeln bestätigen (transferMensaChanges);
+/// Rückgabe: Konten, deren Essensseite bleibt (applyTransferValues
+/// skipMensaFor), null = Seite verlassen. Für Eingaben-Datei UND
+/// Geräteübertragung. Ursache (Prüfbefund 12.12.26): Die Übertragung per
+/// QR-Code übernahm Essensseiten ohne Rückfrage – wer den ersten Code
+/// abfotografiert, hätte eigene Daten unterschieben können (nachgemachte
+/// Anmeldeseite des Caterers); der Prüfcode belegt nur dem alten Gerät den
+/// Schlüssel des neuen.
+Future<Set<String>?> confirmMensaChanges(
+  BuildContext context,
+  LanisDatabase db,
+  Map<String, Map<String, String>> data,
+  List<AccountSummary> matched,
+) async {
+  final t = context.t;
+  final skipMensaFor = <String>{};
+  for (final ch in transferMensaChanges(db, data, matched)) {
+    if (!context.mounted) return null;
+    final take = await showDialog<bool>(
+      context: context,
+      builder: (c) {
+        final k = Kit.of(c);
+        return AlertDialog(
+          title: Text(t.transferMensaTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Benutzername dazu: zwei Konten derselben Schule wären sonst
+              // nicht zu unterscheiden (Nachprüfung 9556).
+              Text(
+                '${ch.account.username} · '
+                '${ch.account.schoolName.isEmpty ? '${ch.account.schoolID}' : ch.account.schoolName}',
+                style: k.body,
+              ),
+              if (ch.before.isNotEmpty) ...[
+                const SizedBox(height: Sp.s),
+                Text(t.transferMensaBefore, style: k.meta),
+                Text(ch.before.join(', '), style: k.body),
+              ],
+              const SizedBox(height: Sp.xs),
+              Text(t.transferMensaNew, style: k.meta),
+              Text(ch.after.join(', '), style: k.boxStrong(k.p.change)),
+              const SizedBox(height: Sp.s),
+              Text(t.transferMensaOnlyOwn, style: k.meta),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(t.transferMensaKeep),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(t.transferApply),
+            ),
+          ],
+        );
+      },
+    );
+    if (take != true) {
+      skipMensaFor.add(
+        transferAccountKey(ch.account.schoolID, ch.account.username),
+      );
+    }
+  }
+  return skipMensaFor;
 }

@@ -26,6 +26,7 @@ import '../../onboarding/onboarding_pages.dart'
 import '../../settings_transfer.dart';
 import '../../mail/mail_access.dart' show mailStoreOf;
 import '../kit.dart';
+import 'transfer_page.dart' show confirmMensaChanges;
 import '../live/live_data.dart' show settingsRevision;
 import 'settings_widgets.dart';
 
@@ -366,7 +367,15 @@ class _DeviceReceivePageState extends ConsumerState<DeviceReceivePage> {
           ),
         );
       }
-      applyTransferValues(db, data.settings, await db.listAccounts());
+      // Neue Essensseiten einzeln bestätigen wie beim Datei-Import
+      // (confirmMensaChanges, Wunsch 12.12.26 nach Prüfbefund): Die Daten
+      // eines abfotografierten ersten Codes könnten eine nachgemachte
+      // Anmeldeseite des Caterers mitbringen.
+      final all = await db.listAccounts();
+      if (!mounted) return;
+      final skip = await confirmMensaChanges(context, db, data.settings, all);
+      if (skip == null) return;
+      applyTransferValues(db, data.settings, all, skipMensaFor: skip);
       settingsRevision.value++;
       if (widget.firstSetup && added.isNotEmpty) {
         await _askNotifications();

@@ -137,7 +137,14 @@ class ChildToday {
     this.sickDays = const {},
     this.mealCancel = const [],
     this.payments = const [],
+    this.schoolInfos = const [],
   });
+
+  /// Nachrichten der Schule aus dem Vertretungsplan je Tag („Unterrichts-
+  /// schluss nach der 4. Stunde“, Tabelle `.infos`, liblanis
+  /// parseInformationTables) – Wunsch 12.12.26. Ursache: Das Portal lieferte
+  /// sie mit, die App zeigte sie nirgends (Prüfbefund 12.12.26).
+  final List<({DateTime day, String text})> schoolInfos;
 
   /// Zahlungsaufforderungen der Elternadresse ohne Eingangsbestätigung und
   /// ohne eigene Marke (payments_route.dart todayPayments) – eigene Gruppe
