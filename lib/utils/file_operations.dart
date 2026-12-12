@@ -335,7 +335,7 @@ void launchFile(
                 content: Text(AppLocalizations.of(context).noAppToOpen),
                 actions: [
                   FilledButton(
-                    child: const Text('Ok'),
+                    child: Text(AppLocalizations.of(context).ok),
                     onPressed: () {
                       popRootDialog(context);
                     },
@@ -385,7 +385,7 @@ void launchFile(
                 content: Text(AppLocalizations.of(context).noAppToOpen),
                 actions: [
                   FilledButton(
-                    child: const Text('Ok'),
+                    child: Text(AppLocalizations.of(context).ok),
                     onPressed: () {
                       popRootDialog(context);
                     },
@@ -546,7 +546,7 @@ AlertDialog errorDialog(BuildContext context) => AlertDialog(
       child: const Text("GitHub"),
     ),
     FilledButton(
-      child: const Text('Ok'),
+      child: Text(AppLocalizations.of(context).ok),
       onPressed: () {
         popRootDialog(context);
       },
@@ -554,14 +554,13 @@ AlertDialog errorDialog(BuildContext context) => AlertDialog(
   ],
 );
 
-AlertDialog downloadDialog(BuildContext context, String? fileSize) =>
-    AlertDialog(
-      title: Text("Download... ${fileSize ?? ""}"),
-      content: const Center(
-        heightFactor: 1.1,
-        child: CircularProgressIndicator(),
-      ),
-    );
+AlertDialog downloadDialog(
+  BuildContext context,
+  String? fileSize,
+) => AlertDialog(
+  title: Text([AppLocalizations.of(context).downloading, ?fileSize].join(' ')),
+  content: const Center(heightFactor: 1.1, child: CircularProgressIndicator()),
+);
 
 Future<File> moveFile(String originPath, String targetPath) async {
   final originFile = File.fromUri(Uri.file(originPath));

@@ -78,7 +78,7 @@ class ConversationsChatAppBar extends StatelessWidget {
                         onPressed: () {
                           Navigator.pop(context);
                         },
-                        child: const Text("Ok"),
+                        child: Text(AppLocalizations.of(context).ok),
                       ),
                     ],
                   );

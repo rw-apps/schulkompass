@@ -84,11 +84,11 @@ Future<UrlModalResponse> openUrlModal(BuildContext context, Uri uri) async {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context).cancel),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Open'),
+            child: Text(AppLocalizations.of(context).open),
           ),
         ],
       ),

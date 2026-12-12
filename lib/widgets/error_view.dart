@@ -1,4 +1,5 @@
 import 'package:lanis/fork/crash_redact.dart';
+import 'package:lanis/fork/l10n/emergency_text.dart';
 import 'package:flutter/material.dart';
 import 'package:lanis/generated/l10n.dart';
 import 'package:lanis/utils/safe_launch.dart';
@@ -84,7 +85,7 @@ class AppletErrorView extends StatelessWidget {
                         // Fork: geschwärzt (crash_redact.dart, Nachprüfung
                         // 9562).
                         report: redactCrashReport("$error\n\n$stack"),
-                        title: "Stack Trace",
+                        title: EmergencyText.technicalDetails.text(),
                         fileNameStart: "stack_trace_applet",
                       ),
                     ),

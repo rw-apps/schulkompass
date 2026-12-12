@@ -882,7 +882,7 @@ class _AbsenceFormViewState extends State<AbsenceFormView> {
             ),
           FilledButton(
             onPressed: () => Navigator.pop(c),
-            child: const Text('OK'),
+            child: Text(MaterialLocalizations.of(c).okButtonLabel),
           ),
         ],
       ),

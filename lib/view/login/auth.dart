@@ -194,7 +194,7 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('OK', style: k.link),
+            child: Text(AppLocalizations.of(context).ok, style: k.link),
           ),
         ],
       ),
@@ -370,7 +370,10 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: Text('OK', style: Kit.of(context).link),
+                child: Text(
+                  AppLocalizations.of(context).ok,
+                  style: Kit.of(context).link,
+                ),
               ),
             ],
           ),

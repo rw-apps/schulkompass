@@ -305,7 +305,7 @@ Widget errorWidget(FlutterErrorDetails details, {BuildContext? context}) {
                   MaterialPageRoute(
                     builder: (context) => MonoTextViewer(
                       report: report,
-                      title: 'Stack Trace',
+                      title: EmergencyText.technicalDetails.text(),
                       fileNameStart: 'stack_trace_default',
                     ),
                   ),

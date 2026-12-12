@@ -47,7 +47,22 @@ enum EmergencyText {
   ),
   cancel('Abbrechen', 'Cancel', 'İptal'),
   reset('Zurücksetzen', 'Reset', 'Sıfırla'),
-  resetApp('App zurücksetzen', 'Reset app', 'Uygulamayı sıfırla');
+  resetApp('App zurücksetzen', 'Reset app', 'Uygulamayı sıfırla'),
+  // Bericht-Ansicht (mono_text_viewer.dart): Sie öffnet auch aus der
+  // Notfallansicht (main.dart errorWidget), wo die Übersetzungen der App
+  // fehlen können (Wächter l10n_guard_test.dart, 12.12.26).
+  technicalDetails(
+    'Technische Details',
+    'Technical details',
+    'Teknik ayrıntılar',
+  ),
+  saveReport('Bericht speichern', 'Save report', 'Raporu kaydet'),
+  saveFailed(
+    'Bericht konnte nicht gespeichert werden',
+    'Could not save the report',
+    'Rapor kaydedilemedi',
+  ),
+  savedTo('Gespeichert', 'Saved', 'Kaydedildi');
 
   const EmergencyText(this.de, this.en, this.tr);
   final String de;

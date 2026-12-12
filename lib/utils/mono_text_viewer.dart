@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../fork/l10n/emergency_text.dart';
 import 'file_operations.dart';
 
 class MonoTextViewer extends StatelessWidget {
@@ -35,7 +36,7 @@ class MonoTextViewer extends StatelessWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: null,
-        label: Text('Export Report File'),
+        label: Text(EmergencyText.saveReport.text()),
         icon: Icon(Icons.save_alt),
         onPressed: () async {
           final fileName =
@@ -60,14 +61,18 @@ class MonoTextViewer extends StatelessWidget {
           } catch (e) {
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Failed to save report: $e')),
+                SnackBar(
+                  content: Text('${EmergencyText.saveFailed.text()}: $e'),
+                ),
               );
             }
             return;
           }
           if (!context.mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Report saved to ${file.path}')),
+            SnackBar(
+              content: Text('${EmergencyText.savedTo.text()}: ${file.path}'),
+            ),
           );
           showFileModal(
             context,
