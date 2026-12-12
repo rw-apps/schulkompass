@@ -4,6 +4,7 @@ import 'package:liblanis/liblanis.dart';
 import 'package:lanis/utils/file_operations.dart' as fo;
 
 import '../../data_storage.dart';
+import '../../login_guard.dart' show guardedLogin;
 import '../../l10n/l10n.dart';
 import '../kit.dart';
 import '../settings/settings_widgets.dart';
@@ -246,7 +247,18 @@ class LiveStoragePage extends ConsumerWidget {
       subtitle: subtitle,
       load: () async {
         if (session == null) throw NoConnectionException();
-        return loadStorage(session, folder?.id ?? 0);
+        final account = session.account;
+        final db = ref.read(lanisDatabaseProvider);
+        return loadStorage(
+          session,
+          folder?.id ?? 0,
+          // Über die Anmeldesperre (login_guard.dart) wie beim Datei-Abruf.
+          relogin: () => guardedLogin(
+            TypedSettings.account(db, account.localId),
+            account.password,
+            () => session.authenticate(),
+          ),
+        );
       },
       onOpenFile: (f) => fo.launchFile(
         context,

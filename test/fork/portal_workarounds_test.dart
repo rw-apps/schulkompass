@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' show parse;
 import 'package:lanis/fork/db_wal.dart';
+import 'package:lanis/fork/data_storage.dart' show loadStorage;
 import 'package:lanis/fork/lessons_student.dart';
 import 'package:lanis/fork/parent_support.dart';
 import 'package:lanis/fork/session_guard.dart';
@@ -118,10 +119,18 @@ void main() {
         '<div class="panel" data-tag="27.10.2026" id="tag27_10_2026"></div>',
         '<div id="tag27_10_2026"><table id="vtable27_10_2026"></table></div>',
         '<p>Letzte Aktualisierung: 27.10.2026 um 07:00:00 Uhr</p>',
-        '<a href="index.php?logout=all">Abmelden</a>',
+        '<h1>Vertretungsplan</h1><a href="index.php?logout=all">Abmelden</a>',
       ]) {
         expect(looksLikeSubstitutionPage(html), isTrue, reason: html);
       }
+      // Andere angemeldete Portalseite (Wartung, Modul gesperrt): kein Plan
+      // (Prüfbefund 12.12.26).
+      expect(
+        looksLikeSubstitutionPage(
+          '<h1>Wartungsarbeiten</h1><a href="index.php?logout=all">Abmelden</a>',
+        ),
+        isFalse,
+      );
     });
 
     test(
@@ -527,6 +536,27 @@ void main() {
         throwsA(isA<WrongCredentialsException>()),
       );
       expect(calls, 1);
+    });
+  });
+
+  group('Dateispeicher (loadStorage, Prüfbefund 12.12.26)', () {
+    test('302 ist ein Fehler, mit Neuanmeldung wird geladen', () async {
+      var loggedIn = false;
+      final s = await _session(
+        (_) => loggedIn
+            ? _text('<div class="folder" data-id="3" data-name="Mathe"></div>')
+            : _text('', 302),
+      );
+      await expectLater(
+        loadStorage(s.session, 0),
+        throwsA(isA<UnknownException>()),
+      );
+      final v = await loadStorage(
+        s.session,
+        0,
+        relogin: () async => loggedIn = true,
+      );
+      expect(v.folders.single.name, 'Mathe');
     });
   });
 }

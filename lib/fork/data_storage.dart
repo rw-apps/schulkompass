@@ -161,11 +161,37 @@ bool offersStorage(List<dynamic> travelMenu) =>
     travelMenu.any((e) => e is Map && e['link']?.toString() == storageModule);
 
 /// Ordner vom Portal holen.
-Future<StorageView> loadStorage(LanisSession session, int folder) async {
-  final r = await session.dio.get(
-    'https://start.schulportal.hessen.de/dateispeicher.php?a=view&folder=$folder',
-  );
-  return parseStorage(r.data.toString());
+///
+/// Antwortet das Portal nicht mit einer Seite (Status ≠ 200, leerer
+/// Inhalt), ist das ein Fehler, keine leere Ansicht. Ursache (Prüfbefund
+/// 12.12.26): Bei abgelaufener Sitzung kommt 302 mit leerem Inhalt (die
+/// Sitzung folgt Umleitungen nicht, session.dart prepareDio); der Ordner
+/// zeigte „Keine Dateien“. Mit [relogin] einmal neu anmelden und erneut
+/// laden (wie file_operations.dart downloadWithRelogin). Grenze: Eine
+/// Wartungsseite mit Status 200 bleibt eine leere Ansicht – ein sicheres
+/// Merkmal der echten Seite ist nicht belegt.
+Future<StorageView> loadStorage(
+  LanisSession session,
+  int folder, {
+  Future<void> Function()? relogin,
+}) async {
+  Future<String?> page() async {
+    final r = await session.dio.get(
+      'https://start.schulportal.hessen.de/dateispeicher.php?a=view&folder=$folder',
+    );
+    final body = r.data?.toString() ?? '';
+    return r.statusCode == 200 && body.trim().isNotEmpty ? body : null;
+  }
+
+  var html = await page();
+  if (html == null && relogin != null) {
+    await relogin();
+    html = await page();
+  }
+  if (html == null) {
+    throw UnknownException('dateispeicher.php: keine Seite (Anmeldung?)');
+  }
+  return parseStorage(html);
 }
 
 // ---- Meldung bei neuen Dateien ---------------------------------------------

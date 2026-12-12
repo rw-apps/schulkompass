@@ -1,5 +1,7 @@
 import 'package:liblanis/liblanis.dart';
 
+import 'error_log.dart';
+
 /// Ob [html] die Vertretungsplan-Seite einer angemeldeten Sitzung ist – auch
 /// eine ganz ohne Vertretungen.
 ///
@@ -31,7 +33,17 @@ bool looksLikeSubstitutionPage(String html) {
   ).hasMatch(html)) {
     return true;
   }
-  return html.contains('index.php?logout');
+  // Abmelde-Link nur zusammen mit dem Wort „Vertretungsplan“. Ursache
+  // (Prüfbefund 12.12.26): Allein traf er JEDE angemeldete Portalseite –
+  // ein Hinweis im Portal-Layout (Wartung, Modul gesperrt) galt als leerer
+  // Plan und überschrieb den gespeicherten (applet_parser.dart). Grenze: Wie
+  // oft nur noch dieses Merkmal trägt, zeigt das Fehlerprotokoll
+  // (Hinweis „LogoutOnly“).
+  if (html.contains('index.php?logout') && html.contains('Vertretungsplan')) {
+    ErrorLog.instance.notice('vertretungsplan.php', 'LogoutOnly', {});
+    return true;
+  }
+  return false;
 }
 
 /// SubstitutionsParser, der eine Seite ohne Vertretungsplan als Fehler
