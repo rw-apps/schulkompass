@@ -72,7 +72,8 @@ class CalendarParser extends AppletParser<List<CalendarEvent>> {
     if (data is! List) {
       throw FormatException(
         'getEvents response is not a JSON list',
-        body.length > 80 ? '${body.substring(0, 80)}…' : body,
+        // Fork (Prüfbefund 12.12.26): nur die Länge, kein Portaltext.
+        'Länge ${body.length}',
       );
     }
 

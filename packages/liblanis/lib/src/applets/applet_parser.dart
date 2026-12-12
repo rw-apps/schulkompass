@@ -106,12 +106,23 @@ class AppletParser<T> {
           accountId: ctx.accountId,
           appletId: appletMeta.appletPhpUrl,
         );
+        // Fork (Prüfbefund 12.12.26): ein unlesbarer Offline-Stand (Modell
+        // geändert, JSON kaputt) gilt als „kein Stand“, statt als Ausnahme
+        // aus fetchData zu laufen – nicht jeder Aufrufer fängt sie ab.
+        T? offline;
         if (offlineData != null) {
+          try {
+            offline = typeFromJson(offlineData.json);
+          } catch (_) {
+            offline = null;
+          }
+        }
+        if (offlineData != null && offline != null) {
           addResponse(
             FetcherResponse(
               status: FetcherStatus.done,
               contentStatus: ContentStatus.offline,
-              content: typeFromJson(offlineData.json),
+              content: offline,
               fetchedAt: offlineData.timestamp,
               error: null,
             ),

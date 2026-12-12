@@ -117,7 +117,9 @@ class SubstitutionsParser extends AppletParser<SubstitutionPlan> {
         trimmed.toLowerCase().startsWith('<!doctype')) {
       throw FormatException(
         'Substitution AJAX body is HTML, not a JSON list',
-        trimmed.length > 80 ? '${trimmed.substring(0, 80)}…' : trimmed,
+        // Fork (Prüfbefund 12.12.26): nur die Länge, kein Portaltext – die
+        // Ausnahme landet im Absturzbericht (widgets/error_view.dart).
+        'Länge ${trimmed.length}',
       );
     }
     final Object? decoded;
@@ -136,7 +138,7 @@ class SubstitutionsParser extends AppletParser<SubstitutionPlan> {
       }
       throw FormatException(
         'Substitution AJAX body is not a JSON list',
-        body.length > 80 ? '${body.substring(0, 80)}…' : body,
+        'Länge ${body.length}',
       );
     }
 

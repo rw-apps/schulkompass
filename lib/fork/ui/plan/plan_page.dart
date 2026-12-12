@@ -284,6 +284,11 @@ class _PlanPageState extends State<PlanPage> {
   GroupChoice get _choice => effectiveChoice(_auto, _userChoice);
 
   Future<void> _openGroupSheet(String short) async {
+    // Kind beim Öffnen festhalten: Das Blatt liegt im App-Navigator und
+    // überlebt einen Neuaufbau dieser Seite (live_plan_page.dart schlüsselt
+    // PlanPage nach den gezeigten Konten, z. B. wenn der Plan eines zweiten
+    // Kindes nachlädt).
+    final kid = _kid;
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -295,18 +300,23 @@ class _PlanPageState extends State<PlanPage> {
         chosen: chosenOption(_plan, _choice, short),
         autoChosen: chosenOption(_plan, _auto, short),
         onChoose: (lesson) {
-          setState(() {
-            var next = applyGroupChoice(_plan, _userChoice, short, lesson);
-            if (lesson == null) {
-              // „Alle zeigen“ muss auch eine automatische Wahl aufheben.
-              next = {
-                ...next,
-                for (final o in groupOptions(_plan, short))
-                  if (_auto.containsKey(o.short)) o.short: '',
-              };
-            }
-            _choices[_kid] = next;
-          });
+          var next = applyGroupChoice(_plan, _userChoice, short, lesson);
+          if (lesson == null) {
+            // „Alle zeigen“ muss auch eine automatische Wahl aufheben.
+            next = {
+              ...next,
+              for (final o in groupOptions(_plan, short))
+                if (_auto.containsKey(o.short)) o.short: '',
+            };
+          }
+          // Wahl auch nach einem Neuaufbau der Seite speichern und das Blatt
+          // schließen. Ursache (Prüfbefund 12.12.26): setState nach dispose
+          // warf – die Wahl ging verloren, das Blatt blieb offen.
+          if (mounted) {
+            setState(() => _choices[kid] = next);
+          } else {
+            _choices[kid] = next;
+          }
           widget.onChoicesChanged?.call(_choices);
           // Kontext des Blatts: Es liegt im App-Navigator, die Seite im
           // Navigator ihres Reiters – pop über die Seite schlösse den Reiter.
@@ -317,18 +327,21 @@ class _PlanPageState extends State<PlanPage> {
   }
 
   Future<void> _nameTeacher(String kuerzel) async {
+    final kid = _kid;
     final current =
-        _names[_kid]?[kuerzel] ??
-        widget.plans[_kid].teacherNames[kuerzel] ??
-        '';
+        _names[kid]?[kuerzel] ?? widget.plans[kid].teacherNames[kuerzel] ?? '';
     final name = await showDialog<String>(
       context: context,
       builder: (_) => TeacherNameDialog(kuerzel: kuerzel, initial: current),
     );
-    if (name == null || !mounted) return;
-    setState(() {
-      (_names[_kid] ??= {})[kuerzel] = name;
-    });
+    if (name == null) return;
+    // Auch nach einem Neuaufbau der Seite speichern (Prüfbefund 12.12.26:
+    // vorher ging der eingegebene Name dann still verloren).
+    if (mounted) {
+      setState(() => (_names[kid] ??= {})[kuerzel] = name);
+    } else {
+      (_names[kid] ??= {})[kuerzel] = name;
+    }
     widget.onNamesChanged?.call(_names);
   }
 

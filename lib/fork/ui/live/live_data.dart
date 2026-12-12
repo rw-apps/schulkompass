@@ -993,15 +993,22 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       conversations: _conv.feed,
       userChoice: _choice,
       ownNames: _names,
+      // Alle Setter: nach dem Abbau nichts tun (wie setHomework, Absturz
+      // 9349). Ursache (Prüfbefund 12.12.26): Blätter und Dialoge im
+      // App-Navigator überleben den Abbau dieser Seite (Konto entfernt) und
+      // riefen danach setState bzw. ref.
       setUserChoice: (c) {
+        if (!mounted) return;
         setState(() => _choice = {...c});
         _write(groupChoiceSetting, c);
       },
       setOwnNames: (n) {
+        if (!mounted) return;
         setState(() => _names = {...n});
         _write(teacherNamesSetting, n);
       },
       nameTeacher: (kz, name) {
+        if (!mounted) return;
         final n = {..._names};
         if (name.isEmpty) {
           n.remove(kz);
@@ -1020,6 +1027,7 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       lessonTimes: _times ?? catalogTimes,
       lessonTimesFromSchool: _times == null && catalogTimes != null,
       setLessonTimes: (v) {
+        if (!mounted) return;
         setState(() => _times = v);
         _write(lessonTimesSetting, v?.toMap() ?? const {});
       },
@@ -1044,6 +1052,7 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       },
       accountKey: '${account.localId}',
       setMensaUrl: (kid, u) async {
+        if (!mounted) return;
         // Andere oder keine Adresse: gemerkte Anmeldung beim Caterer gehört
         // zur alten Seite und wird gelöscht (mensa_login.dart). Auch ein
         // anderer Mandant derselben Plattform zählt als Wechsel

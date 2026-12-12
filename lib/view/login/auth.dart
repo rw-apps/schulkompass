@@ -212,11 +212,18 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context).logInTitle),
-        content: const Center(
-          heightFactor: 1.2,
-          child: CircularProgressIndicator(),
+      // Fork: Zurück schließt den Ladedialog nicht. Ursache (Prüfbefund
+      // 12.12.26): barrierDismissible sperrt nur das Tippen daneben. Schloss
+      // Zurück den Dialog, schloss das Navigator.pop unten danach die
+      // Anmeldeseite selbst (bei der Ersteinrichtung die einzige Seite).
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text(AppLocalizations.of(context).logInTitle),
+          content: const Center(
+            heightFactor: 1.2,
+            child: CircularProgressIndicator(),
+          ),
         ),
       ),
     );

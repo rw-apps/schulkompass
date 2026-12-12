@@ -271,6 +271,27 @@ void showFileModal(BuildContext context, DownloadableFile file) {
   );
 }
 
+/// Ladedialog zeigen; die Rückgabe schließt ihn höchstens einmal.
+///
+/// Ursache (Prüfbefund 9566 für Öffnen, 12.12.26 für Speichern/Teilen):
+/// Warf nach dem Schließen noch etwas (Öffnen, Teilen-Fenster schon offen,
+/// callback), schloss catchError erneut – und traf dann eine andere Route
+/// des Root-Navigators (Datei-Blatt, „Nachricht schreiben“ samt Entwurf).
+/// Schließt der Nutzer den Dialog mit Zurück, schließt ihn die App nicht
+/// noch einmal. Kursseiten im Reiter-Navigator (pushInTab) betraf das nicht.
+VoidCallback _showLoading(BuildContext context, String? size) {
+  var loading = true;
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (BuildContext context) => downloadDialog(context, size),
+  ).whenComplete(() => loading = false);
+  return () {
+    if (loading && context.mounted) popRootDialog(context);
+    loading = false;
+  };
+}
+
 /// Abgehängter [context]: nichts tun, aber im Fehlerprotokoll vermerken.
 ///
 /// Sicherheitsnetz nach Fehlerbericht 23 (9565, „_TypeError“ in
@@ -336,21 +357,7 @@ void launchFile(
   }
 
   // For remote files, download then open
-  // Ladedialog nur einmal schließen. Ursache (Prüfbefund 9566): Warf nach dem
-  // Schließen noch etwas (Öffnen, callback), schloss catchError erneut – und
-  // traf dann eine andere Route des Root-Navigators (Datei-Blatt, Vollbild).
-  // Kursseiten im Reiter-Navigator (pushInTab) betraf das nicht. Schließt
-  // der Nutzer den Dialog mit Zurück, schließt ihn die App nicht noch einmal.
-  var loading = true;
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (BuildContext context) => downloadDialog(context, file.size),
-  ).whenComplete(() => loading = false);
-  void closeLoading() {
-    if (loading && context.mounted) popRootDialog(context);
-    loading = false;
-  }
+  final closeLoading = _showLoading(context, file.size);
 
   _downloadRemote(context, file.url.toString(), filename)
       .then((filepath) async {
@@ -422,48 +429,54 @@ void saveFile(BuildContext context, DownloadableFile file, Function callback) {
   const platform = MethodChannel('io.github.lanis-mobile/storage');
   final String filename = file.name ?? AppLocalizations.of(context).unknownFile;
 
+  // Ergebnis der Plattform: "ok" | "cancel" | "error" (MainActivity.kt,
+  // pendingSave). Ursache (Prüfbefund 12.12.26): Vorher kam nie eine
+  // Antwort, Schreibfehler blieben unsichtbar.
+  Future<void> save(String path) async {
+    final answer = await platform.invokeMethod<String>('saveFile', {
+      'fileName': filename,
+      'mimeType': lookupMimeType(path) ?? "*/*",
+      'filePath': path,
+    });
+    if (answer == 'error') {
+      ErrorLog.instance.notice('datei', 'save-error', {});
+      if (context.mounted) {
+        showDialog(context: context, builder: (c) => errorDialog(c));
+      }
+      return;
+    }
+    callback();
+  }
+
   if (file.isLocal) {
     // For local files, just save directly
-    platform
-        .invokeMethod('saveFile', {
-          'fileName': filename,
-          'mimeType': lookupMimeType(file.localPath!) ?? "*/*",
-          'filePath': file.localPath,
-        })
-        .then((_) {
-          callback();
-        });
+    save(file.localPath!).catchError((Object _) {});
     return;
   }
 
   // For remote files, download then save
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (BuildContext context) => downloadDialog(context, file.size),
-  );
+  final closeLoading = _showLoading(context, file.size);
 
   _downloadRemote(context, file.url.toString(), filename)
       .then((filepath) async {
-        if (context.mounted) popRootDialog(context);
-
-        if (filepath == "" && context.mounted) {
-          showDialog(
-            context: context,
-            builder: (context) => errorDialog(context),
-          );
-        } else {
-          await platform.invokeMethod('saveFile', {
-            'fileName': filename,
-            'mimeType': lookupMimeType(filepath) ?? "*/*",
-            'filePath': filepath,
-          });
-          callback();
+        closeLoading();
+        if (filepath == "") {
+          if (context.mounted) {
+            showDialog(
+              context: context,
+              builder: (context) => errorDialog(context),
+            );
+          }
+          return;
         }
+        await save(filepath);
       })
-      .catchError((Object _) {
+      .catchError((Object e, StackTrace st) {
+        if (portalFault(e).kind == FaultKind.other) {
+          ErrorLog.instance.record('datei', e, st);
+        }
+        closeLoading();
         if (context.mounted) {
-          popRootDialog(context);
           showDialog(
             context: context,
             builder: (context) => errorDialog(context),
@@ -485,29 +498,29 @@ void shareFile(BuildContext context, DownloadableFile file, Function callback) {
   }
 
   // For remote files, download then share
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (BuildContext context) => downloadDialog(context, file.size),
-  );
+  final closeLoading = _showLoading(context, file.size);
 
   _downloadRemote(context, file.url.toString(), filename)
       .then((filepath) async {
-        if (context.mounted) popRootDialog(context);
-
-        if (filepath == "" && context.mounted) {
-          showDialog(
-            context: context,
-            builder: (context) => errorDialog(context),
-          );
-        } else {
-          await Share.shareXFiles([XFile(filepath)]);
-          callback();
+        closeLoading();
+        if (filepath == "") {
+          if (context.mounted) {
+            showDialog(
+              context: context,
+              builder: (context) => errorDialog(context),
+            );
+          }
+          return;
         }
+        await Share.shareXFiles([XFile(filepath)]);
+        callback();
       })
-      .catchError((Object _) {
+      .catchError((Object e, StackTrace st) {
+        if (portalFault(e).kind == FaultKind.other) {
+          ErrorLog.instance.record('datei', e, st);
+        }
+        closeLoading();
         if (context.mounted) {
-          popRootDialog(context);
           showDialog(
             context: context,
             builder: (context) => errorDialog(context),
