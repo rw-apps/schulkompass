@@ -6,8 +6,9 @@ name: Release (Fork Schulkompass)
 # das Update an; die App selbst liest die Releases nicht (Stand 08.11.26).
 #
 # Tag-Format ist „v<version>+<build>“, abgeleitet aus pubspec.yaml „version:“.
-# Ursache: compareVersions() in whats_new.dart zerlegt den Tag an „.“ und „+“
-# in Zahlen; ein abweichendes Format (z. B. „v4.1.0-rw1“) wirft beim int.parse.
+# Ursache: Die Update-Prüfung der App (lib/fork/update_check.dart releaseBuild)
+# liest die Zahl hinter „+“; ohne sie erkennt sie kein Update. Seit 5.0 zählt
+# die zweite Stelle je Release hoch (5.1, 5.2 …), die Zahl hinter „+“ läuft weiter.
 #
 # Benötigte Repository-Secrets (Settings → Secrets and variables → Actions):
 #   KEYSTORE_BASE64   base64 der Datei schulportal-release.jks
