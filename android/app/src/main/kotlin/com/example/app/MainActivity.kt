@@ -11,9 +11,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileNotFoundException
 import java.io.FileOutputStream
-import java.io.IOException
 
 
 class MainActivity: FlutterActivity() {
@@ -31,7 +29,9 @@ class MainActivity: FlutterActivity() {
         super.onCreate(savedInstanceState)
         // Pfad über einen Neustart des Prozesses retten (Android beendet ihn
         // bei wenig Speicher, während die Dateiauswahl offen ist). Ohne ihn
-        // entstand eine LEERE Datei (Prüfbefund 12.12.26).
+        // entstand eine LEERE Datei (Prüfbefund 12.12.26). Grenze: Dart ist
+        // dann ebenfalls neu gestartet – eine Antwort an „Speichern“ gibt es
+        // nicht mehr, die Datei wird trotzdem geschrieben.
         filePath = savedInstanceState?.getString(SAVE_PATH_KEY) ?: filePath
     }
 
@@ -140,18 +140,23 @@ class MainActivity: FlutterActivity() {
                     "error"
                 } else {
                     try {
-                        contentResolver.openFileDescriptor(uri, "w")?.use {
-                            FileInputStream(filePath).use { inputStream ->
-                                FileOutputStream(it.fileDescriptor).use { outputStream ->
-                                    inputStream.copyTo(outputStream)
+                        val fd = contentResolver.openFileDescriptor(uri, "w")
+                        if (fd == null) {
+                            deleteQuietly(uri)
+                            "error"
+                        } else {
+                            fd.use {
+                                FileInputStream(filePath).use { inputStream ->
+                                    FileOutputStream(it.fileDescriptor).use { outputStream ->
+                                        inputStream.copyTo(outputStream)
+                                    }
                                 }
                             }
+                            "ok"
                         }
-                        "ok"
-                    } catch (e: FileNotFoundException) {
-                        deleteQuietly(uri)
-                        "error"
-                    } catch (e: IOException) {
+                    } catch (e: Exception) {
+                        // Auch SecurityException/IllegalArgumentException:
+                        // sonst bekäme Dart nie eine Antwort.
                         deleteQuietly(uri)
                         "error"
                     }

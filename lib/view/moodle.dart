@@ -12,6 +12,7 @@ import '../utils/file_operations.dart';
 import '../fork/ui/mensa/meal_order.dart' show MealOrderRunner;
 import '../fork/web_data.dart';
 import '../fork/web_owner.dart';
+import '../fork/l10n/l10n.dart';
 import 'moodle_sso.dart';
 
 class MoodleWebView extends ConsumerStatefulWidget {
@@ -150,7 +151,11 @@ class _MoodleWebViewState extends ConsumerState<MoodleWebView> {
         if (e is dio_core.SocketException || e is DioException) {
           loginError = "${AppLocalizations.of(context).networkError} - $e";
         } else {
-          loginError = e.toString();
+          loginError = e is MoodleSsoException
+              ? (e.rejected
+                    ? context.t.moodleLoginRejected
+                    : context.t.moodleLoginFailed)
+              : e.toString();
         }
       });
     }

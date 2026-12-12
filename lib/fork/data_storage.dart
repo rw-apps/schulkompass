@@ -175,23 +175,26 @@ Future<StorageView> loadStorage(
   int folder, {
   Future<void> Function()? relogin,
 }) async {
-  Future<String?> page() async {
+  Future<(int?, String)> page() async {
     final r = await session.dio.get(
       'https://start.schulportal.hessen.de/dateispeicher.php?a=view&folder=$folder',
     );
-    final body = r.data?.toString() ?? '';
-    return r.statusCode == 200 && body.trim().isNotEmpty ? body : null;
+    return (r.statusCode, r.data?.toString() ?? '');
   }
 
-  var html = await page();
-  if (html == null && relogin != null) {
+  bool ok((int?, String) r) => r.$1 == 200 && r.$2.trim().isNotEmpty;
+  var r = await page();
+  // Neu anmelden nur bei Umleitung (302) oder leerer Seite – nicht bei
+  // Wartung (503): Die gälte sonst als abgelehnte Anmeldung
+  // (login_guard.dart noteLoginResult; Prüfbefund 12.12.26).
+  if (!ok(r) && r.$1 != 503 && relogin != null) {
     await relogin();
-    html = await page();
+    r = await page();
   }
-  if (html == null) {
-    throw UnknownException('dateispeicher.php: keine Seite (Anmeldung?)');
+  if (!ok(r)) {
+    throw UnknownException('dateispeicher.php: keine Seite (Status ${r.$1})');
   }
-  return parseStorage(html);
+  return parseStorage(r.$2);
 }
 
 // ---- Meldung bei neuen Dateien ---------------------------------------------

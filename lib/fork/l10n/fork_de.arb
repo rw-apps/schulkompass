@@ -1319,6 +1319,8 @@
     }
   },
   "hintSchoolInfo": "Schule",
+  "moodleLoginFailed": "Anmeldung bei Moodle fehlgeschlagen. Bitte später erneut versuchen.",
+  "moodleLoginRejected": "Anmeldung bei Moodle abgelehnt – stimmt das Passwort noch?",
   "devMailLabel": "Schul-E-Mail",
   "devMailDetail": "Wird nicht übertragen – danach neu verbinden",
   "devWhatSettings": "Eingaben wie Klasse, Farben, Stundenzeiten, Mensa und abgehakte Hausaufgaben",

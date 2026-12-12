@@ -39,12 +39,21 @@ bool looksLikeSubstitutionPage(String html) {
   // Plan und überschrieb den gespeicherten (applet_parser.dart). Grenze: Wie
   // oft nur noch dieses Merkmal trägt, zeigt das Fehlerprotokoll
   // (Hinweis „LogoutOnly“).
-  if (html.contains('index.php?logout') && html.contains('Vertretungsplan')) {
-    ErrorLog.instance.notice('vertretungsplan.php', 'LogoutOnly', {});
+  // Überschrift statt irgendeines Vorkommens: „Vertretungsplan“ kann auch im
+  // Menü des Portal-Layouts stehen (Prüfbefund 12.12.26).
+  if (html.contains('index.php?logout') &&
+      RegExp(r'<h[1-3][^>]*>[^<]*Vertretungsplan').hasMatch(html)) {
+    // Einmal je Programmlauf: Die Prüfung läuft bei jedem Abruf.
+    if (!_loggedLogoutOnly) {
+      _loggedLogoutOnly = true;
+      ErrorLog.instance.notice('vertretungsplan.php', 'LogoutOnly', {});
+    }
     return true;
   }
   return false;
 }
+
+var _loggedLogoutOnly = false;
 
 /// SubstitutionsParser, der eine Seite ohne Vertretungsplan als Fehler
 /// meldet statt als leeren Plan.

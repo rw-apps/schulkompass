@@ -277,6 +277,15 @@ class _PlanPageState extends State<PlanPage> {
       if (!identical(old.initialNames[e.key], e.value)) {
         _names[e.key] = {...e.value};
       }
+    } // Gruppenwahl ebenso (Prüfbefund 12.12.26): Eine im Blatt gewählte
+    // Gruppe kann über onChoicesChanged gespeichert werden, während diese
+    // Seite schon neu gebaut ist; ohne Abgleich schrieb die nächste Wahl
+    // den veralteten Stand zurück. LiveSnapshot.userChoice ist nach jeder
+    // Änderung ein neues Objekt (live_data.dart setUserChoice).
+    for (final e in widget.initialChoices.entries) {
+      if (!identical(old.initialChoices[e.key], e.value)) {
+        _choices[e.key] = {...e.value};
+      }
     }
   }
 

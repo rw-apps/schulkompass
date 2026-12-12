@@ -370,11 +370,20 @@ class _DeviceReceivePageState extends ConsumerState<DeviceReceivePage> {
       // Neue Essensseiten einzeln bestätigen wie beim Datei-Import
       // (confirmMensaChanges, Wunsch 12.12.26 nach Prüfbefund): Die Daten
       // eines abfotografierten ersten Codes könnten eine nachgemachte
-      // Anmeldeseite des Caterers mitbringen.
+      // Anmeldeseite des Caterers mitbringen. Ist die Seite dabei schon
+      // verlassen, bleiben ALLE Essensseiten weg, der Rest (Eingaben,
+      // Anmeldung) läuft weiter – die Konten sind ja schon angelegt
+      // (Prüfbefund 12.12.26: vorher Abbruch mitten in der Übernahme).
+      // Grenze: Auf einem leeren Gerät fragt je Konto mit Essensseite ein
+      // eigener Dialog; Tippen daneben heißt „Behalten“ (nichts übernehmen).
       final all = await db.listAccounts();
-      if (!mounted) return;
-      final skip = await confirmMensaChanges(context, db, data.settings, all);
-      if (skip == null) return;
+      Set<String>? skip;
+      if (mounted) {
+        skip = await confirmMensaChanges(context, db, data.settings, all);
+      }
+      skip ??= {
+        for (final a in all) transferAccountKey(a.schoolID, a.username),
+      };
       applyTransferValues(db, data.settings, all, skipMensaFor: skip);
       settingsRevision.value++;
       if (widget.firstSetup && added.isNotEmpty) {

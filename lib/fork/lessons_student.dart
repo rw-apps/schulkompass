@@ -180,8 +180,14 @@ Uri? fixedLessonFileUrl(Uri? url, String? name) {
 /// Adresse oder `id`. Uri.tryParse: ein kaputter Link („%zz“) kippt nicht
 /// die ganze Übersicht (Prüfbefund 12.12.26).
 String? courseIdOfHref(String href) {
-  final id = Uri.tryParse(href)?.queryParameters['id'];
-  return id == null || id.isEmpty ? null : id;
+  try {
+    final id = Uri.tryParse(href)?.queryParameters['id'];
+    return id == null || id.isEmpty ? null : id;
+  } on FormatException {
+    // queryParameters wirft bei kaputtem UTF-8 („%FF“), auch nach tryParse
+    // (Prüfbefund 12.12.26).
+    return null;
+  }
 }
 
 /// Deutsches Datum „6.10.2026“, „06.10.2026“, auch mit Wochentag davor

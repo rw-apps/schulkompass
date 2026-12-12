@@ -513,6 +513,8 @@
   "devCompareHint": "Yalnızca eşleşirse gerçekten yeni cihazınızdır.",
   "devWhatAccounts": "{count, plural, =1{1 hesap için giriş} other{{count} hesap için giriş}}",
   "hintSchoolInfo": "Okul",
+  "moodleLoginFailed": "Moodle girişi başarısız. Lütfen daha sonra tekrar deneyin.",
+  "moodleLoginRejected": "Moodle girişi reddedildi – şifre hâlâ doğru mu?",
   "devMailLabel": "Okul e-postası",
   "devMailDetail": "Aktarılmaz – sonra yeniden bağlayın",
   "devWhatSettings": "Sınıf, renkler, ders saatleri, yemekhane ve tamamlanan ödevler gibi ayarlar",

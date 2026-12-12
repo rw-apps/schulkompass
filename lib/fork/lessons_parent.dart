@@ -69,7 +69,7 @@ List<ChildLessons> parseParentLessons(Document document) {
       // „…&id=<Link>&p=<Kind>“, Einträge und Anwesenheit (byPureId, über
       // `id` zugeordnet) fanden den Kurs nie. Grenze: Eine solche Kachel
       // fehlt in der Liste; das Portal hat sie ohnehin nicht verlinkt.
-      final pureId = url.queryParameters['id'];
+      final pureId = courseIdOfHref(link);
       if (pureId == null || pureId.isEmpty) continue;
       final lesson = Lesson(
         name: name,

@@ -1,5 +1,20 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9570** – Gründliche Prüfung: falsche Anzeigen und Abläufe
+
+- Neu: Nachrichten der Schule aus dem Vertretungsplan (z. B. „Unterrichtsschluss nach der 4. Stunde“) stehen auf „Heute“ bei den Hinweisen und im Kalender über den Stunden des Tages.
+- Geräteumzug per QR-Code und Wiederherstellung aus einer Sicherung: Neue Essensseiten müssen einzeln bestätigt werden (wie beim Datei-Import).
+- Stundenplan: Eine unlesbare Zeitangabe des Portals verschiebt nicht mehr die Zeiten aller folgenden Stunden.
+- Fehlstunden landen nicht mehr beim falschen Kurs (Kurs-Nummern wie 12 und 123).
+- Dateispeicher und Vertretungsplan zeigen bei abgelaufener Anmeldung oder einer fremden Portalseite einen Fehler statt „keine Einträge“; der Dateispeicher meldet sich dann neu an.
+- Nachrichten und Kursmappen: Eine ungewöhnliche Zeile fehlt nur einzeln, statt die ganze Ansicht scheitern zu lassen. Datumsangaben wie „6.10.2026“ werden richtig gelesen.
+- Speichern einer Datei meldet Fehler; eine leere Datei bleibt nicht mehr zurück.
+- Zurück während des Ladens (Anmeldung, Teilen, Speichern) schließt keine fremde Seite mehr.
+- Gruppenwahl und Lehrernamen im Kalender gehen nicht mehr verloren, wenn die Seite gerade neu lädt.
+- Wird ein Kinderkonto entfernt, schließen sich seine offenen Unterseiten in den anderen Reitern.
+- Moodle-Anmeldung: verständliche Fehlermeldung statt „Bad state“.
+- Neue Wächter-Tests verhindern die gefundenen Muster künftig.
+
 **4.1.0+9569** – Kursdateien ohne Absturz
 
 - Kursseite: Datei öffnen, teilen oder speichern stürzte ab, wenn die Liste „Unterricht“ darunter inzwischen neu aufgebaut wurde (z. B. nach einem Kontowechsel). Die Kursseite nutzt jetzt immer ihre eigene Route (Fehlerbericht 23).

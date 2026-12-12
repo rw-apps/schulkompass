@@ -12,6 +12,8 @@ import 'package:lanis/fork/class_choice.dart' show storeClass;
 import 'package:lanis/fork/login_guard.dart' show handOverLoginUrl;
 import 'package:lanis/fork/onboarding/onboarding_pages.dart';
 import 'package:lanis/fork/onboarding/restore_backup.dart';
+import 'package:lanis/fork/ui/settings/transfer_page.dart'
+    show confirmMensaChanges;
 import 'package:lanis/fork/settings_transfer.dart';
 import 'package:lanis/fork/ui/live/live_data.dart' show settingsRevision;
 import 'package:lanis/fork/ui/settings/device_transfer_page.dart'
@@ -209,29 +211,27 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
       );
       return;
     }
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      // Fork: Zurück schließt den Ladedialog nicht. Ursache (Prüfbefund
-      // 12.12.26): barrierDismissible sperrt nur das Tippen daneben. Schloss
-      // Zurück den Dialog, schloss das Navigator.pop unten danach die
-      // Anmeldeseite selbst (bei der Ersteinrichtung die einzige Seite).
-      builder: (context) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          title: Text(AppLocalizations.of(context).logInTitle),
-          content: const Center(
-            heightFactor: 1.2,
-            child: CircularProgressIndicator(),
-          ),
-        ),
-      ),
-    );
     // Fork: Steht der Ladedialog noch? Ursache (Prüfung 27.10.26): Der
     // catch unten schloss immer „den Dialog“ – kam der Fehler erst danach
     // (Rückfrage weiteres Kind, Benachrichtigungs-Seite, Plattform-Abfrage),
-    // schloss er stattdessen die Anmeldeseite. Grenze: nur dieser Ablauf.
+    // schloss er stattdessen die Anmeldeseite. Dazu (Prüfbefund 12.12.26):
+    // Zurück schließt den Dialog ebenfalls (barrierDismissible sperrt nur
+    // das Tippen daneben) – whenComplete merkt das, sonst schloss das pop
+    // unten danach die Anmeldeseite selbst. Zurück bleibt erlaubt, damit
+    // eine hängende Anmeldung den Nutzer nicht festhält. Grenze: Die
+    // Anmeldung läuft im Hintergrund weiter.
     var dialogOpen = true;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text(AppLocalizations.of(context).logInTitle),
+        content: const Center(
+          heightFactor: 1.2,
+          child: CircularProgressIndicator(),
+        ),
+      ),
+    ).whenComplete(() => dialogOpen = false);
     try {
       final schoolId = int.parse(schoolID);
       final accounts = await ref.read(accountsProvider.future);
@@ -294,7 +294,7 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
           ? await detectSetupClass(ref)
           : null;
       if (!mounted) return;
-      Navigator.pop(context); // pop dialog
+      if (dialogOpen) Navigator.pop(context); // pop dialog
       dialogOpen = false;
       if (ok) {
         if (!firstSetup) {
@@ -315,10 +315,17 @@ class LoginFormState extends ConsumerState<LoginForm> with KeepOnLaunch {
           // Eingaben dieses Kontos sofort übernehmen, dann das nächste.
           final key = transferAccountKey(schoolId, username);
           final db = ref.read(lanisDatabaseProvider);
-          final mine = (await db.listAccounts()).where(
-            (a) => a.localId == newID,
-          );
-          applyTransferValues(db, {key: b.data[key] ?? const {}}, [...mine]);
+          final mine = [
+            ...(await db.listAccounts()).where((a) => a.localId == newID),
+          ];
+          final values = {key: b.data[key] ?? const <String, String>{}};
+          // Essensseite aus der Sicherung bestätigen wie beim Datei-Import
+          // und Geräteumzug (confirmMensaChanges, Prüfbefund 12.12.26);
+          // ist die Seite schon verlassen, bleibt sie weg.
+          final skip = mounted
+              ? await confirmMensaChanges(context, db, values, mine)
+              : null;
+          applyTransferValues(db, values, mine, skipMensaFor: skip ?? {key});
           settingsRevision.value++;
           if (!mounted) return;
           setState(() {

@@ -450,7 +450,12 @@ void saveFile(BuildContext context, DownloadableFile file, Function callback) {
 
   if (file.isLocal) {
     // For local files, just save directly
-    save(file.localPath!).catchError((Object _) {});
+    save(file.localPath!).catchError((Object e, StackTrace st) {
+      ErrorLog.instance.record('datei', e, st);
+      if (context.mounted) {
+        showDialog(context: context, builder: (c) => errorDialog(c));
+      }
+    });
     return;
   }
 

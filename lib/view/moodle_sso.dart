@@ -146,30 +146,28 @@ Future<MoodleSsoResult> performMoodleSso({
 String _portalHop(String? location, {bool afterPassword = false}) {
   final u = location == null ? null : Uri.tryParse(location);
   if (u == null || u.scheme != 'https' || !isSchulportalDomain(u)) {
-    throw MoodleSsoException(
-      afterPassword
-          ? 'Anmeldung bei Moodle abgelehnt – stimmt das Passwort noch?'
-          : 'Anmeldung bei Moodle fehlgeschlagen. Bitte später erneut versuchen.',
-    );
+    throw MoodleSsoException(rejected: afterPassword);
   }
   return location!;
 }
 
 /// Verständliche Meldung statt „Bad state: No element“ (Prüfbefund
 /// 12.12.26: firstWhere ohne orElse, wenn das Portal ein Cookie nicht
-/// setzt). Der Text erscheint auf der Moodle-Seite (moodle.dart loginError).
+/// setzt). Den Text wählt moodle.dart über die Übersetzungen
+/// (moodleLoginRejected / moodleLoginFailed).
 class MoodleSsoException implements Exception {
-  const MoodleSsoException(this.message);
-  final String message;
+  const MoodleSsoException({this.rejected = false});
+
+  /// Nach dem Passwort keine gültige Weiterleitung – meist abgelehnt.
+  final bool rejected;
+
   @override
-  String toString() => message;
+  String toString() => 'MoodleSsoException(rejected: $rejected)';
 }
 
 dio_core.Cookie _cookie(List<dio_core.Cookie> cookies, String name) {
   for (final c in cookies) {
     if (c.name == name) return c;
   }
-  throw const MoodleSsoException(
-    'Anmeldung bei Moodle fehlgeschlagen. Bitte später erneut versuchen.',
-  );
+  throw const MoodleSsoException();
 }

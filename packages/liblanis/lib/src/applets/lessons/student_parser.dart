@@ -146,9 +146,9 @@ class LessonsStudentParser extends AppletParser<Lessons> {
       // find lesson by courseURL and add attendances
       // Fork (Prüfbefund 12.12.26): Kurs-ID exakt, nicht per Teilstring –
       // sonst nahm Kurs 12 die Zeile von Kurs 123.
-      final rowId = Uri.tryParse(courseURL)?.queryParameters['id'];
+      final rowId = _idOf(courseURL);
       for (var lesson in lessons) {
-        if (rowId != null && lesson.courseURL.queryParameters['id'] == rowId) {
+        if (rowId != null && _idOf(lesson.courseURL.toString()) == rowId) {
           lesson.attendances = attendances;
           break;
         }
@@ -215,7 +215,8 @@ class LessonsStudentParser extends AppletParser<Lessons> {
 
       // Fork (Prüfbefund 12.12.26): jede Zeile für sich – ein Eintrag ohne
       // Stundenangabe, ohne `.files` oder ohne data-entry fehlt einzeln,
-      // statt die ganze Kursseite scheitern zu lassen.
+      // statt die ganze Kursseite scheitern zu lassen. Grenze: liblanis
+      // zählt die übersprungenen Zeilen nicht (kein Fehlerprotokoll hier).
       for (final tableRow in historyTableRows ?? const <Element>[]) {
         try {
           if (tableRow.children.length < 3) continue;
@@ -782,9 +783,23 @@ class LessonsStudentParser extends AppletParser<Lessons> {
   }
 }
 
-/// Fork: „6.10.2026“ oder „06.10.2026“; null bei unlesbarem Datum.
+/// Fork: „6.10.2026“ oder „06.10.2026“; null bei unlesbarem oder
+/// unmöglichem Datum (31.02. → null statt 03.03., wie germanDate in
+/// lib/fork/lessons_student.dart).
 DateTime? _germanDate(String text) {
   final m = RegExp(r'(\d{1,2})\.(\d{1,2})\.(\d{4})').firstMatch(text);
   if (m == null) return null;
-  return DateTime(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+  final y = int.parse(m[3]!), mo = int.parse(m[2]!), d = int.parse(m[1]!);
+  final date = DateTime(y, mo, d);
+  return date.year == y && date.month == mo && date.day == d ? date : null;
+}
+
+/// Fork: `id` einer Kursadresse; null bei kaputter Adresse oder kaputtem
+/// UTF-8 im Query (queryParameters wirft dann, Prüfbefund 12.12.26).
+String? _idOf(String href) {
+  try {
+    return Uri.tryParse(href)?.queryParameters['id'];
+  } on FormatException {
+    return null;
+  }
 }
