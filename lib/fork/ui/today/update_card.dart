@@ -3,7 +3,8 @@ import 'dart:ffi' show Abi;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
-import 'package:lanis/fork_identity.dart' show forkApkUrl, forkLatestReleaseUrl;
+import 'package:lanis/fork_identity.dart'
+    show appVersionDisplay, forkApkUrl, forkLatestReleaseUrl;
 import 'package:lanis/utils/safe_launch.dart';
 
 import '../../error_log.dart';
@@ -41,13 +42,17 @@ class UpdateCard extends StatelessWidget {
         if (build == null) return const SizedBox.shrink();
         final t = context.t;
         final v7 = arm32 ?? Abi.current() == Abi.androidArm;
-        final now = '${installedBuild(mine)}';
+        // „5.1 (9573)“ statt nur der Nummer (Wunsch 12.12.26); der Tag
+        // passt nur, wenn er zur angebotenen Nummer gehört.
+        final now = appVersionDisplay(mine);
+        final tag = UpdateCheck.instance.latestTag;
+        final latest = tag != null && releaseBuild(tag) == build
+            ? appVersionDisplay(tag)
+            : '$build';
         return HintCard(
           icon: Icons.system_update_outlined,
           title: t.updateTitle,
-          text: v7
-              ? t.updateText32('$build', now)
-              : t.updateText('$build', now),
+          text: v7 ? t.updateText32(latest, now) : t.updateText(latest, now),
           action: t.updateAction,
           onAction: () => safeLaunchUrl(
             Uri.parse(v7 ? forkLatestReleaseUrl : forkApkUrl),

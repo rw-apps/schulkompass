@@ -32,6 +32,12 @@ class UpdateCheck extends ChangeNotifier {
   int? get latest => _latest;
   int? _latest;
 
+  /// Tag der neuesten Version („v5.1.0+9573“) zur Anzeige
+  /// (appVersionDisplay); null bei Ablagen von vor 9572, die nur die
+  /// Nummer kennen – dann zeigt die Karte die Nummer.
+  String? get latestTag => _latestTag;
+  String? _latestTag;
+
   TypedSettings? _settings;
   bool _running = false;
 
@@ -53,6 +59,7 @@ class UpdateCheck extends ChangeNotifier {
     Future<String?> Function()? fetchTag,
   }) async {
     _settings = s;
+    _latestTag = s.getString(_latestTagKey);
     _set(int.tryParse(s.getString(_latestKey) ?? ''));
     if (!updateCheckEnabled(s) || _running) return;
     final t = now ?? DateTime.now();
@@ -71,6 +78,8 @@ class UpdateCheck extends ChangeNotifier {
       final build = tag == null ? null : releaseBuild(tag);
       if (build != null) {
         s.setString(_latestKey, '$build');
+        s.setString(_latestTagKey, tag!);
+        _latestTag = tag;
         _set(build);
       }
     } catch (_) {
@@ -152,12 +161,14 @@ class UpdateCheck extends ChangeNotifier {
     _settings = null;
     _running = false;
     _latest = null;
+    _latestTag = null;
   }
 }
 
 const updateCheckKey = 'fork-update-check';
 const _checkedKey = 'fork-update-checked';
 const _latestKey = 'fork-update-latest';
+const _latestTagKey = 'fork-update-latest-tag';
 const _dismissedKey = 'fork-update-dismissed';
 
 /// Nach neuen Versionen suchen (Standard: an).

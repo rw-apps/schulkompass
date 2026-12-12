@@ -63,3 +63,16 @@ String forkUserAgent(String version, String buildNumber) =>
 /// ABI-Aufschlag (11452), nicht die Release-Nummer.
 String appVersionLabel(String version, String buildNumber) =>
     version.contains('+') ? version : '$version+$buildNumber';
+
+/// Anzeige „5.1 (9573)“ aus „5.1.0+9573“ (auch mit „v“ davor, wie im
+/// Release-Tag). Ursache (Wunsch 12.12.26): Ab 5.0 zählt Schulkompass die
+/// zweite Stelle je Release hoch; die dritte Stelle verlangt nur Flutter
+/// (pubspec.yaml) und erscheint nur, wenn sie nicht 0 ist. Grenze: Fremde
+/// Formate bleiben unverändert. Interne Stellen (User-Agent, Fehlerbericht,
+/// Update-Prüfung) behalten [appVersionLabel].
+String appVersionDisplay(String label) {
+  final m = RegExp(r'^v?(\d+)\.(\d+)\.(\d+)\+(\d+)$').firstMatch(label.trim());
+  if (m == null) return label;
+  final patch = m.group(3) == '0' ? '' : '.${m.group(3)}';
+  return '${m.group(1)}.${m.group(2)}$patch (${m.group(4)})';
+}

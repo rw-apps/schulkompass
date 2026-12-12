@@ -104,7 +104,8 @@ class _AboutSettingsPageState extends State<AboutSettingsPage> {
               icon: Icons.info_outline,
               label: forkAppName,
               detail: [
-                if (_version != null) t.versionValue(_version!),
+                if (_version != null)
+                  t.versionValue(appVersionDisplay(_version!)),
                 t.unofficial,
               ].join(' · '),
               onTap: _tapVersion,

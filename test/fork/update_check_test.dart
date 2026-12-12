@@ -109,12 +109,39 @@ void main() {
   testWidgets('Karte mit beiden Nummern, „Später“ blendet aus', (t) async {
     await pumpCard(t);
     expect(find.text('Neue Version verfügbar'), findsOneWidget);
-    expect(find.textContaining('9517'), findsOneWidget);
-    expect(find.textContaining('9499'), findsOneWidget);
+    // Alte Ablage nur mit Nummer: Karte zeigt die Nummer.
+    expect(find.textContaining('Version 9517 ist da'), findsOneWidget);
+    expect(find.textContaining('du nutzt 4.1 (9499)'), findsOneWidget);
     expect(find.textContaining('armeabi'), findsNothing);
     await t.tap(find.text('Später'));
     await t.pumpAndSettle();
     expect(find.text('Neue Version verfügbar'), findsNothing);
+  });
+
+  testWidgets('Tag gespeichert: Karte zeigt „5.1 (9573)“', (t) async {
+    final s = settings();
+    setUpdateCheck(s, true);
+    await UpdateCheck.instance.attach(
+      s,
+      now: DateTime(2026, 12, 12, 10),
+      fetchTag: () async => 'v5.1.0+9573',
+    );
+    expect(UpdateCheck.instance.latestTag, 'v5.1.0+9573');
+    await t.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: ForkL10n.localizationsDelegates,
+        supportedLocales: ForkL10n.supportedLocales,
+        locale: const Locale('de'),
+        home: const Scaffold(
+          body: UpdateCard(installed: '5.0.0+9572', arm32: false),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('Version 5.1 (9573) ist da, du nutzt 5.0 (9572)'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('32-Bit-Gerät: Hinweis auf die richtige Datei', (t) async {

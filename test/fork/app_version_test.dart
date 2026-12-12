@@ -14,4 +14,12 @@ void main() {
   test('ältere Builds und iOS: Build-Nummer anhängen', () {
     expect(appVersionLabel('4.1.0', '11443'), '4.1.0+11443');
   });
+
+  test('Anzeige „5.1 (9573)“ (Wunsch 12.12.26)', () {
+    expect(appVersionDisplay('5.1.0+9573'), '5.1 (9573)');
+    expect(appVersionDisplay('v5.13.0+9600'), '5.13 (9600)');
+    expect(appVersionDisplay('5.1.2+9573'), '5.1.2 (9573)');
+    expect(appVersionDisplay('4.1.0+9571'), '4.1 (9571)');
+    expect(appVersionDisplay('dev'), 'dev');
+  });
 }

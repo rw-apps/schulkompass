@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.0 (9572)** – Eigene Versionsnummer
+
+- Schulkompass zählt jetzt eigene Versionen: 5.0, 5.1, 5.2 … Die Zahl in Klammern ist die Build-Nummer wie bisher. „Über die App“, Startbild und der Update-Hinweis zeigen „5.0 (9572)“.
+
 **4.1.0+9571** – Geräteumzug mit mehreren Konten
 
 - Geräteumzug und Datei-Import: Bekommen mehrere Konten eine neue Essensseite, fragt die App in einem Fenster mit Häkchen statt einmal je Konto. Seiten bekannter Caterer sind vorab angehakt, unbekannte nicht.
