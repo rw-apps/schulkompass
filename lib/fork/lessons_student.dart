@@ -88,7 +88,7 @@ import 'error_log.dart';
           topicTitle: tr.querySelector('.thema')?.text.trim(),
           // Unlesbares Datum: Eintrag bleibt, nur ohne Datum (die Sortierung
           // unten behandelt null wie liblanis).
-          topicDate: DateTime.tryParse(dateText.split('.').reversed.join('-')),
+          topicDate: germanDate(dateText),
           homework: homework,
           uploads: const [],
           files: List.generate(
@@ -123,20 +123,20 @@ import 'error_log.dart';
       final v = cell.text.trim();
       values[key] = v.isEmpty ? '0' : v;
     }
+    // Über die Kurs-ID der Adresse, nicht per Teilstring. Ursache
+    // (Prüfbefund 12.12.26, Probetest): `courseUrl.contains(courseID)` ließ
+    // Kurs 12 die Zeile von Kurs 123 nehmen – Fehlstunden beim falschen
+    // Kurs, Kurs 123 ohne Anwesenheit. Wie lessons_parent.dart (byPureId).
+    final id = courseIdOfHref(courseUrl);
     for (final lesson in lessons) {
-      if (courseUrl.contains(lesson.courseID)) {
+      if (id != null && courseIdOfHref(lesson.courseURL.toString()) == id) {
         lesson.attendances = values;
         break;
       }
     }
   }
 
-  lessons.sort((a, b) {
-    final da = a.currentEntry?.topicDate;
-    final db = b.currentEntry?.topicDate;
-    if (da == null || db == null) return 0;
-    return db.compareTo(da);
-  });
+  lessons.sort(newestEntryFirst);
   if (skipped > 0) {
     ErrorLog.instance.notice('meinunterricht.php', 'SkippedRows', {
       'skipped': skipped,
@@ -171,4 +171,38 @@ Uri? fixedLessonFileUrl(Uri? url, String? name) {
   final i = raw.indexOf('&f=');
   if (i < 0) return url;
   return Uri.parse('${raw.substring(0, i)}&f=${Uri.encodeComponent(name)}');
+}
+
+/// Kurs-ID (`id=`) einer Kursadresse des Portals; null ohne lesbare
+/// Adresse oder `id`. Uri.tryParse: ein kaputter Link („%zz“) kippt nicht
+/// die ganze Übersicht (Prüfbefund 12.12.26).
+String? courseIdOfHref(String href) {
+  final id = Uri.tryParse(href)?.queryParameters['id'];
+  return id == null || id.isEmpty ? null : id;
+}
+
+/// Deutsches Datum „6.10.2026“, „06.10.2026“, auch mit Wochentag davor
+/// („Di, 06.10.2026“); null bei unmöglichen Tagen (31.02.) statt still
+/// verschoben. Ursache (Prüfbefund 12.12.26): Der Schülerparser las nur
+/// zweistellige Tage, der Elternparser machte aus 31.02. den 03.03.
+DateTime? germanDate(String text) {
+  final m = RegExp(r'(\d{1,2})\.(\d{1,2})\.(\d{4})').firstMatch(text);
+  if (m == null) return null;
+  final y = int.parse(m[3]!);
+  final mo = int.parse(m[2]!);
+  final d = int.parse(m[1]!);
+  final date = DateTime(y, mo, d);
+  return date.year == y && date.month == mo && date.day == d ? date : null;
+}
+
+/// Neueste Einträge zuerst, Kurse ohne Datum ans Ende. Ursache
+/// (Prüfbefund 12.12.26): Der alte Vergleich gab bei fehlendem Datum 0
+/// zurück – nicht transitiv, die Reihenfolge wurde zufällig.
+int newestEntryFirst(Lesson a, Lesson b) {
+  final da = a.currentEntry?.topicDate;
+  final db = b.currentEntry?.topicDate;
+  if (da == null && db == null) return 0;
+  if (da == null) return 1;
+  if (db == null) return -1;
+  return db.compareTo(da);
 }

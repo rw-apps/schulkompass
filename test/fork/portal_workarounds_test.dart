@@ -189,6 +189,38 @@ void main() {
       expect(r.lessons.last.currentEntry, isNull);
     });
 
+    test('Anwesenheit über die exakte Kurs-ID: 12 nimmt nicht die Zeile '
+        'von 123 (Prüfbefund 12.12.26)', () {
+      for (final order in [
+        ['123', '12'],
+        ['12', '123'],
+      ]) {
+        String row(String id, String n) =>
+            '<tr><td><a href="meinunterricht.php?a=sus_view&id=$id">x</a></td>'
+            '<td>$n</td></tr>';
+        final doc = parse(
+          '<div id="mappen"><div class="row">'
+          '${mappe('Zwölf', 'meinunterricht.php?a=sus_view&id=12')}'
+          '${mappe('Hundert', 'meinunterricht.php?a=sus_view&id=123')}'
+          '</div></div>'
+          '<div id="anwesend"><table><thead><tr><th>Kurs</th>'
+          '<th>Fehlstunden</th></tr></thead><tbody>'
+          '${order.map((id) => row(id, id == '12' ? '1' : '7')).join()}'
+          '</tbody></table></div>',
+        );
+        final r = parseStudentLessons(doc).lessons;
+        final byName = {for (final l in r) l.name: l};
+        expect(byName['Zwölf']!.attendances, {'fehlstunden': '1'});
+        expect(byName['Hundert']!.attendances, {'fehlstunden': '7'});
+      }
+    });
+
+    test('Datum ein- und zweistellig, unmögliche Tage leer', () {
+      expect(germanDate('6.10.2026'), DateTime(2026, 10, 6));
+      expect(germanDate('Di, 06.10.2026'), DateTime(2026, 10, 6));
+      expect(germanDate('31.02.2026'), isNull);
+    });
+
     test('ohne #mappen bleibt es ein Fehler (Neuanmeldung)', () {
       expect(
         () => parseStudentLessons(parse('<html><body>Login</body></html>')),

@@ -36,6 +36,25 @@ void main() {
     expect(p.days[2][1].isEmpty, isTrue);
   });
 
+  test('unlesbare Zeitzeile verschiebt die folgenden nicht '
+      '(Prüfbefund 12.12.26)', () {
+    final tt = parseTimetableKeepingFirstRow(
+      parse(
+        _html(
+          [
+            _row('1. Stunde', '08:00 - 08:45', ['M', 'D', 'E', 'F', 'G']),
+            _row('2. Stunde', 'ab 08:50', ['D', 'E', 'F', 'G', 'M']),
+            _row('3. Stunde', '09:50 -10:35', ['E', 'F', 'G', 'M', 'D']),
+          ].join(),
+        ),
+      ),
+    );
+    final mon = tt.planForAll!.first;
+    final third = mon.firstWhere((l) => l.name == 'E');
+    expect(third.startTime.hour, 9);
+    expect(third.startTime.minute, 50);
+  });
+
   test('leere erste Zeile bleibt übersprungen', () {
     final tt = parseTimetableKeepingFirstRow(
       parse(

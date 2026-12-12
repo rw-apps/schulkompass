@@ -112,10 +112,14 @@ class TimetableStudentParser extends AppletParser<TimeTable> {
 
     final List<TimetableDay> result = List.generate(dayCount, (_) => []);
 
-    final List<(SphTimeOfDay, SphTimeOfDay)> timeSlots = tbody
+    // Fork (Prüfbefund 12.12.26): je Zeile ein Eintrag, auch wenn die Zeit
+    // unlesbar ist (null). Vorher fiel eine unlesbare Zeile („08:45 -09:30“)
+    // per whereType heraus, alle folgenden Stunden bekamen die Zeit der
+    // nächsten Zeile (Zugriff unten über den Zeilenindex). Grenze: Die
+    // betroffene Stunde zeigt dann 0:00 wie bei ausgeblendeten Zeiten.
+    final List<(SphTimeOfDay, SphTimeOfDay)?> timeSlots = tbody
         .querySelectorAll('.VonBis')
         .map(_parseVonBis)
-        .whereType<(SphTimeOfDay, SphTimeOfDay)>()
         .toList();
 
     // Cover all table rows; + buffer for aggressive rowspan values.
@@ -195,7 +199,7 @@ class TimetableStudentParser extends AppletParser<TimeTable> {
   static List<TimetableSubject> parseSingeHour(
     Element cell,
     int y,
-    List<(SphTimeOfDay, SphTimeOfDay)> timeSlots,
+    List<(SphTimeOfDay, SphTimeOfDay)?> timeSlots,
     bool timeslotOffsetFirstRow,
     int day,
   ) {
@@ -219,13 +223,15 @@ class TimetableStudentParser extends AppletParser<TimeTable> {
       // still keep the lesson — clock times are best-effort / zeroed.
       final SphTimeOfDay startTime;
       final SphTimeOfDay endTime;
-      if (timeSlots.isNotEmpty &&
-          startIndex >= 0 &&
-          endIndex >= 0 &&
-          startIndex < timeSlots.length &&
-          endIndex < timeSlots.length) {
-        startTime = timeSlots[startIndex].$1;
-        endTime = timeSlots[endIndex].$2;
+      final first = startIndex >= 0 && startIndex < timeSlots.length
+          ? timeSlots[startIndex]
+          : null;
+      final last = endIndex >= 0 && endIndex < timeSlots.length
+          ? timeSlots[endIndex]
+          : null;
+      if (first != null && last != null) {
+        startTime = first.$1;
+        endTime = last.$2;
       } else {
         startTime = const SphTimeOfDay(hour: 0, minute: 0);
         endTime = const SphTimeOfDay(hour: 0, minute: 0);
@@ -253,20 +259,17 @@ class TimetableStudentParser extends AppletParser<TimeTable> {
     return result;
   }
 
+  /// „08:00 - 08:45“; Fork (Prüfbefund 12.12.26): auch ohne Leerzeichen
+  /// oder mit Gedankenstrich („08:45 -09:30“, „08:45–09:30“).
   static (SphTimeOfDay, SphTimeOfDay)? _parseVonBis(Element e) {
-    final timeString = e.text.trim();
-    final s = timeString.split(' - ');
-    if (s.length != 2) return null;
-    final splitA = s[0].split(':');
-    final splitB = s[1].split(':');
-    if (splitA.length < 2 || splitB.length < 2) return null;
-    final aHour = int.tryParse(splitA[0]);
-    final aMin = int.tryParse(splitA[1]);
-    final bHour = int.tryParse(splitB[0]);
-    final bMin = int.tryParse(splitB[1]);
-    if (aHour == null || aMin == null || bHour == null || bMin == null) {
-      return null;
-    }
+    final m = RegExp(
+      r'(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})',
+    ).firstMatch(e.text);
+    if (m == null) return null;
+    final aHour = int.parse(m[1]!);
+    final aMin = int.parse(m[2]!);
+    final bHour = int.parse(m[3]!);
+    final bMin = int.parse(m[4]!);
     return (
       SphTimeOfDay(hour: aHour, minute: aMin),
       SphTimeOfDay(hour: bHour, minute: bMin),

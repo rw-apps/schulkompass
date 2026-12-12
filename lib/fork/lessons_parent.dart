@@ -62,7 +62,8 @@ List<ChildLessons> parseParentLessons(Document document) {
       final link = mappe.querySelector('a.btn.btn-primary')?.attributes['href'];
       final name = mappe.querySelector('h2')?.text.trim();
       if (link == null || name == null) continue;
-      final url = Uri.parse(link);
+      final url = Uri.tryParse(link);
+      if (url == null) continue;
       // Ohne `id` kein Kurs. Ursache (Prüfung 27.10.26): Bisher galt dann der
       // ganze Link als Kurs-ID – die Kursroute baute daraus
       // „…&id=<Link>&p=<Kind>“, Einträge und Anwesenheit (byPureId, über
@@ -94,7 +95,7 @@ List<ChildLessons> parseParentLessons(Document document) {
       final entryId = tr.attributes['data-entry'];
       final courseLink = tr.querySelector('td>h3>a')?.attributes['href'];
       if (dateText == null || entryId == null || courseLink == null) continue;
-      final lesson = byPureId[Uri.parse(courseLink).queryParameters['id']];
+      final lesson = byPureId[courseIdOfHref(courseLink)];
       if (lesson == null) continue;
 
       Homework? homework;
@@ -111,7 +112,7 @@ List<ChildLessons> parseParentLessons(Document document) {
       lesson.currentEntry = CurrentEntry(
         entryID: entryId,
         topicTitle: tr.querySelector('.thema')?.text.trim(),
-        topicDate: _parseGermanDate(dateText),
+        topicDate: germanDate(dateText),
         homework: homework,
         uploads: const [],
         files: List.generate(
@@ -129,9 +130,7 @@ List<ChildLessons> parseParentLessons(Document document) {
     ];
     for (final tr in attendance?.querySelectorAll('tbody>tr') ?? const []) {
       final href = tr.querySelector('a')?.attributes['href'];
-      final lesson = href == null
-          ? null
-          : byPureId[Uri.parse(href).queryParameters['id']];
+      final lesson = href == null ? null : byPureId[courseIdOfHref(href)];
       if (lesson == null) continue;
       final values = <String, String>{};
       for (var i = 0; i < tr.children.length && i < keys.length; i++) {
@@ -145,28 +144,13 @@ List<ChildLessons> parseParentLessons(Document document) {
     }
 
     // Neueste Einträge zuerst, wie im Schülerparser.
-    lessons.sort((a, b) {
-      final da = a.currentEntry?.topicDate;
-      final db = b.currentEntry?.topicDate;
-      if (da == null || db == null) return 0;
-      return db.compareTo(da);
-    });
+    lessons.sort(newestEntryFirst);
 
     result.add(
       ChildLessons(pupilId: id, pupilName: head.text.trim(), lessons: lessons),
     );
   }
   return result;
-}
-
-DateTime? _parseGermanDate(String text) {
-  final m = RegExp(r'(\d{1,2})\.(\d{1,2})\.(\d{4})').firstMatch(text);
-  if (m == null) return null;
-  return DateTime(
-    int.parse(m.group(3)!),
-    int.parse(m.group(2)!),
-    int.parse(m.group(1)!),
-  );
 }
 
 /// Alle Kinder in eine Liste, neueste Einträge zuerst. Bei mehreren Kindern
@@ -180,12 +164,7 @@ Lessons flattenChildLessons(List<ChildLessons> kids) {
       all.add(l);
     }
   }
-  all.sort((a, b) {
-    final da = a.currentEntry?.topicDate;
-    final db = b.currentEntry?.topicDate;
-    if (da == null || db == null) return 0;
-    return db.compareTo(da);
-  });
+  all.sort(newestEntryFirst);
   return all;
 }
 
