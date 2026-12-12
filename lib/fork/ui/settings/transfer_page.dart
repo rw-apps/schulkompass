@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../error_log.dart';
 import '../../l10n/l10n.dart';
+import '../../mensa.dart' show mensaSameHost;
 import '../../mensa_catalog.dart' show mensaCatererForUrl;
 import '../../settings_transfer.dart';
 import '../kit.dart';
@@ -299,11 +300,19 @@ String mensaAccountLine(AccountSummary a) =>
     '${a.username} · ${a.schoolName.isEmpty ? '${a.schoolID}' : a.schoolName}';
 
 /// Caterer aus der Liste (mensa_catalog.dart) zu einer Seite
-/// („https://host“), null = unbekannt. Grenze: Mandanten einer geteilten
-/// Plattform (prefix) erkennt der Host allein nicht – sie gelten als
-/// unbekannt und sind nicht vorab angehakt; dort kann jeder Caterer einen
-/// Mandanten haben.
-String? knownMensaCaterer(String site) => mensaCatererForUrl(site)?.name;
+/// („https://host“), null = unbekannt. Verlangt denselben Host bis auf
+/// „www.“ (mensaSameHost). Ursache (Nachprüfung 9571):
+/// MensaCaterer.matches vergleicht nur die Hauptdomain (mensaSameSite) –
+/// eine andere Unterdomain derselben Plattform wäre sonst als „bekannt“
+/// vorab angehakt worden. Grenze: Mandanten einer geteilten Plattform
+/// (prefix) erkennt der Host allein nicht – sie gelten als unbekannt.
+/// Beleg: mensa_changes_dialog_test.dart „echter Katalog“.
+String? knownMensaCaterer(String site) {
+  final c = mensaCatererForUrl(site);
+  return c != null && c.prefix == null && mensaSameHost(c.url, site)
+      ? c.name
+      : null;
+}
 
 /// Sammelfenster für mehrere neue Essensseiten (Wunsch 12.12.26): je Konto
 /// ein Häkchen. Vorab angehakt nur, wenn alle neuen Seiten des Kontos in
@@ -346,31 +355,35 @@ class _MensaChangesDialogState extends State<MensaChangesDialog> {
     };
     void toggle() =>
         setState(() => _taken.contains(i) ? _taken.remove(i) : _taken.add(i));
-    return InkWell(
-      borderRadius: BorderRadius.circular(Rad.row),
-      onTap: toggle,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Checkbox(
-            value: _taken.contains(i),
-            activeColor: k.p.strong,
-            checkColor: k.p.onStrong,
-            onChanged: (_) => toggle(),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: Sp.s),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(mensaAccountLine(ch.account), style: k.body),
-                  for (final s in ch.after) Text(line(s), style: k.meta),
-                ],
+    // MergeSemantics: Der Screenreader liest Häkchen und Konto zusammen
+    // (Nachprüfung 9571).
+    return MergeSemantics(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Rad.row),
+        onTap: toggle,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Checkbox(
+              value: _taken.contains(i),
+              activeColor: k.p.strong,
+              checkColor: k.p.onStrong,
+              onChanged: (_) => toggle(),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: Sp.s),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(mensaAccountLine(ch.account), style: k.body),
+                    for (final s in ch.after) Text(line(s), style: k.meta),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -374,8 +374,8 @@ class _DeviceReceivePageState extends ConsumerState<DeviceReceivePage> {
       // verlassen, bleiben ALLE Essensseiten weg, der Rest (Eingaben,
       // Anmeldung) läuft weiter – die Konten sind ja schon angelegt
       // (Prüfbefund 12.12.26: vorher Abbruch mitten in der Übernahme).
-      // Grenze: Auf einem leeren Gerät fragt je Konto mit Essensseite ein
-      // eigener Dialog; Tippen daneben heißt „Behalten“ (nichts übernehmen).
+      // Mehrere Konten: ein Sammelfenster mit Häkchen (Wunsch 12.12.26);
+      // Tippen daneben heißt „Behalten“ (nichts übernehmen).
       final all = await db.listAccounts();
       Set<String>? skip;
       if (mounted) {

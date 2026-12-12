@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lanis/fork/mensa_catalog.dart';
 import 'package:lanis/fork/settings_transfer.dart';
 import 'package:lanis/fork/ui/live/live_data.dart' show mensaUrlSetting;
 import 'package:lanis/fork/ui/settings/transfer_page.dart';
@@ -153,5 +154,21 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     expect(skip, {'1234:lena.muster'});
+  });
+
+  test('echter Katalog: nur derselbe Host gilt als bekannt', () {
+    // Adressen aus dem Katalog gelesen statt hier genannt.
+    final c = mensaCatalog.firstWhere((c) => c.prefix == null);
+    final host = Uri.parse(c.url).host;
+    final bare = host.startsWith('www.') ? host.substring(4) : host;
+    expect(knownMensaCaterer('https://$host'), c.name);
+    expect(knownMensaCaterer('https://www.$bare'), c.name);
+    // Andere Unterdomain derselben Hauptdomain: unbekannt.
+    expect(knownMensaCaterer('https://fremd.$bare'), isNull);
+    expect(knownMensaCaterer('https://mensa-login.example'), isNull);
+    // Mandanten-Plattform: der Host allein reicht nicht.
+    for (final m in mensaCatalog.where((c) => c.prefix != null)) {
+      expect(knownMensaCaterer('https://${Uri.parse(m.url).host}'), isNull);
+    }
   });
 }
