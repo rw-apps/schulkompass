@@ -271,11 +271,26 @@ void showFileModal(BuildContext context, DownloadableFile file) {
   );
 }
 
+/// Abgehängter [context]: nichts tun, aber im Fehlerprotokoll vermerken.
+///
+/// Sicherheitsnetz nach Fehlerbericht 23 (9565, „_TypeError“ in
+/// StatefulElement.state über showDialog → Navigator.of): Die Kursseite
+/// reichte den Context der abgebauten Liste herein. Die Ursache ist mit
+/// openCourseDetail (live_courses_page.dart) behoben; kommt ein solcher Weg
+/// wieder, stürzt die App nicht ab, und der Bericht zeigt „context-weg“.
+/// Grenze: Das Tippen bleibt dann ohne Wirkung.
+bool _detached(BuildContext context, String what) {
+  if (context.mounted) return false;
+  ErrorLog.instance.notice('datei', 'context-weg-$what', {});
+  return true;
+}
+
 void launchFile(
   BuildContext context,
   DownloadableFile file,
   Function callback,
 ) {
+  if (_detached(context, 'open')) return;
   final String filename = file.name ?? AppLocalizations.of(context).unknownFile;
 
   if (file.isLocal) {
@@ -403,6 +418,7 @@ void launchFile(
 }
 
 void saveFile(BuildContext context, DownloadableFile file, Function callback) {
+  if (_detached(context, 'save')) return;
   const platform = MethodChannel('io.github.lanis-mobile/storage');
   final String filename = file.name ?? AppLocalizations.of(context).unknownFile;
 
@@ -457,6 +473,7 @@ void saveFile(BuildContext context, DownloadableFile file, Function callback) {
 }
 
 void shareFile(BuildContext context, DownloadableFile file, Function callback) {
+  if (_detached(context, 'share')) return;
   final String filename = file.name ?? AppLocalizations.of(context).unknownFile;
 
   if (file.isLocal) {

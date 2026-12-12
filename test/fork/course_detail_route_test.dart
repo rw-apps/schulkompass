@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
 import 'package:lanis/fork/ui/courses/live_courses_page.dart';
+import 'package:lanis/utils/file_operations.dart';
 
 /// Kursseite überlebt den Abbau der öffnenden Liste (pushCourseDetail,
 /// Fehlerbericht 23): Aktionen der Seite nutzen den Context ihrer Route.
@@ -59,5 +60,34 @@ void main() {
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
     expect(find.text('Datei'), findsOneWidget);
+  });
+
+  testWidgets('Datei-Aktionen mit abgehängtem Context: kein Absturz '
+      '(Sicherheitsnetz, Prüfung 12.12.26)', (t) async {
+    late BuildContext gone;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) {
+            gone = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await t.pumpWidget(const SizedBox());
+    expect(gone.mounted, isFalse);
+    final file = DownloadableFile(
+      name: 'a.jpg',
+      size: '1 KB',
+      url: Uri.parse('https://example.org/a.jpg'),
+    );
+    var called = false;
+    launchFile(gone, file, () => called = true);
+    saveFile(gone, file, () => called = true);
+    shareFile(gone, file, () => called = true);
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(called, isFalse);
   });
 }

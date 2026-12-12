@@ -170,16 +170,10 @@ class LiveCoursesPage extends ConsumerWidget {
             onOpenCourse: (id) {
               final i = items.where((c) => c.id == id).firstOrNull;
               if (i == null) return null;
-              return () => pushCourseDetail(
-                context,
-                (c, r) => liveCourseDetail(c, r, s, i, live, items),
-              );
+              return () => openCourseDetail(context, s, i, live, items);
             },
           ),
-          onOpen: (i) => pushCourseDetail(
-            context,
-            (c, r) => liveCourseDetail(c, r, s, i, live, items),
-          ),
+          onOpen: (i) => openCourseDetail(context, s, i, live, items),
           onOpenAbsences: (id) => pushInTab<void>(
             context,
             (_) => LiveAbsencesPage(courses: items, focus: id),
@@ -250,13 +244,19 @@ List<SubEntry> liveSubmissionEntries(
 /// die der öffnenden Seite. Ursache (Fehlerbericht 23, 9565, „_TypeError“
 /// 21× beim Öffnen einer Kursdatei, symbolisiert: launchFile → showDialog →
 /// Navigator.of → StatefulElement.state): Die Liste „Unterricht“ gab ihren
-/// eigenen Context an liveCourseDetail weiter. Wird die Liste abgebaut,
-/// während die Kursseite darüber offen bleibt (vermutlich Neuaufbau des
-/// Reiters, z. B. beim Kontowechsel), suchten Datei öffnen, teilen,
-/// speichern oder „Neueste Nachricht“ den Navigator über einen abgehängten
-/// Context und stürzten ab. Die Ansicht
-/// „Alle“ und die Kurs-Verlinkung öffneten schon so. Grenze: Öffnen selbst
-/// braucht weiter einen eingehängten [context] (Aufruf beim Tippen).
+/// eigenen Context an die Kursseite weiter. Wird die Liste abgebaut,
+/// während die Kursseite darüber offen bleibt, suchten Datei öffnen,
+/// teilen, speichern oder „Neueste Nachricht“ den Navigator über einen
+/// abgehängten Context und stürzten ab; „Schreiben“ las `ref` der Liste
+/// („Using ref when unmounted“). Belegte Auslöser (Prüfung 12.12.26):
+/// Kindwahl in einem anderen Reiter (FamilySwitch baut den Baum je Kind
+/// neu, family.dart; z. B. Tipp auf einen Fach-Hinweis in „Heute“, der das
+/// Kind wählt, live_today_page.dart), „Alle“ in einem anderen Reiter, und
+/// ein zweites Konto, das sich nach dem Start anmeldet (family.dart: ein
+/// Konto → widget.child, zwei → PinnedKidChips). Der Kontowechsel ist es
+/// nicht: Er schließt alle Unterseiten (preview_shell.dart
+/// _closeSubpages). Grenze: Öffnen selbst braucht weiter einen
+/// eingehängten [context] (Aufruf beim Tippen).
 Future<void> pushCourseDetail(
   BuildContext context,
   Widget Function(BuildContext c, WidgetRef r) page, {
@@ -268,9 +268,27 @@ Future<void> pushCourseDetail(
   member: member,
 );
 
+/// Kursseite des Kurses [course] im Konto [s] öffnen – der einzige Weg zu
+/// [_liveCourseDetail]. Privat, damit kein Aufrufer den Context oder `ref`
+/// der öffnenden Seite hineinreichen kann (Prüfbefund 12.12.26 zu
+/// Fehlerbericht 23: Mit einem offenen Seiten-Builder kompilierte
+/// `(c, r) => liveCourseDetail(context, ref, …)` weiter).
+Future<void> openCourseDetail(
+  BuildContext context,
+  LiveSnapshot s,
+  CourseItem course,
+  ({KidPlan plan, GroupChoice auto})? live,
+  List<CourseItem> items, {
+  FamilyMember? member,
+}) => pushCourseDetail(
+  context,
+  (c, r) => _liveCourseDetail(c, r, s, course, live, items),
+  member: member,
+);
+
 /// Kursseite eines Kurses mit Lehrkräften, Nachrichten und Terminen des
 /// Kontos [s] (auch aus der Ansicht „Alle“, im Rahmen des Kontos).
-Widget liveCourseDetail(
+Widget _liveCourseDetail(
   BuildContext context,
   WidgetRef ref,
   LiveSnapshot s,
@@ -487,11 +505,8 @@ class LiveAllCoursesPage extends ConsumerWidget {
           onReopen: () => toggle(h, false),
           onOpen: course == null
               ? null
-              : () => pushCourseDetail(
-                  context,
-                  (c, r) => liveCourseDetail(c, r, s, course, live, raw),
-                  member: m,
-                ),
+              : () =>
+                    openCourseDetail(context, s, course, live, raw, member: m),
         );
       }
 
@@ -509,11 +524,8 @@ class LiveAllCoursesPage extends ConsumerWidget {
           onOpenCourse: (id) {
             final course = byId[id];
             if (course == null) return null;
-            return () => pushCourseDetail(
-              context,
-              (c, r) => liveCourseDetail(c, r, s, course, live, raw),
-              member: m,
-            );
+            return () =>
+                openCourseDetail(context, s, course, live, raw, member: m);
           },
         ),
       );
@@ -695,11 +707,7 @@ class CourseOpener {
     // State); ist sie abgehängt, gibt es nichts mehr zu öffnen.
     return () {
       if (!_context.mounted) return;
-      pushCourseDetail(
-        _context,
-        (c, r) => liveCourseDetail(c, r, _s, found, live, raw),
-        member: _member,
-      );
+      openCourseDetail(_context, _s, found, live, raw, member: _member);
     };
   }
 }
@@ -707,7 +715,7 @@ class CourseOpener {
 /// Kurse des Kontos [s], in denen die Lehrkraft [kuerzel] unterrichtet,
 /// mit Öffnen der Kursseite – für „Zum Kurs …“ in einer Unterhaltung
 /// (course_links.dart, Wunsch 09.12.26). Zuordnung über das Kürzel wie bei
-/// „Neueste Nachricht“ auf der Kursseite (liveCourseDetail, codes). Ohne
+/// „Neueste Nachricht“ auf der Kursseite (_liveCourseDetail, codes). Ohne
 /// Kürzel oder ohne „Mein Unterricht“: leer.
 List<(String, VoidCallback)> coursesOfTeacher(
   BuildContext context,
@@ -733,11 +741,7 @@ List<(String, VoidCallback)> coursesOfTeacher(
       if (course.teacherCodes.contains(kz))
         (
           course.title,
-          () => pushCourseDetail(
-            context,
-            (c, r) => liveCourseDetail(c, r, s, course, live, raw),
-            member: member,
-          ),
+          () => openCourseDetail(context, s, course, live, raw, member: member),
         ),
   ];
 }
