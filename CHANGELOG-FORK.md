@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9569** – Kursdateien ohne Absturz
+
+- Kursseite: Datei öffnen, teilen oder speichern stürzte ab, wenn die Liste „Unterricht“ darunter inzwischen neu aufgebaut wurde (z. B. nach einem Kontowechsel). Die Kursseite nutzt jetzt immer ihre eigene Route (Fehlerbericht 23).
+
 **4.1.0+9568** – Anmeldung bleibt frisch
 
 - Zurück in die App nach mehr als 2 Minuten: Die App prüft die Anmeldung und meldet sich bei Bedarf still neu an. Bisher merkte sie eine im Portal abgelaufene Sitzung erst, wenn ein Abruf scheiterte.
