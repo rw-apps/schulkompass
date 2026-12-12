@@ -1,7 +1,8 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
-**5.1 (9573)** – Übersetzungen vollständig
+**5.1 (9573)** – Übersetzungen vollständig, Erklärung der Tagesleiste
 
+- Heute: Ein (i) neben „Stundenplan“ erklärt die Farben der Tagesleiste, den Punkt und das Antippen der Abschnitte.
 - Restliche feste Texte übersetzt: „OK“, „Abbrechen“/„Öffnen“ beim Link-Fenster, Download-Fenster, „Technische Details“ bei Fehlern, Moodle-Fehlermeldung und die Beschreibung des Benachrichtigungskanals (vorher teils Englisch).
 - Ein Wächter-Test stellt sicher, dass alle Texte zentral in den Übersetzungsdateien stehen und Deutsch, Englisch und Türkisch vollständig sind (lib/fork/l10n/README.md).
 

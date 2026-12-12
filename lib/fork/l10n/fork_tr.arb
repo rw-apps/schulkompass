@@ -1198,5 +1198,13 @@
   "scanDiscardQuestion": "Sayfalar silinsin mi?",
   "scanDiscard": "Sil",
   "scanNoCamera": "Fotoğraf çekmek için kamera izni gerekli.",
-  "notifyChannelDescription": "Okul ve yemekle ilgili uygulama bildirimleri"
+  "notifyChannelDescription": "Okul ve yemekle ilgili uygulama bildirimleri",
+  "dayBarTitle": "Gün çubuğu",
+  "dayBarDone": "Bitti",
+  "dayBarNow": "Şu an devam ediyor",
+  "dayBarLater": "Henüz başlamadı",
+  "dayBarChange": "Vekil öğretmen veya sınıf değişikliği",
+  "dayBarCancelled": "İptal",
+  "dayBarDot": "Bu ders aşağıda gösterilir",
+  "dayBarTap": "Dersi görmek için bir bölüme dokunun. Çubuk, yapılan ilk dersten son derse kadar uzanır."
 }

@@ -2664,5 +2664,13 @@
   "scanDiscardQuestion": "Seiten verwerfen?",
   "scanDiscard": "Verwerfen",
   "scanNoCamera": "Ohne Kamera-Erlaubnis geht Fotografieren nicht.",
-  "notifyChannelDescription": "Hinweise der App zu Schule und Essen"
+  "notifyChannelDescription": "Hinweise der App zu Schule und Essen",
+  "dayBarTitle": "Tagesleiste",
+  "dayBarDone": "Vorbei",
+  "dayBarNow": "Läuft gerade",
+  "dayBarLater": "Kommt noch",
+  "dayBarChange": "Vertretung oder Raumwechsel",
+  "dayBarCancelled": "Fällt aus",
+  "dayBarDot": "Diese Stunde steht darunter",
+  "dayBarTap": "Abschnitt antippen zeigt die Stunde. Die Leiste reicht von der ersten bis zur letzten Stunde, die stattfindet."
 }

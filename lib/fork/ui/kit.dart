@@ -105,6 +105,9 @@ abstract final class Sz {
   /// nennt (today_page.dart _DayBar).
   static const double barDot = 5;
 
+  /// Farbprobe in der Erklärung der Tagesleiste (showDayBarLegend).
+  static const double legendSwatch = 32;
+
   /// Symbol vor einem Hinweis an der Kinderkarte (Ausfall, Vertretung,
   /// Essen): etwas größer als [icon], weil der Hinweistext 16 statt 14 ist.
   static const double hintIcon = 20;

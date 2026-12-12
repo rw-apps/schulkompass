@@ -623,6 +623,8 @@ class KidCard extends StatelessWidget {
             text: t.timetableTitle,
             link: t.wholeDay,
             onTap: openDay,
+            // Farben und Antippen der Tagesleiste (Wunsch 12.12.26).
+            onInfo: () => showDayBarLegend(context),
           ),
           // Rahmen statt Fläche: gefüllt = Hinweis, umrandet = Plan. Die
           // ganze umrandete Fläche öffnet den Tag (alle Stunden, Pausen).
@@ -933,22 +935,43 @@ class _NextDayHead extends StatelessWidget {
 /// Überschrift „Hinweise“ bzw. „Stundenplan“ in der Karte; rechts optional
 /// ein Verweis („Ganzer Tag ›“).
 class _SectionHead extends StatelessWidget {
-  const _SectionHead({required this.text, this.link, this.onTap});
+  const _SectionHead({required this.text, this.link, this.onTap, this.onInfo});
 
   final String text;
   final String? link;
   final VoidCallback? onTap;
 
+  /// „i“ hinter dem Titel (wie SettingsRow.onInfo).
+  final VoidCallback? onInfo;
+
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final link = this.link;
+    final onInfo = this.onInfo;
     return Padding(
       padding: const EdgeInsets.only(bottom: Sp.s),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Expanded(child: Text(text, style: k.cardSection)),
+          Flexible(child: Text(text, style: k.cardSection)),
+          if (onInfo != null)
+            IconButton(
+              onPressed: onInfo,
+              tooltip: context.t.moreInfo,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: Sz.buttonTiny,
+                minHeight: Sz.buttonTiny,
+              ),
+              icon: Icon(
+                Icons.info_outline,
+                size: Sz.icon,
+                color: k.p.onNavSelected,
+              ),
+            ),
+          const Spacer(),
           if (link != null && onTap != null)
             InkWell(
               onTap: onTap,
@@ -966,6 +989,93 @@ class _SectionHead extends StatelessWidget {
     );
   }
 }
+
+/// Erklärung der Tagesleiste ([_DayBar]) als Blatt: Farben der Abschnitte,
+/// Punkt und Antippen. Ursache (Durchsicht 12.12.26): Die Farben und dass
+/// man Abschnitte antippen kann, standen nirgends; alle übrigen Anzeigen
+/// auf Heute tragen ihr Wort („Vertretung“, „fällt aus“). Die Farben kommen
+/// aus denselben Kit-Werten wie die Leiste (colorFor in [_DayBarState]).
+Future<void> showDayBarLegend(BuildContext context) =>
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: Kit.of(context).p.bg,
+      builder: (c) {
+        final k = Kit.of(c);
+        final t = c.t;
+        Widget swatch(Color color, {double fill = 0}) => SizedBox(
+          width: Sz.legendSwatch,
+          height: Sz.dayBar,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(Rad.bar),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: color),
+                if (fill > 0)
+                  FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: fill,
+                    child: ColoredBox(color: k.p.muted),
+                  ),
+              ],
+            ),
+          ),
+        );
+        Widget row(Widget lead, String text) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: Sp.xs),
+          child: Row(
+            children: [
+              SizedBox(
+                width: Sz.legendSwatch,
+                child: Center(child: lead),
+              ),
+              const SizedBox(width: Sp.m),
+              Expanded(child: Text(text, style: k.body)),
+            ],
+          ),
+        );
+        // Scrollbar: Das Blatt ist höchstens 9/16 des Bildschirms hoch –
+        // mit großer Schrift passten sieben Zeilen und Knopf sonst nicht.
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, Sp.l),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(t.dayBarTitle, style: k.sheetTitle),
+                const SizedBox(height: Sp.s),
+                row(swatch(k.p.faint), t.dayBarDone),
+                row(swatch(k.p.barNeutral, fill: 0.5), t.dayBarNow),
+                row(swatch(k.p.barNeutral), t.dayBarLater),
+                row(swatch(k.p.change.bar), t.dayBarChange),
+                row(swatch(k.p.cancel.bar), t.dayBarCancelled),
+                row(
+                  Container(
+                    width: Sz.barDot,
+                    height: Sz.barDot,
+                    decoration: BoxDecoration(
+                      color: k.p.ink,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  t.dayBarDot,
+                ),
+                const SizedBox(height: Sp.s),
+                Text(t.dayBarTap, style: k.meta),
+                const SizedBox(height: Sp.l),
+                FilledButton(
+                  onPressed: () => Navigator.of(c).pop(),
+                  child: Text(t.understood),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
 
 /// Hinweise eines Tages (Abnahme 30.10.26, Entwurf B „Zeilen nach Tag“):
 /// graue Fläche mit Kopf („HEUTE“, „MONTAG, 2. NOV.“) und Anzahl, darin

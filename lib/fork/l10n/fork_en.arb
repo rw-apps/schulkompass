@@ -1198,5 +1198,13 @@
   "scanDiscardQuestion": "Discard pages?",
   "scanDiscard": "Discard",
   "scanNoCamera": "Taking photos needs camera permission.",
-  "notifyChannelDescription": "App notices about school and meals"
+  "notifyChannelDescription": "App notices about school and meals",
+  "dayBarTitle": "Day bar",
+  "dayBarDone": "Over",
+  "dayBarNow": "Happening now",
+  "dayBarLater": "Still to come",
+  "dayBarChange": "Substitution or room change",
+  "dayBarCancelled": "Cancelled",
+  "dayBarDot": "This lesson is shown below",
+  "dayBarTap": "Tap a section to see the lesson. The bar runs from the first to the last lesson that takes place."
 }
