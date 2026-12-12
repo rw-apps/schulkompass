@@ -3,6 +3,8 @@
 **5.0 (9572)** – Eigene Versionsnummer
 
 - Schulkompass zählt jetzt eigene Versionen: 5.0, 5.1, 5.2 … Die Zahl in Klammern ist die Build-Nummer wie bisher. „Über die App“, Startbild und der Update-Hinweis zeigen „5.0 (9572)“.
+- Türkisch: einheitlich „Sie“ (siz) statt gemischter Anrede.
+- Übersetzungen korrigiert: E-Mails stehen unter „Nachrichten“ (en/tr), „Meldung abgelehnt“ (en), türkische Anführungszeichen.
 
 **4.1.0+9571** – Geräteumzug mit mehreren Konten
 
