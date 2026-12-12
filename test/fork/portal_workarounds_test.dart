@@ -559,4 +559,32 @@ void main() {
       expect(v.folders.single.name, 'Mathe');
     });
   });
+
+  group('Kursmappe (student_parser.dart, Prüfbefund 12.12.26)', () {
+    test('kaputte Historienzeile fehlt einzeln, der Rest bleibt', () async {
+      String row(String entry, String date, {bool files = false}) =>
+          '<tr${entry.isEmpty ? '' : ' data-entry="$entry"'}>'
+          '<td>$date</td>'
+          '<td><b>Thema $entry</b>'
+          '${files ? '<div class="alert alert-info"><a href="x?b=zip">z</a></div>' : ''}'
+          '</td><td>da</td></tr>';
+      final html =
+          '<div id="content"><h1>Mathematik</h1></div>'
+          '<div id="history"><table><tbody>'
+          '${row('e1', '\n6.10.2026\n3. Stunde\n')}'
+          // Ohne data-entry, nur Datum ohne Stunde, Anhang ohne .files.
+          '${row('', '7.10.2026')}'
+          '${row('e3', '8.10.2026', files: true)}'
+          '</tbody></table></div>';
+      final s = await _session((_) => _text(html));
+      final parser = LessonsStudentParser(_ctx(s.session));
+      addTearDown(parser.dispose);
+      final d = await parser.getDetailedCourseView(
+        'meinunterricht.php?a=sus_view&id=11',
+      );
+      expect(d.history.map((e) => e.entryID), ['e1', 'e3']);
+      expect(d.history.first.topicDate, DateTime(2026, 10, 6));
+      expect(d.history.last.schoolHours, '');
+    });
+  });
 }

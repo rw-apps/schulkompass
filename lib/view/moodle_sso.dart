@@ -89,9 +89,7 @@ Future<MoodleSsoResult> performMoodleSso({
   // Getting url out of a cookie for POST.
   await dio.get(location2);
   final cookies1 = await jar.loadForRequest(Uri.parse(location2));
-  final sphSessionPDataCookie = cookies1
-      .firstWhere((cookie) => cookie.name == "SPH-Sessionpdata")
-      .value;
+  final sphSessionPDataCookie = _cookie(cookies1, "SPH-Sessionpdata").value;
   final url = jsonDecode(Uri.decodeFull(sphSessionPDataCookie))["_url"];
 
   // login.schulportal.hessen.de/saml/singleSignOn?SAMLRequest=..
@@ -107,25 +105,25 @@ Future<MoodleSsoResult> performMoodleSso({
       "url": url,
     },
   );
-  final location3 = _portalHop(response3.headers.value("location"));
+  // Nach dem Passwort: Ohne gültige Weiterleitung ist meist das Passwort
+  // abgelehnt worden (Prüfbefund 12.12.26: vorher „Unerwartetes
+  // Weiterleitungsziel“).
+  final location3 = _portalHop(
+    response3.headers.value("location"),
+    afterPassword: true,
+  );
 
   // llngproxy01.schulportal.hessen.de/saml/proxySingleSignOnArtifact...
   final response4 = await dio.get(location3);
   final cookies2 = await jar.loadForRequest(Uri.parse(location3));
-  final moProd01Cookie = cookies2.firstWhere(
-    (cookie) => cookie.name == "mo-prod01",
-  );
+  final moProd01Cookie = _cookie(cookies2, "mo-prod01");
   final location4 = _portalHop(response4.headers.value("location"));
 
   // mo{SCHOOLID}.schulportal.hessen.de/login/index.php
   await dio.get(location4);
   final cookies3 = await jar.loadForRequest(Uri.parse(location4));
-  final moodleId1Cookie = cookies3.firstWhere(
-    (cookie) => cookie.name == "MOODLEID1_",
-  );
-  final moodleSessionCookie = cookies3.firstWhere(
-    (cookie) => cookie.name == "MoodleSession",
-  );
+  final moodleId1Cookie = _cookie(cookies3, "MOODLEID1_");
+  final moodleSessionCookie = _cookie(cookies3, "MoodleSession");
 
   jar.deleteAll();
 
@@ -145,10 +143,33 @@ Future<MoodleSsoResult> performMoodleSso({
 /// das zweite Ziel (location2); ohne Prüfung ginge es an jede Adresse, die
 /// eine Antwort vorgibt. Grenze: Wirft bei fremdem Ziel – Moodle öffnet
 /// dann nicht, die Anmeldung am Portal bleibt unberührt.
-String _portalHop(String? location) {
+String _portalHop(String? location, {bool afterPassword = false}) {
   final u = location == null ? null : Uri.tryParse(location);
   if (u == null || u.scheme != 'https' || !isSchulportalDomain(u)) {
-    throw StateError('Unerwartetes Weiterleitungsziel in der Moodle-Anmeldung');
+    throw MoodleSsoException(
+      afterPassword
+          ? 'Anmeldung bei Moodle abgelehnt – stimmt das Passwort noch?'
+          : 'Anmeldung bei Moodle fehlgeschlagen. Bitte später erneut versuchen.',
+    );
   }
   return location!;
+}
+
+/// Verständliche Meldung statt „Bad state: No element“ (Prüfbefund
+/// 12.12.26: firstWhere ohne orElse, wenn das Portal ein Cookie nicht
+/// setzt). Der Text erscheint auf der Moodle-Seite (moodle.dart loginError).
+class MoodleSsoException implements Exception {
+  const MoodleSsoException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+dio_core.Cookie _cookie(List<dio_core.Cookie> cookies, String name) {
+  for (final c in cookies) {
+    if (c.name == name) return c;
+  }
+  throw const MoodleSsoException(
+    'Anmeldung bei Moodle fehlgeschlagen. Bitte später erneut versuchen.',
+  );
 }

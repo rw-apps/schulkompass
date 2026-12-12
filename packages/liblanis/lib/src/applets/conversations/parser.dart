@@ -72,9 +72,19 @@ class ConversationsParser extends AppletParser<List<OverviewEntry>> {
 
     final dynamic json = jsonDecode(decryptedConversations);
 
+    // Fork (Prüfbefund 12.12.26): zeilenweise – eine unlesbare Zeile
+    // fehlt, statt die ganze Übersicht scheitern zu lassen (wie der
+    // Kalender, calendar/parser.dart). Kein Listen-JSON bleibt ein Fehler.
+    if (json is! List) {
+      throw const FormatException('nachrichten.php: keine Liste');
+    }
     List<OverviewEntry> entries = [];
     for (final entry in json) {
-      entries.add(OverviewEntry.fromJson(entry));
+      try {
+        entries.add(OverviewEntry.fromJson(entry as Map<String, dynamic>));
+      } catch (_) {
+        continue;
+      }
     }
 
     filter.entries = entries;
@@ -198,34 +208,46 @@ class ConversationsParser extends AppletParser<List<OverviewEntry>> {
         decryptedConversations,
       );
 
-      final UnparsedMessage parent = UnparsedMessage(
-        id: conversation['Uniquid'],
-        date: unescape.convert(conversation['Datum']),
+      // Fork (Prüfbefund 12.12.26): tolerant lesen – ein fehlender Inhalt
+      // („Inhalt“: null) oder Zahlen als Text kippten die ganze
+      // Unterhaltung. Unlesbare Antworten fehlen einzeln.
+      String str(Object? v) => v == null ? '' : '$v';
+      int count(Object? v) => int.tryParse(str(v)) ?? 0;
+      bool own(Object? v) => v == true || str(v) == '1' || str(v) == 'true';
+      UnparsedMessage message(Map m) => UnparsedMessage(
+        id: str(m['Uniquid']),
+        date: unescape.convert(str(m['Datum'])),
         author: authorNameHook(
-          unescape.convert(fixUsername(conversation['username'])),
+          unescape.convert(fixUsername(str(m['username']))),
         ),
-        own: conversation['own'],
-        content: unescape.convert(conversation['Inhalt']),
+        own: own(m['own']),
+        content: unescape.convert(str(m['Inhalt'])),
       );
+      final replyMaps = [
+        for (final r
+            in (conversation['reply'] is List
+                ? conversation['reply'] as List
+                : const []))
+          if (r is Map) r,
+      ];
+
+      final UnparsedMessage parent = message(conversation);
 
       final List<UnparsedMessage> replies = [];
-      for (dynamic reply in conversation['reply']) {
-        replies.add(
-          UnparsedMessage(
-            id: reply['Uniquid'],
-            date: unescape.convert(reply['Datum']),
-            author: authorNameHook(
-              unescape.convert(fixUsername(reply['username'])),
-            ),
-            own: reply['own'],
-            content: unescape.convert(reply['Inhalt']),
-          ),
-        );
+      for (final reply in replyMaps) {
+        try {
+          replies.add(message(reply));
+        } catch (_) {
+          continue;
+        }
       }
 
-      int countStudents = conversation['statistik']['teilnehmer'];
-      int countTeachers = conversation['statistik']['betreuer'];
-      int countParents = conversation['statistik']['eltern'];
+      final statistik = conversation['statistik'] is Map
+          ? conversation['statistik'] as Map
+          : const {};
+      int countStudents = count(statistik['teilnehmer']);
+      int countTeachers = count(statistik['betreuer']);
+      int countParents = count(statistik['eltern']);
       if (conversation['SenderArt'] == 'Teilnehmer') {
         countStudents++;
       } else if (conversation['SenderArt'] == 'Betreuer') {
@@ -236,25 +258,25 @@ class ConversationsParser extends AppletParser<List<OverviewEntry>> {
 
       final Set<KnownParticipant> knownParticipants = {
         KnownParticipant(
-          name: unescape.convert(fixUsername(conversation['username'])),
-          type: PersonType.fromJson(conversation['SenderArt']),
+          name: unescape.convert(fixUsername(str(conversation['username']))),
+          type: PersonType.fromJson(str(conversation['SenderArt'])),
         ),
       };
 
-      for (Map reply in conversation['reply']) {
+      for (final reply in replyMaps) {
         knownParticipants.add(
           KnownParticipant(
-            name: unescape.convert(fixUsername(reply['username'])),
-            type: PersonType.fromJson(reply['SenderArt']),
+            name: unescape.convert(fixUsername(str(reply['username']))),
+            type: PersonType.fromJson(str(reply['SenderArt'])),
           ),
         );
       }
 
       if (conversation['empf'] is List) {
-        for (String receiver in conversation['empf']) {
-          final String name = parse(
-            receiver,
-          ).querySelector('span')!.text.substring(1);
+        for (final receiver in conversation['empf'] as List) {
+          final span = parse(str(receiver)).querySelector('span');
+          if (span == null || span.text.isEmpty) continue;
+          final String name = span.text.substring(1);
           knownParticipants.add(
             KnownParticipant(
               name: unescape.convert(name),

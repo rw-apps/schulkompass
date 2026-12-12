@@ -169,20 +169,21 @@ class OverviewEntry {
     required this.hidden,
   });
 
+  /// Fork (Prüfbefund 12.12.26): tolerant gelesen – Zahlen als Text
+  /// („unread“: "1") oder Text als Zahl kippen nicht die ganze Übersicht.
   OverviewEntry.fromJson(Map<String, dynamic> json)
-    : id = (json['Uniquid'] ?? '') as String,
-      title = unescape.convert((json['Betreff'] ?? '') as String),
-      shortName = unescape.convert((json['kuerzel'] ?? '') as String),
+    : id = _str(json['Uniquid']),
+      title = unescape.convert(_str(json['Betreff'])),
+      shortName = unescape.convert(_str(json['kuerzel'])),
       fullName = unescape.convert(
-        getUsernameInsideHTML
-                .firstMatch((json['SenderName'] ?? '') as String)
-                ?.group(1) ??
+        getUsernameInsideHTML.firstMatch(_str(json['SenderName']))?.group(1) ??
             '',
       ),
-      date = (json['Datum'] ?? '') as String,
-      unread =
-          (json['unread'] as int?) != null && (json['unread'] as int?) == 1,
-      hidden = (json['Papierkorb'] ?? '') as String == 'ja';
+      date = _str(json['Datum']),
+      unread = '${json['unread'] ?? ''}' == '1',
+      hidden = _str(json['Papierkorb']) == 'ja';
+
+  static String _str(Object? v) => v == null ? '' : '$v';
 
   OverviewEntry copyWith({
     String? id,

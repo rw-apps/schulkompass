@@ -213,128 +213,142 @@ class LessonsStudentParser extends AppletParser<Lessons> {
         "table>tbody>tr",
       );
 
-      historyTableRows?.forEach((tableRow) {
-        tableRow.children[2]
-                .querySelector("div.hidden.hidden_encoded")
-                ?.innerHtml =
-            "";
+      // Fork (Prüfbefund 12.12.26): jede Zeile für sich – ein Eintrag ohne
+      // Stundenangabe, ohne `.files` oder ohne data-entry fehlt einzeln,
+      // statt die ganze Kursseite scheitern zu lassen.
+      for (final tableRow in historyTableRows ?? const <Element>[]) {
+        try {
+          if (tableRow.children.length < 3) continue;
+          final entryId = tableRow.attributes["data-entry"];
+          if (entryId == null) continue;
+          tableRow.children[2]
+                  .querySelector("div.hidden.hidden_encoded")
+                  ?.innerHtml =
+              "";
 
-        String? description = tableRow.children[1]
-            .querySelector("span.markup i.far.fa-comment-alt:first-child")
-            ?.parent
-            ?.text
-            .trim();
+          String? description = tableRow.children[1]
+              .querySelector("span.markup i.far.fa-comment-alt:first-child")
+              ?.parent
+              ?.text
+              .trim();
 
-        String? homework = tableRow.children[1]
-            .querySelector("span.homework + br + span.markup")
-            ?.text
-            .trim();
-        bool homeworkDone = tableRow
-            .querySelectorAll("span.done.hidden")
-            .isEmpty;
+          String? homework = tableRow.children[1]
+              .querySelector("span.homework + br + span.markup")
+              ?.text
+              .trim();
+          bool homeworkDone = tableRow
+              .querySelectorAll("span.done.hidden")
+              .isEmpty;
 
-        List<FileInfo> files = [];
-        if (tableRow.children[1].querySelector("div.alert.alert-info") !=
-            null) {
-          String baseURL = "https://start.schulportal.hessen.de/";
-          baseURL += tableRow.children[1]
-              .querySelector("div.alert.alert-info>a")!
-              .attributes["href"]!;
-          baseURL = baseURL.replaceAll("&b=zip", "");
+          List<FileInfo> files = [];
+          if (tableRow.children[1].querySelector("div.alert.alert-info") !=
+              null) {
+            String baseURL = "https://start.schulportal.hessen.de/";
+            baseURL += tableRow.children[1]
+                .querySelector("div.alert.alert-info>a")!
+                .attributes["href"]!;
+            baseURL = baseURL.replaceAll("&b=zip", "");
 
-          for (var fileDiv
-              in tableRow.getElementsByClassName("files")[0].children) {
-            String? filename = fileDiv.attributes["data-file"];
-            files.add(
-              FileInfo(
-                name: filename,
-                size: fileDiv.querySelector("a>small")?.text,
-                url: Uri.parse("$baseURL&f=$filename"),
-              ),
-            );
-          }
-        }
-
-        List<LessonUpload> uploads = [];
-        final uploadGroups = tableRow.children[1].querySelectorAll(
-          "div.btn-group",
-        );
-        for (final uploadGroup in uploadGroups) {
-          final openUpload = uploadGroup.querySelector(".btn-warning");
-          final closedUpload = uploadGroup.querySelector(".btn-default");
-
-          const String baseURL = "https://start.schulportal.hessen.de/";
-
-          if (openUpload != null) {
-            uploads.add(
-              LessonUpload(
-                name: openUpload.nodes[2].text!.trim(),
-                status: "open",
-                url: Uri.parse(
-                  baseURL +
-                      uploadGroup
-                          .querySelector("ul.dropdown-menu li a")!
-                          .attributes["href"]!,
+            final fileBox = tableRow.getElementsByClassName("files");
+            for (var fileDiv
+                in fileBox.isEmpty ? const <Element>[] : fileBox[0].children) {
+              String? filename = fileDiv.attributes["data-file"];
+              files.add(
+                FileInfo(
+                  name: filename,
+                  size: fileDiv.querySelector("a>small")?.text,
+                  url: Uri.parse("$baseURL&f=$filename"),
                 ),
-                uploaded: openUpload.querySelector("span.badge")?.text,
-                date: openUpload
-                    .querySelector("small")
-                    ?.text
-                    .replaceAll("\n", "")
-                    .replaceAll(
-                      "                                                                ",
-                      "",
-                    )
-                    .replaceAll("bis ", "")
-                    .replaceAll("um", ""),
-              ),
-            );
-          } else if (closedUpload != null) {
-            uploads.add(
-              LessonUpload(
-                name: closedUpload.nodes[2].text!.trim(),
-                status: "closed",
-                url: Uri.parse(
-                  baseURL +
-                      uploadGroup
-                          .querySelector("ul.dropdown-menu li a")!
-                          .attributes["href"]!,
-                ),
-                uploaded: closedUpload.querySelector("span.badge")?.text,
-              ),
-            );
+              );
+            }
           }
-        }
 
-        List<String> dateInformation = tableRow.children[0].text
-            .split("\n")
-            .map((e) => e.trim())
-            .where((element) => element != "")
-            .toList();
+          List<LessonUpload> uploads = [];
+          final uploadGroups = tableRow.children[1].querySelectorAll(
+            "div.btn-group",
+          );
+          for (final uploadGroup in uploadGroups) {
+            final openUpload = uploadGroup.querySelector(".btn-warning");
+            final closedUpload = uploadGroup.querySelector(".btn-default");
 
-        history.add(
-          CurrentEntry(
-            entryID: tableRow.attributes["data-entry"]!,
-            topicTitle: tableRow.children[1].querySelector("td>b")?.text.trim(),
-            description: description,
-            presence: tableRow.children[2].text.trim() == 'nicht erfasst'
-                ? null
-                : tableRow.children[2].text.trim(),
-            topicDate: DateTime.parse(
-              dateInformation[0].split(".").reversed.join("-"),
+            const String baseURL = "https://start.schulportal.hessen.de/";
+
+            if (openUpload != null) {
+              uploads.add(
+                LessonUpload(
+                  name: openUpload.nodes[2].text!.trim(),
+                  status: "open",
+                  url: Uri.parse(
+                    baseURL +
+                        uploadGroup
+                            .querySelector("ul.dropdown-menu li a")!
+                            .attributes["href"]!,
+                  ),
+                  uploaded: openUpload.querySelector("span.badge")?.text,
+                  date: openUpload
+                      .querySelector("small")
+                      ?.text
+                      .replaceAll("\n", "")
+                      .replaceAll(
+                        "                                                                ",
+                        "",
+                      )
+                      .replaceAll("bis ", "")
+                      .replaceAll("um", ""),
+                ),
+              );
+            } else if (closedUpload != null) {
+              uploads.add(
+                LessonUpload(
+                  name: closedUpload.nodes[2].text!.trim(),
+                  status: "closed",
+                  url: Uri.parse(
+                    baseURL +
+                        uploadGroup
+                            .querySelector("ul.dropdown-menu li a")!
+                            .attributes["href"]!,
+                  ),
+                  uploaded: closedUpload.querySelector("span.badge")?.text,
+                ),
+              );
+            }
+          }
+
+          List<String> dateInformation = tableRow.children[0].text
+              .split("\n")
+              .map((e) => e.trim())
+              .where((element) => element != "")
+              .toList();
+
+          history.add(
+            CurrentEntry(
+              entryID: entryId,
+              topicTitle: tableRow.children[1]
+                  .querySelector("td>b")
+                  ?.text
+                  .trim(),
+              description: description,
+              presence: tableRow.children[2].text.trim() == 'nicht erfasst'
+                  ? null
+                  : tableRow.children[2].text.trim(),
+              topicDate: _germanDate(
+                dateInformation.isEmpty ? '' : dateInformation[0],
+              ),
+              schoolHours: dateInformation.length < 2
+                  ? ''
+                  : dateInformation[1].replaceAll("Stunde", "").trimRight(),
+              files: files,
+              uploads: uploads,
+              // Fork: Platzhalter („-“) ist keine Hausaufgabe.
+              homework: (homework != null && !Homework.isPlaceholder(homework))
+                  ? Homework(description: homework, homeWorkDone: homeworkDone)
+                  : null,
             ),
-            schoolHours: dateInformation[1]
-                .replaceAll("Stunde", "")
-                .trimRight(),
-            files: files,
-            uploads: uploads,
-            // Fork: Platzhalter („-“) ist keine Hausaufgabe.
-            homework: (homework != null && !Homework.isPlaceholder(homework))
-                ? Homework(description: homework, homeWorkDone: homeworkDone)
-                : null,
-          ),
-        );
-      });
+          );
+        } catch (_) {
+          continue;
+        }
+      }
 
       //anwesenheiten
       Element? presenceSection = document.getElementById("attendanceTable");
@@ -766,4 +780,11 @@ class LessonsStudentParser extends AppletParser<Lessons> {
       throw UnknownException();
     }
   }
+}
+
+/// Fork: „6.10.2026“ oder „06.10.2026“; null bei unlesbarem Datum.
+DateTime? _germanDate(String text) {
+  final m = RegExp(r'(\d{1,2})\.(\d{1,2})\.(\d{4})').firstMatch(text);
+  if (m == null) return null;
+  return DateTime(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
 }
