@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**4.1.0+9571** – Geräteumzug mit mehreren Konten
+
+- Geräteumzug, Sicherung und Datei-Import: Bekommen mehrere Konten eine neue Essensseite, fragt die App in einem Fenster mit Häkchen statt einmal je Konto. Seiten bekannter Caterer sind vorab angehakt, unbekannte nicht.
+- Kalender: Die Nachrichten der Schule werden nur noch einmal je Abruf ausgelesen, nicht bei jedem Neuaufbau.
+
 **4.1.0+9570** – Gründliche Prüfung: falsche Anzeigen und Abläufe
 
 - Neu: Nachrichten der Schule aus dem Vertretungsplan (z. B. „Unterrichtsschluss nach der 4. Stunde“) stehen auf „Heute“ bei den Hinweisen und im Kalender über den Stunden des Tages.
