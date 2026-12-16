@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.2 (9574)** – Lehrerkonten
+
+- Lehrerkonten: „Mein Unterricht“ wird nicht mehr mit der Schüleransicht gelesen. Vorher gab es bei jedem Abruf einen Fehler mit erneuter Anmeldung. „Unterricht“ zeigt für Lehrkräfte vorerst keine Kurse; eine eigene Lehreransicht folgt nach Abstimmung mit der Schule.
+
 **5.1 (9573)** – Übersetzungen vollständig, Erklärung der Tagesleiste
 
 - Heute: Ein (i) neben „Stundenplan“ erklärt die Farben der Tagesleiste, den Punkt und das Antippen der Abschnitte.
