@@ -41,6 +41,7 @@ import '../../portal_extras.dart';
 import '../../report_terms.dart' show noteLoadTerms;
 import '../../data/portal_rules.dart';
 import '../today/today_from_lanis.dart' show classFromCourses;
+import 'family.dart';
 
 /// Schlüssel der Gruppenwahl in den Einstellungen des Kontos (unter
 /// `stundenplan.php/…`, getrennt von den Lanis-Schlüsseln wie
@@ -1222,33 +1223,50 @@ class LiveGate extends StatelessWidget {
     final s = LiveData.of(context);
     if (s == null) return const Center(child: CircularProgressIndicator());
     if (!needsTimetable) return builder(context, s);
-    if (!s.offers('stundenplan.php')) {
+    // „Alle“ (kein Rahmen eines einzelnen Kontos, FamilyMember.around): Der
+    // Plan muss nicht vom aktiven Konto kommen. Ursache (Rückmeldung
+    // 16.12.26, Pixel): War ein Lehrerkonto aktiv, zeigte „Heute → Alle“
+    // nur „Stundenplan … gibt es für Lehrkräfte noch nicht“ statt der Karten
+    // der Kinder – geprüft wurde allein das aktive Konto. Jetzt prüft das
+    // Tor das erste Konto, das einen Plan anbietet; die Seite selbst lässt
+    // Konten ohne Plan weg (LiveTodayPage._kidOf, LiveCalendarPage).
+    // Grenze: Lädt dessen Plan noch oder scheitert er, zeigt das Tor das,
+    // auch wenn ein weiteres Konto schon einen Plan hätte.
+    final g =
+        FamilyMember.around(context) != null || s.offers('stundenplan.php')
+        ? s
+        : FamilyData.of(context)
+                  .map((m) => m.snapshot)
+                  .where((x) => x.offers('stundenplan.php'))
+                  .firstOrNull ??
+              s;
+    if (!g.offers('stundenplan.php')) {
       // Lehrkräfte: Die Schule bietet den Plan an, die App liest ihn nur noch
       // nicht (liblanis Applets.timetable nur Schüler; Nachprüfung 5.2).
       return LiveMessage(
-        text: s.session.accountTypeOrNull == AccountType.teacher
+        text: g.session.accountTypeOrNull == AccountType.teacher
             ? t.timetableTeacherNotYet
             : t.noTimetable,
         style: k.meta,
       );
     }
-    if (s.timetable.content == null) {
-      if (s.timetable.failed) {
+    if (g.timetable.content == null) {
+      if (g.timetable.failed) {
         return LiveMessage(
-          text: s.timetable.offline
+          text: g.timetable.offline
               ? t.offlineNothingSaved
-              : withReason(t, t.timetableFailed, s.timetable.error),
+              : withReason(t, t.timetableFailed, g.timetable.error),
           style: k.meta,
           action: Wrap(
             children: [
               ?pageReportButton(
                 context,
-                session: s.session,
+                session: g.session,
                 phpUrl: 'stundenplan.php',
-                error: s.timetable.error,
+                error: g.timetable.error,
               ),
               TextButton(
-                onPressed: s.refresh,
+                onPressed: g.refresh,
                 child: Text(t.retry, style: k.link),
               ),
             ],

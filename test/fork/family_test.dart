@@ -16,7 +16,14 @@ ConnectionChecker _checker() {
 }
 
 /// Erfundenes Konto ohne Portal (nur Name und Schule).
-LiveSnapshot _snap(int id, String first, String school) {
+LiveSnapshot _snap(
+  int id,
+  String first,
+  String school, {
+  AccountType type = AccountType.student,
+  Set<String> supported = const {},
+  Feed<TimeTable> timetable = const Feed(),
+}) {
   final session = LanisSession(
     account: ClearTextAccount(
       localId: id,
@@ -24,15 +31,15 @@ LiveSnapshot _snap(int id, String first, String school) {
       username: 'u$id',
       password: '',
       schoolName: school,
-      accountType: AccountType.student,
+      accountType: type,
     ),
     config: const LanisConfig(),
     connectionChecker: _checker(),
   )..userData = {'vorname': first};
   return LiveSnapshot(
     session: session,
-    supported: const {},
-    timetable: const Feed(),
+    supported: supported,
+    timetable: timetable,
     lessons: const Feed(),
     substitutions: const Feed(),
     calendar: const Feed(),
@@ -113,6 +120,59 @@ void main() {
     _disposeCheckers();
     await t.pump(const Duration(seconds: 1));
   });
+
+  testWidgets(
+    'Alle mit Lehrkraft als aktivem Konto: Plan der Kinder (16.12.26)',
+    (t) async {
+      final teacher = _snap(1, 'Lea', 'Schule A', type: AccountType.teacher);
+      final kid = _snap(
+        2,
+        'Ben',
+        'Schule B',
+        supported: const {'stundenplan.php'},
+        timetable: Feed(content: TimeTable()),
+      );
+      final members = [
+        FamilyMember(accountId: 1, snapshot: teacher, colorIndex: 0),
+        FamilyMember(accountId: 2, snapshot: kid, colorIndex: 1),
+      ];
+      Widget gate() => LiveGate(builder: (_, _) => const Text('Plan'));
+      Future<void> show(Widget body) => t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: ForkL10n.localizationsDelegates,
+          supportedLocales: ForkL10n.supportedLocales,
+          locale: const Locale('de'),
+          home: Scaffold(
+            body: LiveData(
+              snapshot: teacher,
+              child: FamilyData(members: members, child: body),
+            ),
+          ),
+        ),
+      );
+      // „Alle“: kein Rahmen eines Kontos – der Plan des Kindes reicht.
+      await show(gate());
+      expect(find.text('Plan'), findsOneWidget);
+      // Lehrkraft gewählt: der Hinweis.
+      await show(members.first.scope(gate()));
+      expect(find.textContaining('für Lehrkräfte'), findsOneWidget);
+      // Nur die Lehrkraft auf dem Gerät: der Hinweis auch ohne Rahmen.
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: ForkL10n.localizationsDelegates,
+          supportedLocales: ForkL10n.supportedLocales,
+          locale: const Locale('de'),
+          home: Scaffold(
+            body: LiveData(snapshot: teacher, child: gate()),
+          ),
+        ),
+      );
+      expect(find.textContaining('für Lehrkräfte'), findsOneWidget);
+      expect(t.takeException(), isNull);
+      _disposeCheckers();
+      await t.pump(const Duration(seconds: 1));
+    },
+  );
 
   test('Name: Vorname, sonst Schule', () {
     expect(kidLabel(_snap(1, 'Anna', 'Schule A')), 'Anna');

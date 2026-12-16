@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.3 (9575)** – „Alle“ mit Lehrerkonto
+
+- Ist ein Lehrerkonto das aktive Konto, zeigen „Heute → Alle“ und der Kalender wieder die Pläne der Kinder. Vorher stand dort nur der Hinweis für Lehrkräfte.
+
 **5.2 (9574)** – Lehrerkonten
 
 - Lehrerkonten: „Mein Unterricht“ und der Vertretungsplan werden nicht mehr mit der Schüleransicht gelesen. Vorher gab es bei jedem Abruf einen Fehler mit erneuter Anmeldung; der Vertretungsplan der ganzen Schule wäre einzeln gemeldet worden.
