@@ -242,6 +242,7 @@ void main() {
       now: DateTime(2026, 12, 16),
     );
     expect(r.text, contains('=== timetableTeacher: übersprungen ==='));
+    expect(r.text, contains('=== substitutionsTeacher: übersprungen ==='));
     expect(r.text, isNot(contains('=== timetableTeacher#')));
   });
 

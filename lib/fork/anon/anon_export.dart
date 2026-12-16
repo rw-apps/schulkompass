@@ -163,6 +163,13 @@ Future<AnonExport> runAnonExport({
       ..writeln('Keine Links zum eigenen Plan in stundenplan.php gefunden.')
       ..writeln();
   }
+  if (presets.any((p) => p.id == DebugExportPresetId.substitutionsTeacher) &&
+      !sections.any((x) => x.$1.startsWith('substitutionsTeacher'))) {
+    body
+      ..writeln('=== substitutionsTeacher: übersprungen ===')
+      ..writeln('Keine Vertretungsseiten in „Mein Unterricht“ verlinkt.')
+      ..writeln();
+  }
   for (final (i, (name, request)) in sections.indexed) {
     onProgress?.call(i, sections.length);
     body.writeln('=== $name: ${request.method} ${_shortUrl(a, request)} ===');

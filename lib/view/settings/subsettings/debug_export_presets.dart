@@ -133,7 +133,8 @@ class DebugExportPresetContext {
 /// abgerufen.
 List<(String, String)> parseTeacherTimetableLinks(String html) {
   // Ende des Werts von `a=`: `&amp;` oder Linkende, damit z. B. ein
-  // späteres `a=freeRoomBuchen` nicht als `a=freeRoom` gilt.
+  // späteres `a=freeRoomBuchen` nicht als `a=freeRoom` gilt. Ein zweites
+  // `a=` im Rest ist ausgeschlossen (PHP nähme den letzten Wert).
   List<String> all(String pattern) => [
     for (final m in RegExp(
       'href="(stundenplan\\.php\\?$pattern)"',
@@ -141,13 +142,13 @@ List<(String, String)> parseTeacherTimetableLinks(String html) {
       m.group(1)!.replaceAll('&amp;', '&'),
   ];
 
-  final own = all('a=detail&amp;e=1&amp;t=[^"&]+(?:&amp;[^"]*)?');
+  final own = all('a=detail&amp;e=1&amp;t=[^"&]+(?:&amp;(?![^"]*a=)[^"]*)?');
   final ownCodes = {
     for (final l in own) RegExp(r'[?&]t=([^&]*)').firstMatch(l)!.group(1),
   };
   final breaks = all('a=detail_pause&amp;e=1(?:&amp;date=[^"&]*)?');
   final free = [
-    ...all('a=freeRoom&amp;e=1(?:&amp;[^"]*)?'),
+    ...all('a=freeRoom&amp;e=1(?:&amp;(?![^"]*a=)[^"]*)?'),
     ...all('a=freeRoom'),
   ];
   return [

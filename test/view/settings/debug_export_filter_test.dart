@@ -163,7 +163,8 @@ void main() {
     // Ähnlich benannte Seiten zählen nicht.
     const similar =
         '<a href="stundenplan.php?a=freeRoomBuchen&amp;e=1">'
-        '<a href="stundenplan.php?a=detail_pause&amp;e=1&amp;p=Hof">';
+        '<a href="stundenplan.php?a=detail_pause&amp;e=1&amp;p=Hof">'
+        '<a href="stundenplan.php?a=freeRoom&amp;e=1&amp;a=buchen">';
     expect(parseTeacherTimetableLinks(similar), isEmpty);
   });
 
