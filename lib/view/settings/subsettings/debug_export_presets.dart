@@ -28,6 +28,9 @@ enum DebugExportPresetId {
   lessonsCourseDetail,
   timetableKids,
   lessonsTeacher,
+  timetableTeacher,
+  myDay,
+  substitutionsTeacher,
   dataStorage,
   dataStorageFolders,
   studyGroups,
@@ -103,6 +106,40 @@ class DebugExportPresetContext {
   /// Fork: Antwort von dateispeicher.php (Startordner), Quelle der Ordner für
   /// [parseDataStorageFolders].
   String? dataStorageHtml;
+
+  /// Fork: Antwort von stundenplan.php (gesetzt im Runner nach dem Preset
+  /// timetable), Quelle der Links für [parseTeacherTimetableLinks].
+  String? timetableHtml;
+}
+
+/// Fork: Lesende Unterseiten der Stundenplan-Übersicht einer Lehrkraft, in
+/// der Form (Abschnittsname, Link).
+///
+/// Ursache (Lehrer-Testkonto, anonymer Export 16.12.26): `stundenplan.php`
+/// ist für Lehrkräfte nur eine Übersicht. Den eigenen Plan, die Aufsichten
+/// und die freien Räume gibt es nur über Links darin; der eigene Plan trägt
+/// das eigene Kürzel (`t=`), das die App sonst nicht kennt.
+/// Beleg: Im Menü steht der eigene Plan als `a=detail&e=1&t=…`, die Liste
+/// aller Lehrkräfte dagegen als `e=1&a=detail&t=…` – daran wird er erkannt.
+/// Grenze: Ändert das Portal die Reihenfolge der Parameter, fehlt der
+/// eigene Plan (Abschnitt entfällt, kein falscher Plan). Pläne anderer
+/// Lehrkräfte, Klassen und Räume werden bewusst nicht abgerufen.
+List<(String, String)> parseTeacherTimetableLinks(String html) {
+  String? first(String pattern) {
+    final m = RegExp(
+      'href="(stundenplan\\.php\\?$pattern[^"]*)"',
+    ).firstMatch(html);
+    return m?.group(1)!.replaceAll('&amp;', '&');
+  }
+
+  final own = first('a=detail&amp;e=1&amp;t=');
+  final breaks = first('a=detail_pause&amp;e=1(?!&amp;p=)');
+  final free = first('a=freeRoom&amp;e=1') ?? first('a=freeRoom');
+  return [
+    if (own != null) ('eigenerPlan', own),
+    if (breaks != null) ('aufsichten', breaks),
+    if (free != null) ('freieRaeume', free),
+  ];
 }
 
 /// Fork: bis zu [max] Ordnernummern aus dem Startordner des Dateispeichers
@@ -497,6 +534,56 @@ final debugExportPresets = <DebugExportPreset>[
       DebugExportSection(
         name: '${DebugExportPresetId.profile.name}Autologins',
         request: _get('benutzerverwaltung.php?a=userAutologins'),
+      ),
+    ],
+  ),
+  // Fork (Lehrer-Testkonto 16.12.26): Seiten für einen späteren Lehrer-
+  // Stundenplan, nur GET. Braucht timetable davor (Links, s.
+  // [parseTeacherTimetableLinks]); ohne dessen Antwort keine Abschnitte.
+  DebugExportPreset(
+    id: DebugExportPresetId.timetableTeacher,
+    modulePhp: 'stundenplan.php',
+    label: (l) => l.debugExportPresetTimetableTeacher,
+    buildSections: (ctx) => [
+      for (final (name, link) in parseTeacherTimetableLinks(
+        ctx.timetableHtml ?? '',
+      ))
+        DebugExportSection(
+          name: '${DebugExportPresetId.timetableTeacher.name}#$name',
+          request: _get(link),
+        ),
+    ],
+  ),
+  // Fork (Lehrer-Testkonto 16.12.26): Modul „Mein Tag“, nur GET. Ursache:
+  // steht in der App-Liste der Lehrkraft, Aufbau unbekannt. Grenze: Stand
+  // beim Abruf.
+  DebugExportPreset(
+    id: DebugExportPresetId.myDay,
+    modulePhp: 'meintag.php',
+    label: (l) => l.debugExportPresetMyDay,
+    buildSections: (_) =>
+        _single(DebugExportPresetId.myDay, _get('meintag.php')),
+  ),
+  // Fork (Lehrer-Testkonto 16.12.26): Vertretungen der Lehrkraft in „Mein
+  // Unterricht“ (Anfragen, eigene Anfragen, Verlauf; Übernahmen), nur GET.
+  // Ursache: Der Vertretungsplan zeigt Lehrkräften die ganze Schule; die
+  // eigenen Vertretungen stehen nur hier. Beleg: Links
+  // `a=vertretung_lul_start#history` und `a=vertretung_lul_takeovers` in der
+  // Lehrer-Übersicht. Grenze: Das Formular zum Anfordern
+  // (`vertretung_lul_anforderung`) wird nicht abgerufen, Links in den Seiten
+  // werden nicht verfolgt – dort stehen auch ändernde Aktionen.
+  DebugExportPreset(
+    id: DebugExportPresetId.substitutionsTeacher,
+    modulePhp: 'meinunterricht.php',
+    label: (l) => l.debugExportPresetSubstitutionsTeacher,
+    buildSections: (_) => [
+      DebugExportSection(
+        name: '${DebugExportPresetId.substitutionsTeacher.name}#start',
+        request: _get('meinunterricht.php?a=vertretung_lul_start'),
+      ),
+      DebugExportSection(
+        name: '${DebugExportPresetId.substitutionsTeacher.name}#uebernahmen',
+        request: _get('meinunterricht.php?a=vertretung_lul_takeovers'),
       ),
     ],
   ),

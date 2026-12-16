@@ -34,6 +34,8 @@ void main() {
           DebugExportPresetId.elections,
           // Keine Oberstufe an Schule A.
           DebugExportPresetId.courseChoice,
+          // „Mein Tag“ gibt es nur für Lehrkräfte (Elternkonto).
+          DebugExportPresetId.myDay,
         ]),
       );
       expect(
@@ -107,5 +109,39 @@ void main() {
     );
     expect(ids.last, DebugExportPresetId.timetableKids);
     expect(parsePupilIds('<div data-pupil-id="9"></div>'), isEmpty);
+  });
+
+  test('Lehrer-Stundenplan: eigener Plan, Aufsichten, freie Räume', () {
+    // Muster wie im anonymen Lehrer-Export 16.12.26 (Kürzel erfunden).
+    const html =
+        '<a href="stundenplan.php?e=1&amp;a=detail&amp;t=Wyv&amp;date=2026-12-14">'
+        '<a href="stundenplan.php?a=detail&amp;e=1&amp;t=Zqx&amp;date=2026-12-14">'
+        '<a href="stundenplan.php?e=1&amp;a=detail_pause&amp;p=Hof&amp;date=2026-12-14">'
+        '<a href="stundenplan.php?a=detail_pause&amp;e=1&amp;date=2026-12-14">'
+        '<a href="stundenplan.php?a=freeRoom">'
+        '<a href="stundenplan.php?a=freeRoom&amp;e=1&amp;date=2026-12-14">';
+    expect(parseTeacherTimetableLinks(html), [
+      ('eigenerPlan', 'stundenplan.php?a=detail&e=1&t=Zqx&date=2026-12-14'),
+      ('aufsichten', 'stundenplan.php?a=detail_pause&e=1&date=2026-12-14'),
+      ('freieRaeume', 'stundenplan.php?a=freeRoom&e=1&date=2026-12-14'),
+    ]);
+    // Schüler-Plan (keine Übersicht): nichts.
+    expect(parseTeacherTimetableLinks('<table></table>'), isEmpty);
+    final p = debugExportPresets.firstWhere(
+      (p) => p.id == DebugExportPresetId.timetableTeacher,
+    );
+    expect(p.buildSections(DebugExportPresetContext()), isEmpty);
+    expect(
+      p.buildSections(DebugExportPresetContext()..timetableHtml = html),
+      hasLength(3),
+    );
+  });
+
+  test('Lehrer-Seiten laufen nach dem Stundenplan', () {
+    final ids = debugExportPresets.map((p) => p.id).toList();
+    expect(
+      ids.indexOf(DebugExportPresetId.timetable),
+      lessThan(ids.indexOf(DebugExportPresetId.timetableTeacher)),
+    );
   });
 }

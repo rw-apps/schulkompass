@@ -42,6 +42,17 @@ class _FakePortal implements HttpClientAdapter {
             ' PIN 7342</td></tr></table></body></html>',
         'text/html',
       ),
+      // Lehrer-Übersicht wie im anonymen Export 16.12.26 (Kürzel erfunden).
+      '/stundenplan.php' when o.uri.query.isEmpty => (
+        '<html><body><ul>'
+            '<li><a href="stundenplan.php?a=detail&amp;e=1&amp;t=Zqx&amp;date=2026-12-14">Mein Plan</a></li>'
+            '<li><a href="stundenplan.php?a=detail_pause&amp;e=1&amp;date=2026-12-14">Aufsichten</a></li>'
+            '<li><a href="stundenplan.php?a=freeRoom&amp;e=1&amp;date=2026-12-14">Freie Räume</a></li>'
+            '</ul><a href="stundenplan.php?e=1&amp;a=detail&amp;t=Wyv&amp;date=2026-12-14">Herr Sommer</a>'
+            '<a href="stundenplan.php?e=1&amp;a=detail_pause&amp;p=Hof&amp;date=2026-12-14">Hof</a>'
+            '</body></html>',
+        'text/html',
+      ),
       '/wahl.php' => (
         '<html><body><form><input type="radio" name="w" value="1" checked>'
             '<select><option selected>Ja</option></select></form>'
@@ -132,10 +143,24 @@ void main() {
     expect(r.text, contains('Konto: Lehrkraft'));
     expect(r.text, contains('<th>Vertreter</th>'));
     expect(r.text, contains('=== substitutionsAjax@27.10.2026'));
-    // Lehrkraft: Übersicht ja, Schülerkursseiten und Nachrichten nein.
+    // Lehrkraft: Übersicht und eigene Vertretungen ja, Schülerkursseiten,
+    // Anforderungsformular und Nachrichten nein.
     expect(portal.calls.where((c) => c.contains('meinunterricht.php')), [
       'GET /meinunterricht.php?jump=no',
+      'GET /meinunterricht.php?a=vertretung_lul_start',
+      'GET /meinunterricht.php?a=vertretung_lul_takeovers',
     ]);
+    // Eigener Plan, Aufsichten, freie Räume – keine fremden Pläne; die
+    // Übersicht nur einmal abgerufen.
+    expect(portal.calls.where((c) => c.contains('stundenplan.php')), [
+      'GET /stundenplan.php?',
+      'GET /stundenplan.php?a=detail&e=1&t=Zqx&date=2026-12-14',
+      'GET /stundenplan.php?a=detail_pause&e=1&date=2026-12-14',
+      'GET /stundenplan.php?a=freeRoom&e=1&date=2026-12-14',
+    ]);
+    expect(portal.calls, contains('GET /meintag.php?'));
+    expect(r.text, contains('=== timetableTeacher#eigenerPlan:'));
+    expect(r.text, isNot(contains('Zqx')));
     expect(portal.calls.any((c) => c.contains('nachrichten')), isFalse);
     // Vertretungsplan nur einmal abgerufen, obwohl zwei Abschnitte ihn
     // brauchen.
@@ -182,6 +207,33 @@ void main() {
       expect(r.text, isNot(contains('=== courseChoice'))); // nicht angeboten
     },
   );
+
+  test('Lehrer-Seiten nur im Lehrerkonto (16.12.26)', () {
+    const teacherOnly = [
+      DebugExportPresetId.timetableTeacher,
+      DebugExportPresetId.myDay,
+      DebugExportPresetId.substitutionsTeacher,
+    ];
+    for (final id in teacherOnly) {
+      expect(anonPresetsFor(AccountType.teacher), contains(id));
+      expect(anonPresetsFor(AccountType.student), isNot(contains(id)));
+      expect(anonPresetsFor(AccountType.parent), isNot(contains(id)));
+    }
+  });
+
+  test('Lehrkraft ohne Links im Stundenplan: vermerkt statt leer', () async {
+    final dio = Dio()..httpClientAdapter = _ParentPortal();
+    final r = await runAnonExport(
+      dio: dio,
+      type: AccountType.teacher,
+      schoolId: 9999,
+      travelMenu: const [],
+      version: '5.2.0+1',
+      now: DateTime(2026, 12, 16),
+    );
+    expect(r.text, contains('=== timetableTeacher: übersprungen ==='));
+    expect(r.text, isNot(contains('=== timetableTeacher#')));
+  });
 
   test('Schülerkonto: Kursseiten aus der Übersicht', () {
     expect(

@@ -537,6 +537,12 @@ Future<String> runDebugExportPresets({
         '(not selected, page unreadable or no data-pupil)',
       );
     }
+    if (sections.isEmpty && preset.id == DebugExportPresetId.timetableTeacher) {
+      report.log(
+        'SKIPPED ${preset.id.name}: no links from timetable '
+        '(not selected, page unreadable or no teacher overview)',
+      );
+    }
     for (final section in sections) {
       final body = await appendRequestSection(
         report: report,
@@ -552,6 +558,9 @@ Future<String> runDebugExportPresets({
       }
       if (preset.id == DebugExportPresetId.dataStorage) {
         ctx.dataStorageHtml = body;
+      }
+      if (preset.id == DebugExportPresetId.timetable) {
+        ctx.timetableHtml = body;
       }
     }
   }

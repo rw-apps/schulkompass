@@ -39,9 +39,15 @@ List<DebugExportPresetId> anonPresetsFor(AccountType? type) => [
   DebugExportPresetId.timetable,
   DebugExportPresetId.calendarMain,
   DebugExportPresetId.calendarEvents,
-  if (type == AccountType.teacher)
-    DebugExportPresetId.lessonsTeacher
-  else ...[
+  if (type == AccountType.teacher) ...[
+    DebugExportPresetId.lessonsTeacher,
+    // Lehrer-Testkonto 16.12.26: eigener Plan, Aufsichten, freie Räume,
+    // „Mein Tag“ und eigene Vertretungen – nur lesend, Grundlage für
+    // spätere Lehrer-Ansichten.
+    DebugExportPresetId.timetableTeacher,
+    DebugExportPresetId.myDay,
+    DebugExportPresetId.substitutionsTeacher,
+  ] else ...[
     DebugExportPresetId.lessonsStudent,
     DebugExportPresetId.lessonsCourseDetail,
   ],
@@ -118,6 +124,11 @@ Future<AnonExport> runAnonExport({
       if (p.id == DebugExportPresetId.lessonsStudent) {
         ctx.lessonsHtml = _asString((await get(s.name, s.request))?.data);
       }
+      // Lehrkraft: Links zum eigenen Plan (timetableTeacher, danach).
+      if (p.id == DebugExportPresetId.timetable &&
+          presets.any((x) => x.id == DebugExportPresetId.timetableTeacher)) {
+        ctx.timetableHtml = _asString((await get(s.name, s.request))?.data);
+      }
     }
   }
 
@@ -127,6 +138,13 @@ Future<AnonExport> runAnonExport({
     body
       ..writeln('=== timetableKids: übersprungen ===')
       ..writeln('Keine Kinder in „mein Unterricht“ gefunden (data-pupil).')
+      ..writeln();
+  }
+  if (presets.any((p) => p.id == DebugExportPresetId.timetableTeacher) &&
+      !sections.any((x) => x.$1.startsWith('timetableTeacher'))) {
+    body
+      ..writeln('=== timetableTeacher: übersprungen ===')
+      ..writeln('Keine Links zum eigenen Plan in stundenplan.php gefunden.')
       ..writeln();
   }
   for (final (i, (name, request)) in sections.indexed) {

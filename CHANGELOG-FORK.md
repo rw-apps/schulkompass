@@ -4,6 +4,7 @@
 
 - Lehrerkonten: „Mein Unterricht“ und der Vertretungsplan werden nicht mehr mit der Schüleransicht gelesen. Vorher gab es bei jedem Abruf einen Fehler mit erneuter Anmeldung; der Vertretungsplan der ganzen Schule wäre einzeln gemeldet worden.
 - Für Lehrkräfte stehen „Mein Unterricht“, Stundenplan und Vertretungsplan unter „Mehr“ und öffnen im Portal. „Unterricht“, „Heute“ und „Kalender“ sagen klar, dass es die Lehreransicht in der App noch nicht gibt.
+- Anonymer Export im Lehrerkonto: liest zusätzlich den eigenen Stundenplan, die Aufsichten, die freien Räume, „Mein Tag“ und die eigenen Vertretungen – nur lesend, als Grundlage für eine spätere Lehreransicht.
 
 **5.1 (9573)** – Übersetzungen vollständig, Erklärung der Tagesleiste
 
