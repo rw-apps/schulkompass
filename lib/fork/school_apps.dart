@@ -85,9 +85,18 @@ const knownModules = {
 /// Ohne die Module der App ([nativeModules]) und ohne Moodle (eigener
 /// Eintrag „Lernplattform“, offersMoodle).
 /// Grenze: Eine Rubrik ohne Namen landet unter [otherFolder].
+///
+/// [shown]: Module, die die App für dieses Konto wirklich zeigt (LiveSnapshot
+/// .supported). Nur sie fallen als [nativeModules] weg. Ursache
+/// (Nachprüfung 5.2, Lehrer-Testkonto): Für Lehrkräfte zeigt die App weder
+/// „Mein Unterricht“ noch den Stundenplan (parent_support.dart
+/// forkExcludedAccountTypes, liblanis nur Schüler) – ohne [shown] wären sie
+/// in der App gar nicht erreichbar. Ohne [shown] wie bisher alle
+/// [nativeModules] ausgeblendet.
 Map<String, List<SchoolApp>> schoolApps(
   List<dynamic> travelMenu, {
   String otherFolder = 'Sonstiges',
+  Set<String>? shown,
 }) {
   final out = <String, List<SchoolApp>>{};
   final seen = <String>{};
@@ -119,7 +128,10 @@ Map<String, List<SchoolApp>> schoolApps(
       link: link,
       folder: folders.isEmpty ? otherFolder : folders.first,
     );
-    if (nativeModules.contains(app.module) || !seen.add(link)) continue;
+    final native =
+        nativeModules.contains(app.module) &&
+        (shown == null || shown.contains(app.module));
+    if (native || !seen.add(link)) continue;
     (out[app.folder] ??= []).add(app);
   }
   return out;

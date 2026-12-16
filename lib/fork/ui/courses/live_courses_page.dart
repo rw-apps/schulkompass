@@ -54,6 +54,15 @@ class LiveCoursesPage extends ConsumerWidget {
       needsTimetable: false,
       builder: (context, s) {
         final t = context.t;
+        // Lehrkräfte: „Mein Unterricht“ ist gesperrt (parent_support.dart
+        // forkExcludedAccountTypes) – ein klarer Satz statt „Keine Kurse
+        // gefunden“ (Nachprüfung 5.2).
+        if (s.session.accountTypeOrNull == AccountType.teacher) {
+          return LiveMessage(
+            text: t.coursesTeacherNotYet,
+            style: Kit.of(context).meta,
+          );
+        }
         if (!s.offers('meinunterricht.php')) {
           return CoursesPage(items: const [], firstName: s.firstName);
         }

@@ -1223,7 +1223,14 @@ class LiveGate extends StatelessWidget {
     if (s == null) return const Center(child: CircularProgressIndicator());
     if (!needsTimetable) return builder(context, s);
     if (!s.offers('stundenplan.php')) {
-      return LiveMessage(text: t.noTimetable, style: k.meta);
+      // Lehrkräfte: Die Schule bietet den Plan an, die App liest ihn nur noch
+      // nicht (liblanis Applets.timetable nur Schüler; Nachprüfung 5.2).
+      return LiveMessage(
+        text: s.session.accountTypeOrNull == AccountType.teacher
+            ? t.timetableTeacherNotYet
+            : t.noTimetable,
+        style: k.meta,
+      );
     }
     if (s.timetable.content == null) {
       if (s.timetable.failed) {

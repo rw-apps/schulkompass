@@ -15,6 +15,20 @@ Map<String, Object> _e(String name, String link, List<String> folders) => {
 };
 
 void main() {
+  test('Module, die die App nicht zeigt, bleiben unter „Mehr“ (Lehrkraft)', () {
+    final menu = [
+      _e('Mein Unterricht', 'meinunterricht.php', ['Unterricht']),
+      _e('Kalender', 'kalender.php', ['Allgemein']),
+    ];
+    // Lehrkraft: Kalender zeigt die App, „Mein Unterricht“ nicht.
+    final teacher = schoolApps(menu, shown: {'kalender.php'});
+    expect(teacher.values.expand((x) => x).map((a) => a.module), [
+      'meinunterricht.php',
+    ]);
+    // Ohne Angabe wie bisher: alle Module der App ausgeblendet.
+    expect(schoolApps(menu), isEmpty);
+  });
+
   test('Rubriken wie im Portal, ohne Module der App, je Adresse einmal', () {
     final apps = schoolApps([
       _e('Kalender', 'kalender.php', ['Allgemein']),

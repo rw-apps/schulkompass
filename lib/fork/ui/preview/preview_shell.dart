@@ -404,6 +404,7 @@ class _PreviewShellState extends State<PreviewShell> {
       for (final MapEntry(key: folder, value: apps) in schoolApps(
         s.session.travelMenu,
         otherFolder: context.t.otherFolder,
+        shown: s.supported,
       ).entries)
         MoreSection(folder, schoolFolderIcon(folder), [
           for (final a in apps)

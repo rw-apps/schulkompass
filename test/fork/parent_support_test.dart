@@ -71,5 +71,14 @@ void main() {
       forkSupportsApplet(Applets.lessons, AccountType.parent, schoolA),
       isTrue,
     );
+    // Vertretungsplan: für Lehrkräfte der ganzen Schule (Export 16.12.26).
+    expect(
+      forkSupportsApplet(Applets.substitutions, AccountType.teacher, schoolA),
+      isFalse,
+    );
+    expect(
+      forkSupportsApplet(Applets.substitutions, AccountType.student, schoolA),
+      isTrue,
+    );
   });
 }

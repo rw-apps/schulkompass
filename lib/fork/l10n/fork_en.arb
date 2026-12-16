@@ -1207,5 +1207,7 @@
   "dayBarCancelled": "Cancelled",
   "dayBarDot": "The line below is about this lesson",
   "dayBarTap": "Tap a section to see the lesson. The bar runs from the first to the last lesson that takes place.",
-  "dayBarInfo": "Explain the day bar"
+  "dayBarInfo": "Explain the day bar",
+  "coursesTeacherNotYet": "“Mein Unterricht” isn’t available for teachers in the app yet. Under “More” it opens in the portal.",
+  "timetableTeacherNotYet": "Timetable and dates aren’t available for teachers in the app yet."
 }

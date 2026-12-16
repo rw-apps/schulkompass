@@ -91,6 +91,13 @@ Future<void> _run(
   if (session == null) return;
   bool offers(AppletMeta a) =>
       forkSupportsApplet(a, accountType, session.travelMenu);
+  // Lehrkräfte: keine Vertretungs-Benachrichtigungen. Ursache (anonymer
+  // Export Lehrer-Testkonto 16.12.26): vertretungsplan.php?a=my liefert
+  // Lehrkräften den Plan der ganzen Schule (329 Einträge an einem Tag) –
+  // die Lanis-Aufgabe unten hätte jeden einzeln gemeldet, Schalter ab Werk
+  // an. Grenze: Eine Auswahl der eigenen Einträge kommt mit der
+  // Lehreransicht (parent_support.dart forkExcludedAccountTypes).
+  if (accountType == AccountType.teacher) return;
   final timetableMeta = Applets.byPhpUrl('stundenplan.php');
   if (!offers(timetableMeta)) {
     // Ohne Stundenplan meldet die Lanis-Aufgabe Vertretungen einzeln – nur,

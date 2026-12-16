@@ -2,7 +2,8 @@
 
 **5.2 (9574)** – Lehrerkonten
 
-- Lehrerkonten: „Mein Unterricht“ wird nicht mehr mit der Schüleransicht gelesen. Vorher gab es bei jedem Abruf einen Fehler mit erneuter Anmeldung. „Unterricht“ zeigt für Lehrkräfte vorerst keine Kurse; eine eigene Lehreransicht folgt nach Abstimmung mit der Schule.
+- Lehrerkonten: „Mein Unterricht“ und der Vertretungsplan werden nicht mehr mit der Schüleransicht gelesen. Vorher gab es bei jedem Abruf einen Fehler mit erneuter Anmeldung; der Vertretungsplan der ganzen Schule wäre einzeln gemeldet worden.
+- Für Lehrkräfte stehen „Mein Unterricht“, Stundenplan und Vertretungsplan unter „Mehr“ und öffnen im Portal. „Unterricht“, „Heute“ und „Kalender“ sagen klar, dass es die Lehreransicht in der App noch nicht gibt.
 
 **5.1 (9573)** – Übersetzungen vollständig, Erklärung der Tagesleiste
 

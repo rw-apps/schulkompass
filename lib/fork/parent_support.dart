@@ -34,11 +34,24 @@ const forkExtraAccountTypes = <String, Set<AccountType>>{
 /// mit dem Schülerparser (live_data.dart `_lessons`,
 /// lessons_student.dart parseStudentLessons); die Lehreransicht hat kein
 /// `#mappen` → UnknownException bei jedem Abruf, jedes Mal mit
-/// Neuanmeldung (5× in einer Minute). Grenze: Eine eigene Lehreransicht
+/// Neuanmeldung (5× in einer Minute). Beleg für den anderen Aufbau: liblanis
+/// LessonsTeacherParser liest `#hefte` statt `#mappen`
+/// (lessons/teacher_parser.dart:31). Grenze: Eine eigene Lehreransicht
 /// kommt erst, wenn der Bedarf mit der Schule geklärt ist; bis dahin zeigt
-/// „Unterricht“ für Lehrkräfte keine Kurse.
+/// „Unterricht“ für Lehrkräfte einen Hinweis (live_courses_page.dart), die
+/// Kurs-Links (CourseOpener, coursesOfTeacher) entfallen, und „Mehr“ führt
+/// ins Portal (school_apps.dart shown). Die Lehrerseite bleibt über den
+/// anonymen Export erreichbar (anon_export.dart lessonsTeacher).
+///
+/// `vertretungsplan.php` (anonymer Export 16.12.26): Lehrkräfte bekommen
+/// über `?a=my` den Plan der ganzen Schule (329 Einträge an einem Tag). Die
+/// App zeigt ihn nur auf Kinderkarten mit Stundenplan, für Lehrkräfte also
+/// nie – geladen wurde er trotzdem alle 10 Minuten. Unter „Mehr“ öffnet er
+/// im Portal (school_apps.dart shown); Benachrichtigungen:
+/// notify_task.dart _run.
 const forkExcludedAccountTypes = <String, Set<AccountType>>{
   'meinunterricht.php': {AccountType.teacher},
+  'vertretungsplan.php': {AccountType.teacher},
 };
 
 /// Wie Session.doesSupportFeature in liblanis, plus [forkExtraAccountTypes],
