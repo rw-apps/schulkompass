@@ -287,7 +287,11 @@ void main() {
       req('z3', cents: 850, due: DateTime(2026, 12, 18)),
     ];
     final m = matchPaymentReceipts(reqs, [rec('e1', DateTime(2026, 12, 2))]);
-    expect(possiblyOpenPayments(reqs, m, const {}).map((r) => r.id), [
+    // Fester Tag: Ohne now hing der Test am heutigen Datum – nach den
+    // Fristen der Gruppe (12./15.12.) wählt die Funktion eine andere Zahlung
+    // (Testlauf 16.12.26 rot). Die Tests unten nutzen ebenfalls den 06.12.
+    final now = DateTime(2026, 12, 6);
+    expect(possiblyOpenPayments(reqs, m, const {}, now: now).map((r) => r.id), [
       'z3',
       'z2', // früheste Frist der Gruppe
     ]);
@@ -296,7 +300,7 @@ void main() {
     expect(
       possiblyOpenPayments(reqs, m, {
         'a@example.org|z2': DateTime(2026, 12, 1),
-      }).map((r) => r.id),
+      }, now: now).map((r) => r.id),
       ['z3', 'z1'],
     );
   });
