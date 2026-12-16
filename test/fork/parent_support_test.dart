@@ -56,4 +56,20 @@ void main() {
       isFalse,
     );
   });
+
+  test('Lehrkraft: kein „Mein Unterricht“ über den Schülerparser', () {
+    // Fehlerbericht 16.12.26: sonst UnknownException mit Neuanmeldung.
+    expect(
+      forkSupportsApplet(Applets.lessons, AccountType.teacher, schoolA),
+      isFalse,
+    );
+    expect(
+      forkSupportsApplet(Applets.lessons, AccountType.student, schoolA),
+      isTrue,
+    );
+    expect(
+      forkSupportsApplet(Applets.lessons, AccountType.parent, schoolA),
+      isTrue,
+    );
+  });
 }

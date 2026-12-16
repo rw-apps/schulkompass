@@ -26,7 +26,23 @@ const forkExtraAccountTypes = <String, Set<AccountType>>{
   'stundenplan.php': {AccountType.parent},
 };
 
-/// Wie Session.doesSupportFeature in liblanis, plus [forkExtraAccountTypes].
+/// Module, die der Fork für eine Kontoart sperrt, obwohl liblanis sie
+/// freigibt.
+///
+/// Ursache (Fehlerbericht 16.12.26, Lehrer-Testkonto): `meinunterricht.php`
+/// gibt liblanis auch Lehrkräften frei. Der Fork liest die Seite aber immer
+/// mit dem Schülerparser (live_data.dart `_lessons`,
+/// lessons_student.dart parseStudentLessons); die Lehreransicht hat kein
+/// `#mappen` → UnknownException bei jedem Abruf, jedes Mal mit
+/// Neuanmeldung (5× in einer Minute). Grenze: Eine eigene Lehreransicht
+/// kommt erst, wenn der Bedarf mit der Schule geklärt ist; bis dahin zeigt
+/// „Unterricht“ für Lehrkräfte keine Kurse.
+const forkExcludedAccountTypes = <String, Set<AccountType>>{
+  'meinunterricht.php': {AccountType.teacher},
+};
+
+/// Wie Session.doesSupportFeature in liblanis, plus [forkExtraAccountTypes],
+/// minus [forkExcludedAccountTypes].
 bool forkSupportsApplet(
   AppletMeta applet,
   AccountType type,
@@ -36,6 +52,9 @@ bool forkSupportsApplet(
     (e) => e is Map && e['link']?.toString() == applet.appletPhpUrl,
   );
   if (!offered) return false;
+  if (forkExcludedAccountTypes[applet.appletPhpUrl]?.contains(type) ?? false) {
+    return false;
+  }
   return applet.supportedAccountTypes.contains(type) ||
       (forkExtraAccountTypes[applet.appletPhpUrl]?.contains(type) ?? false);
 }
