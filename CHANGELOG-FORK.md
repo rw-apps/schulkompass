@@ -2,7 +2,7 @@
 
 **5.3 (9575)** – „Alle“ mit Lehrerkonto
 
-- Ist ein Lehrerkonto das aktive Konto, zeigen „Heute → Alle“ und der Kalender wieder die Pläne der Kinder. Vorher stand dort nur der Hinweis für Lehrkräfte.
+- „Heute → Alle“ und der Kalender zeigen die Pläne der anderen Konten auch dann, wenn das aktive Konto keinen Plan hat (z. B. ein Lehrerkonto). Vorher stand dort nur ein Hinweis.
 
 **5.2 (9574)** – Lehrerkonten
 

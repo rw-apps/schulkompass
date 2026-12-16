@@ -1229,7 +1229,9 @@ class LiveGate extends StatelessWidget {
     // nur „Stundenplan … gibt es für Lehrkräfte noch nicht“ statt der Karten
     // der Kinder – geprüft wurde allein das aktive Konto. Jetzt prüft das
     // Tor das erste Konto, das einen Plan anbietet; die Seite selbst lässt
-    // Konten ohne Plan weg (LiveTodayPage._kidOf, LiveCalendarPage).
+    // Konten ohne Plan weg (LiveTodayPage._kidOf, LiveCalendarPage). Der
+    // Kalender liegt nie im Rahmen eines Kontos; für ihn gilt das immer.
+    // Der Builder bekommt weiter das aktive Konto.
     // Grenze: Lädt dessen Plan noch oder scheitert er, zeigt das Tor das,
     // auch wenn ein weiteres Konto schon einen Plan hätte.
     final g =

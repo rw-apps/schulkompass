@@ -136,7 +136,8 @@ void main() {
         FamilyMember(accountId: 1, snapshot: teacher, colorIndex: 0),
         FamilyMember(accountId: 2, snapshot: kid, colorIndex: 1),
       ];
-      Widget gate() => LiveGate(builder: (_, _) => const Text('Plan'));
+      // Der Builder bekommt weiter das aktive Konto (hier die Lehrkraft).
+      Widget gate() => LiveGate(builder: (_, s) => Text('Plan ${s.firstName}'));
       Future<void> show(Widget body) => t.pumpWidget(
         MaterialApp(
           localizationsDelegates: ForkL10n.localizationsDelegates,
@@ -152,7 +153,7 @@ void main() {
       );
       // „Alle“: kein Rahmen eines Kontos – der Plan des Kindes reicht.
       await show(gate());
-      expect(find.text('Plan'), findsOneWidget);
+      expect(find.text('Plan Lea'), findsOneWidget);
       // Lehrkraft gewählt: der Hinweis.
       await show(members.first.scope(gate()));
       expect(find.textContaining('für Lehrkräfte'), findsOneWidget);
