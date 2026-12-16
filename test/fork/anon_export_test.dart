@@ -42,6 +42,15 @@ class _FakePortal implements HttpClientAdapter {
             ' PIN 7342</td></tr></table></body></html>',
         'text/html',
       ),
+      // Lehrer-Übersicht „Mein Unterricht“ wie im anonymen Export 16.12.26.
+      '/meinunterricht.php' when o.uri.query == 'jump=no' => (
+        '<html><body>'
+            '<a href="meinunterricht.php?a=vertretung_lul_start#history">V</a>'
+            '<a href="meinunterricht.php?a=vertretung_lul_takeovers">Ü</a>'
+            '<a href="meinunterricht.php?a=vertretung_lul_anforderung">A</a>'
+            '<h1>Anna Beispiel</h1></body></html>',
+        'text/html',
+      ),
       // Lehrer-Übersicht wie im anonymen Export 16.12.26 (Kürzel erfunden).
       '/stundenplan.php' when o.uri.query.isEmpty => (
         '<html><body><ul>'
@@ -160,6 +169,7 @@ void main() {
     ]);
     expect(portal.calls, contains('GET /meintag.php?'));
     expect(r.text, contains('=== timetableTeacher#eigenerPlan:'));
+    expect(r.text, contains('=== substitutionsTeacher#start:'));
     expect(r.text, isNot(contains('Zqx')));
     expect(portal.calls.any((c) => c.contains('nachrichten')), isFalse);
     // Vertretungsplan nur einmal abgerufen, obwohl zwei Abschnitte ihn

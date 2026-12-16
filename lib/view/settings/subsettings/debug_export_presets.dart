@@ -110,6 +110,10 @@ class DebugExportPresetContext {
   /// Fork: Antwort von stundenplan.php (gesetzt im Runner nach dem Preset
   /// timetable), Quelle der Links für [parseTeacherTimetableLinks].
   String? timetableHtml;
+
+  /// Fork: Antwort von `meinunterricht.php?jump=no` (gesetzt im Runner nach
+  /// dem Preset lessonsTeacher), Quelle für [parseTeacherSubstitutionLinks].
+  String? lessonsTeacherHtml;
 }
 
 /// Fork: Lesende Unterseiten der Stundenplan-Übersicht einer Lehrkraft, in
@@ -119,26 +123,60 @@ class DebugExportPresetContext {
 /// ist für Lehrkräfte nur eine Übersicht. Den eigenen Plan, die Aufsichten
 /// und die freien Räume gibt es nur über Links darin; der eigene Plan trägt
 /// das eigene Kürzel (`t=`), das die App sonst nicht kennt.
-/// Beleg: Im Menü steht der eigene Plan als `a=detail&e=1&t=…`, die Liste
-/// aller Lehrkräfte dagegen als `e=1&a=detail&t=…` – daran wird er erkannt.
-/// Grenze: Ändert das Portal die Reihenfolge der Parameter, fehlt der
-/// eigene Plan (Abschnitt entfällt, kein falscher Plan). Pläne anderer
-/// Lehrkräfte, Klassen und Räume werden bewusst nicht abgerufen.
+/// Beleg: Im Menü steht der eigene Plan als `a=detail&e=1&t=…` (ein Kürzel,
+/// zweimal verlinkt), die Liste aller Lehrkräfte dagegen als
+/// `e=1&a=detail&t=…` – daran wird er erkannt.
+/// Grenze: Stehen in Menü-Reihenfolge ZWEI verschiedene Kürzel, ist nicht
+/// klar, welches das eigene ist – dann kein eigener Plan (lieber keiner als
+/// ein fremder). Ändert das Portal die Reihenfolge der Parameter, fehlt er
+/// ebenso. Pläne anderer Lehrkräfte, Klassen und Räume werden bewusst nicht
+/// abgerufen.
 List<(String, String)> parseTeacherTimetableLinks(String html) {
-  String? first(String pattern) {
-    final m = RegExp(
-      'href="(stundenplan\\.php\\?$pattern[^"]*)"',
-    ).firstMatch(html);
-    return m?.group(1)!.replaceAll('&amp;', '&');
-  }
+  // Ende des Werts von `a=`: `&amp;` oder Linkende, damit z. B. ein
+  // späteres `a=freeRoomBuchen` nicht als `a=freeRoom` gilt.
+  List<String> all(String pattern) => [
+    for (final m in RegExp(
+      'href="(stundenplan\\.php\\?$pattern)"',
+    ).allMatches(html))
+      m.group(1)!.replaceAll('&amp;', '&'),
+  ];
 
-  final own = first('a=detail&amp;e=1&amp;t=');
-  final breaks = first('a=detail_pause&amp;e=1(?!&amp;p=)');
-  final free = first('a=freeRoom&amp;e=1') ?? first('a=freeRoom');
+  final own = all('a=detail&amp;e=1&amp;t=[^"&]+(?:&amp;[^"]*)?');
+  final ownCodes = {
+    for (final l in own) RegExp(r'[?&]t=([^&]*)').firstMatch(l)!.group(1),
+  };
+  final breaks = all('a=detail_pause&amp;e=1(?:&amp;date=[^"&]*)?');
+  final free = [
+    ...all('a=freeRoom&amp;e=1(?:&amp;[^"]*)?'),
+    ...all('a=freeRoom'),
+  ];
   return [
-    if (own != null) ('eigenerPlan', own),
-    if (breaks != null) ('aufsichten', breaks),
-    if (free != null) ('freieRaeume', free),
+    if (ownCodes.length == 1) ('eigenerPlan', own.first),
+    if (breaks.isNotEmpty) ('aufsichten', breaks.first),
+    if (free.isNotEmpty) ('freieRaeume', free.first),
+  ];
+}
+
+/// Fork: Lesende Vertretungsseiten aus der Lehrer-Übersicht von
+/// meinunterricht.php, in der Form (Abschnittsname, Link).
+///
+/// Ursache (Lehrer-Testkonto 16.12.26): Der Vertretungsplan zeigt Lehrkräften
+/// die ganze Schule; die eigenen Vertretungen stehen nur hier.
+/// Beleg: Links `a=vertretung_lul_start#history` und
+/// `a=vertretung_lul_takeovers` in der Lehrer-Übersicht.
+/// Grenze: Nur diese beiden Seiten und nur, wenn die Übersicht sie verlinkt
+/// (sonst kann eine Fehlerseite die Sitzung beenden, s.
+/// [DebugExportPreset.modulePhp]). Das Formular zum Anfordern
+/// (`vertretung_lul_anforderung`) und Links in den Seiten bleiben aus – dort
+/// stehen auch ändernde Aktionen.
+List<(String, String)> parseTeacherSubstitutionLinks(String html) {
+  bool has(String a) =>
+      RegExp('href="meinunterricht\\.php\\?a=$a(?:[#&"])').hasMatch(html);
+  return [
+    if (has('vertretung_lul_start'))
+      ('start', 'meinunterricht.php?a=vertretung_lul_start'),
+    if (has('vertretung_lul_takeovers'))
+      ('uebernahmen', 'meinunterricht.php?a=vertretung_lul_takeovers'),
   ];
 }
 
@@ -555,8 +593,9 @@ final debugExportPresets = <DebugExportPreset>[
     ],
   ),
   // Fork (Lehrer-Testkonto 16.12.26): Modul „Mein Tag“, nur GET. Ursache:
-  // steht in der App-Liste der Lehrkraft, Aufbau unbekannt. Grenze: Stand
-  // beim Abruf.
+  // steht in der App-Liste der Lehrkraft, Aufbau unbekannt. Grenze: Bei
+  // leerer App-Liste (keine Sitzung) filtert filterPresetsForSchool nicht;
+  // dann käme der Abruf auch an Schulen ohne das Modul.
   DebugExportPreset(
     id: DebugExportPresetId.myDay,
     modulePhp: 'meintag.php',
@@ -564,27 +603,24 @@ final debugExportPresets = <DebugExportPreset>[
     buildSections: (_) =>
         _single(DebugExportPresetId.myDay, _get('meintag.php')),
   ),
-  // Fork (Lehrer-Testkonto 16.12.26): Vertretungen der Lehrkraft in „Mein
-  // Unterricht“ (Anfragen, eigene Anfragen, Verlauf; Übernahmen), nur GET.
-  // Ursache: Der Vertretungsplan zeigt Lehrkräften die ganze Schule; die
-  // eigenen Vertretungen stehen nur hier. Beleg: Links
-  // `a=vertretung_lul_start#history` und `a=vertretung_lul_takeovers` in der
-  // Lehrer-Übersicht. Grenze: Das Formular zum Anfordern
-  // (`vertretung_lul_anforderung`) wird nicht abgerufen, Links in den Seiten
-  // werden nicht verfolgt – dort stehen auch ändernde Aktionen.
+  // Fork (Lehrer-Testkonto 16.12.26): eigene Vertretungen der Lehrkraft, nur
+  // GET, nur verlinkte Seiten ([parseTeacherSubstitutionLinks]). Braucht
+  // lessonsTeacher davor; ohne dessen Antwort (auch in Schüler- und
+  // Elternkonten) keine Abschnitte. Die Lehrer-Presets stehen am Ende der
+  // Liste: Kippt eine unbekannte Seite die Sitzung, gehen keine anderen
+  // Abschnitte verloren.
   DebugExportPreset(
     id: DebugExportPresetId.substitutionsTeacher,
     modulePhp: 'meinunterricht.php',
     label: (l) => l.debugExportPresetSubstitutionsTeacher,
-    buildSections: (_) => [
-      DebugExportSection(
-        name: '${DebugExportPresetId.substitutionsTeacher.name}#start',
-        request: _get('meinunterricht.php?a=vertretung_lul_start'),
-      ),
-      DebugExportSection(
-        name: '${DebugExportPresetId.substitutionsTeacher.name}#uebernahmen',
-        request: _get('meinunterricht.php?a=vertretung_lul_takeovers'),
-      ),
+    buildSections: (ctx) => [
+      for (final (name, link) in parseTeacherSubstitutionLinks(
+        ctx.lessonsTeacherHtml ?? '',
+      ))
+        DebugExportSection(
+          name: '${DebugExportPresetId.substitutionsTeacher.name}#$name',
+          request: _get(link),
+        ),
     ],
   ),
   // Fork: Stundenplan je Kind eines Elternkontos (nur GET). Ursache (Frage

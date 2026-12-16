@@ -551,8 +551,9 @@ Future<String> runDebugExportPresets({
         request: section.request,
         note: section.note,
       );
-      // Fork: Übersicht merken für lessonsCourseDetail und timetableKids
-      // (laufen danach, da debugExportPresets die Reihenfolge vorgibt).
+      // Fork: Übersichten merken für lessonsCourseDetail, timetableKids,
+      // timetableTeacher und substitutionsTeacher (laufen danach, da
+      // debugExportPresets die Reihenfolge vorgibt).
       if (preset.id == DebugExportPresetId.lessonsStudent) {
         ctx.lessonsHtml = body;
       }
@@ -561,6 +562,9 @@ Future<String> runDebugExportPresets({
       }
       if (preset.id == DebugExportPresetId.timetable) {
         ctx.timetableHtml = body;
+      }
+      if (preset.id == DebugExportPresetId.lessonsTeacher) {
+        ctx.lessonsTeacherHtml = body;
       }
     }
   }

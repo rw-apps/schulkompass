@@ -31,7 +31,12 @@ class AnonExport {
 /// - Kursseiten von Lehrkräften: Ursache (liblanis LessonsTeacherParser,
 ///   'deleteBookEntry'/'newBookEntry'): Auf der Lehrerseite stehen auch
 ///   ändernde Links. Welche nur lesen, zeigt erst die Übersicht; daher
-///   folgt der Export dort keinem Link.
+///   folgt der Export dort keinem Kurslink.
+///
+/// Ausnahmen für Lehrkräfte (16.12.26), nur lesend und nur, wenn die Seite
+/// sie verlinkt: aus stundenplan.php eigener Plan, Aufsichten und freie
+/// Räume ([parseTeacherTimetableLinks]), aus meinunterricht.php die zwei
+/// Vertretungsseiten ([parseTeacherSubstitutionLinks]).
 List<DebugExportPresetId> anonPresetsFor(AccountType? type) => [
   DebugExportPresetId.appOverview,
   DebugExportPresetId.substitutionsMain,
@@ -75,7 +80,8 @@ String _typeName(AccountType? t) => switch (t) {
 
 /// Ruft die Seiten aus [anonPresetsFor] ab und gibt sie nur anonymisiert
 /// zurück (Anonymizer). Die Rohantworten bleiben im Speicher; gebraucht
-/// werden sie nur, um Folgeseiten zu finden (Kurslinks, Plan-Tage).
+/// werden sie nur, um Folgeseiten zu finden (Kurslinks, Plan-Tage,
+/// Lehrer-Unterseiten).
 ///
 /// Ausgegeben werden je Seite: Methode, Pfad mit verwürfelten Werten,
 /// Status, Inhaltstyp und der anonymisierte Inhalt. Keine Kopfzeilen und
@@ -124,10 +130,20 @@ Future<AnonExport> runAnonExport({
       if (p.id == DebugExportPresetId.lessonsStudent) {
         ctx.lessonsHtml = _asString((await get(s.name, s.request))?.data);
       }
-      // Lehrkraft: Links zum eigenen Plan (timetableTeacher, danach).
+      // Lehrkraft: Links für timetableTeacher und substitutionsTeacher
+      // (beide weiter hinten). Die Antwort landet im Zwischenspeicher
+      // `fetched`, unten wird sie nicht erneut abgerufen.
       if (p.id == DebugExportPresetId.timetable &&
           presets.any((x) => x.id == DebugExportPresetId.timetableTeacher)) {
         ctx.timetableHtml = _asString((await get(s.name, s.request))?.data);
+      }
+      if (p.id == DebugExportPresetId.lessonsTeacher &&
+          presets.any(
+            (x) => x.id == DebugExportPresetId.substitutionsTeacher,
+          )) {
+        ctx.lessonsTeacherHtml = _asString(
+          (await get(s.name, s.request))?.data,
+        );
       }
     }
   }

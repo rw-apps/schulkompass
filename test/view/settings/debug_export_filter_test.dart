@@ -144,4 +144,61 @@ void main() {
       lessThan(ids.indexOf(DebugExportPresetId.timetableTeacher)),
     );
   });
+
+  test('Lehrer-Stundenplan: kein eigener Plan, wenn unklar', () {
+    const list =
+        '<a href="stundenplan.php?e=1&amp;a=detail&amp;t=Wyv&amp;date=2026-12-14">';
+    // Nur die Liste aller Lehrkräfte: kein eigener Plan.
+    expect(parseTeacherTimetableLinks(list), isEmpty);
+    // Zwei verschiedene Kürzel in Menü-Reihenfolge: keins.
+    const two =
+        '<a href="stundenplan.php?a=detail&amp;e=1&amp;t=Zqx&amp;date=2026-12-14">'
+        '<a href="stundenplan.php?a=detail&amp;e=1&amp;t=Wyv&amp;date=2026-12-14">';
+    expect(parseTeacherTimetableLinks(two), isEmpty);
+    // Gleiches Kürzel zweimal (Menü und Untermenü): eigener Plan.
+    const same =
+        '<a href="stundenplan.php?a=detail&amp;e=1&amp;t=Zqx&amp;date=2026-12-14">'
+        '<a href="stundenplan.php?a=detail&amp;e=1&amp;t=Zqx&amp;date=2026-12-14">';
+    expect(parseTeacherTimetableLinks(same).single.$1, 'eigenerPlan');
+    // Ähnlich benannte Seiten zählen nicht.
+    const similar =
+        '<a href="stundenplan.php?a=freeRoomBuchen&amp;e=1">'
+        '<a href="stundenplan.php?a=detail_pause&amp;e=1&amp;p=Hof">';
+    expect(parseTeacherTimetableLinks(similar), isEmpty);
+  });
+
+  test('Lehrer-Vertretungen nur, wenn die Übersicht sie verlinkt', () {
+    const html =
+        '<a href="meinunterricht.php?a=vertretung_lul_start#history">'
+        '<a href="meinunterricht.php?a=vertretung_lul_takeovers">'
+        '<a href="meinunterricht.php?a=vertretung_lul_anforderung">';
+    expect(parseTeacherSubstitutionLinks(html), [
+      ('start', 'meinunterricht.php?a=vertretung_lul_start'),
+      ('uebernahmen', 'meinunterricht.php?a=vertretung_lul_takeovers'),
+    ]);
+    // Schüler- oder Elternansicht: nichts.
+    expect(parseTeacherSubstitutionLinks('<h2 data-pupil="7">A</h2>'), isEmpty);
+    final p = debugExportPresets.firstWhere(
+      (p) => p.id == DebugExportPresetId.substitutionsTeacher,
+    );
+    expect(p.buildSections(DebugExportPresetContext()), isEmpty);
+  });
+
+  test('Lehrer-Seiten am Ende (Sitzungsrisiko)', () {
+    final ids = debugExportPresets.map((p) => p.id).toList();
+    for (final id in [
+      DebugExportPresetId.timetableTeacher,
+      DebugExportPresetId.myDay,
+      DebugExportPresetId.substitutionsTeacher,
+    ]) {
+      expect(
+        ids.indexOf(id),
+        greaterThan(ids.indexOf(DebugExportPresetId.profile)),
+      );
+      expect(
+        ids.indexOf(id),
+        greaterThan(ids.indexOf(DebugExportPresetId.lessonsTeacher)),
+      );
+    }
+  });
 }
