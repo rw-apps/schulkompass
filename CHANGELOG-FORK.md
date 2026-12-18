@@ -1,5 +1,9 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.4 (9576)** – Konten ohne bekannte Kontoart
+
+- Hintergrundprüfung: Ein Konto, dessen Art (Schüler, Eltern, Lehrkraft) noch nicht gespeichert ist – etwa nach einem älteren Geräteumzug –, gilt nicht mehr als Schülerkonto. Die App fragt die Art beim nächsten Lauf einmal beim Portal ab und merkt sie sich. Ist sie danach noch unbekannt, kommen für dieses Konto keine Meldungen, bis es einmal in der App geöffnet wurde. Vorher hätte ein Lehrerkonto so den Vertretungsplan der ganzen Schule gemeldet.
+
 **5.3 (9575)** – „Alle“ mit Lehrerkonto
 
 - „Heute → Alle“ und der Kalender zeigen die Pläne der anderen Konten auch dann, wenn das aktive Konto keinen Plan hat (z. B. ein Lehrerkonto). Vorher stand dort nur ein Hinweis.

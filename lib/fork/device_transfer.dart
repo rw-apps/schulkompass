@@ -231,8 +231,11 @@ class TransferAccount {
 
   /// Kontoart. Ursache: Die normale Einrichtung meldet jedes Konto an und
   /// erfährt sie dabei; hier wird nur das erste angemeldet, und ohne Art
-  /// prüfte background_service.dart Elternkonten als Schülerkonten
-  /// (`accountType ?? AccountType.student`) bis zum ersten Wechsel.
+  /// prüfte background_service.dart Eltern- und Lehrerkonten bis 5.3 als
+  /// Schülerkonten (`accountType ?? AccountType.student`). Seit 5.4 ermittelt
+  /// der Lauf eine fehlende Art erst (Anmeldung mit Benutzerseite) und
+  /// überspringt das Konto, wenn das nicht gelingt. Grenze: Umzugsdaten von
+  /// vor Build 9379 (20.10.26) und Sicherungen ohne „t“ landen genau dort.
   final AccountType? accountType;
 
   Map<String, dynamic> toJson() => {

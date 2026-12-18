@@ -427,10 +427,65 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
             final account = c.read(activeAccountProvider);
             if (account == null) continue;
 
+            // Anmeldung des Laufs. [withData] liest zusätzlich die
+            // Benutzerseite und damit die Kontoart (Session.authenticate,
+            // parseAccountType); der normale Lauf spart sich das
+            // (withoutData: true).
+            // Fork: last_login wie vorher. Ursache (Prüfung 27.10.26):
+            // Session.authenticate setzt ihn für jedes Konto; nach jedem
+            // Lauf startete die App mit dem zuletzt geprüften Konto (bei
+            // zwei Konten abwechselnd). Gleiche Lösung wie family.dart
+            // (_start, restoreLastLogin).
+            // Fork: nie mit einem schon abgelehnten Passwort und nie
+            // während einer Sperre des Portals (login_guard.dart) – sonst
+            // verlängerte jeder Lauf die Sperre, auch für die Webseite.
+            Future<void> login({bool withData = false}) async {
+              final before = (await db.getAccount(account.localId))?.lastLogin;
+              await guardedLogin(
+                settings,
+                account.password,
+                () => c
+                    .read(sessionProvider.notifier)
+                    .authenticate(withoutData: !withData),
+              );
+              authenticated = true;
+              anyLogin = true;
+              await restoreLastLogin(db, account.localId, before);
+            }
+
+            // Fork (5.4): Kontoart unbekannt → erst ermitteln, sonst nichts
+            // prüfen. Ursache: Vorher galt ein Konto ohne gespeicherte Art
+            // als Schülerkonto (`accountType ?? AccountType.student`). Bei
+            // einem Lehrerkonto las der Lauf dann den Vertretungsplan der
+            // ganzen Schule mit dem Schülerparser – genau die Flut, die 5.2
+            // (forkExcludedAccountTypes) abstellt. Wann die Art fehlt: Konto
+            // aus einem Geräteumzug oder einer Sicherung ohne Feld „t“
+            // (device_transfer.dart, vor Build 9379) und noch nie im Vordergrund
+            // angemeldet. Die Anmeldung mit Daten speichert die erkannte
+            // Art (SessionNotifier.authenticate → db.setAccountType), der
+            // nächste Lauf braucht die Extra-Seite also nicht mehr.
+            // Grenze: Erkennt das Portal die Art nicht (kein bekanntes
+            // Symbol auf der Benutzerseite), bleibt das Konto ohne Meldungen,
+            // bis die App es im Vordergrund einmal erkannt hat.
+            var accountType = account.accountType;
+            if (accountType == null) {
+              await login(withData: true);
+              accountType = c
+                  .read(sessionProvider)
+                  .asData
+                  ?.value
+                  ?.accountTypeOrNull;
+              if (accountType == null) {
+                backgroundLogger.w(
+                  'Account ${summary.localId}: type unknown, skipped',
+                );
+                continue;
+              }
+            }
+
             for (final applet in AppDefinitions.applets.where(
               (a) => a.notificationTask != null,
             )) {
-              final accountType = account.accountType ?? AccountType.student;
               // Nachts nur die Nachrichten (siehe oben).
               if (night && applet.appletPhpUrl != 'nachrichten.php') continue;
               // Fork: Der Vertretungsplan-Abruf liefert auch die großen
@@ -446,29 +501,7 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
                 continue;
               }
 
-              if (!authenticated) {
-                // Fork: nie mit einem schon abgelehnten Passwort und nie
-                // während einer Sperre des Portals (login_guard.dart) – sonst
-                // verlängerte jeder Lauf die Sperre, auch für die Webseite.
-                // Fork: last_login wie vorher. Ursache (Prüfung 27.10.26):
-                // Session.authenticate setzt ihn für jedes Konto; nach jedem
-                // Lauf startete die App mit dem zuletzt geprüften Konto (bei
-                // zwei Konten abwechselnd). Gleiche Lösung wie family.dart
-                // (_start, restoreLastLogin).
-                final before = (await db.getAccount(
-                  account.localId,
-                ))?.lastLogin;
-                await guardedLogin(
-                  settings,
-                  account.password,
-                  () => c
-                      .read(sessionProvider.notifier)
-                      .authenticate(withoutData: true),
-                );
-                authenticated = true;
-                anyLogin = true;
-                await restoreLastLogin(db, account.localId, before);
-              }
+              if (!authenticated) await login();
 
               final session = c.read(sessionProvider).asData?.value;
               if (session == null) continue;
