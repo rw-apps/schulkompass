@@ -11,8 +11,15 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   final src = File('lib/background_service.dart').readAsStringSync();
 
+  // Nur Codezeilen: Der Kommentar in background_service.dart nennt den
+  // alten Ausdruck als Ursache.
+  final code = src
+      .split('\n')
+      .where((l) => !l.trimLeft().startsWith('//'))
+      .join('\n');
+
   test('kein Rückfall auf Schülerkonto', () {
-    expect(src, isNot(contains('?? AccountType.student')));
+    expect(code, isNot(contains('?? AccountType.student')));
   });
 
   test('fehlende Art: Anmeldung mit Daten, sonst Konto überspringen', () {
