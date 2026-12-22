@@ -37,7 +37,14 @@ import '../ui/today/kid_hints.dart' show nextSchoolDayLegal;
 import '../ui/today/today_from_lanis.dart' show applySubstitutions;
 import '../ui/today/today_model.dart'
     show ChangeItem, DayLesson, hasTime, minutesOf;
-import '../widget/home_widget_data.dart' show widgetDays, widgetFreeDays;
+import '../widget/home_widget_data.dart'
+    show
+        decodeWidgetFree,
+        encodeWidgetFree,
+        widgetDays,
+        widgetDaysAhead,
+        widgetFreeDays,
+        widgetFreeSetting;
 import '../widget/home_widget_sync.dart' show updateHomeWidgetInBackground;
 import '../widget/widget_absence.dart';
 import '../widget/launch_target.dart';
@@ -173,6 +180,10 @@ Future<void> _run(
   // und Studientagen; die an gesetzlichen Feiertagen fallen immer heraus
   // (freeDaysFrom, holidays_hessen.dart).
   List<CalendarEvent>? events;
+  // Abruf gelungen (oder kein Kalender im Konto): Nur dann merkt der Lauf
+  // die freien Tage fürs Widget (widgetFreeSetting) – ein gescheiterter
+  // Abruf gälte sonst den ganzen Tag als „keine Ferien“.
+  var eventsOk = false;
   Future<List<CalendarEvent>> loadEvents() async {
     if (events != null) return events!;
     var out = const <CalendarEvent>[];
@@ -182,9 +193,16 @@ Future<void> _run(
             .read(calendarParserProvider)
             .getCalendar(
               startDate: now,
-              endDate: now.add(const Duration(days: freeDaysAhead)),
+              // So weit wie die Widget-Datei (widgetFreeDays, 22.12.26;
+              // vorher freeDaysAhead = 3 Tage) plus ein Tag: Das Portal
+              // bekommt nur Tagesdaten; ob es Termine am Endtag mitliefert,
+              // ist nicht belegt. Sammelmeldung und Vorabend-Termine
+              // rechnen weiter nur bis [freeDaysAhead] bzw. morgen
+              // (freeDaysFrom unten, buildNotices).
+              endDate: now.add(const Duration(days: widgetDaysAhead + 1)),
             );
       }
+      eventsOk = true;
     } catch (_) {
       // Ohne Kalender bleiben die Vertretungen.
     }
@@ -336,19 +354,34 @@ Future<void> _run(
   // Benachrichtigungen und im Zeitfenster (background_service.dart); sonst
   // erneuert nur die offene App das Widget.
   try {
-    // Krank gemeldet und Kalender noch nicht geladen: jetzt laden (Prüfung
-    // 06.11.26). Ursache: Ohne freie Tage endet „krank bis …“ vor einem
-    // Studientag (widget_absence.dart _nextSchoolDay), und weil die Liste
-    // des Laufs neuer ist, überschrieb sie den richtigen Text der App bei
-    // jedem Lauf. Grenze: eine Anfrage mehr, nur an Krankheitstagen.
-    if (events == null && sickDays.isNotEmpty) await loadEvents();
+    // Freie Tage: der erste Lauf des Tages lädt den Kalender, die übrigen
+    // nehmen die gemerkten Tage (Ursache und Grenze: encodeWidgetFree,
+    // home_widget_data.dart). Ersetzt „krank gemeldet → Kalender laden“
+    // (Prüfung 06.11.26): Mit den gemerkten Tagen endet „krank bis …“ auch
+    // ohne eigenen Abruf nicht mehr vor einem Studientag
+    // (widget_absence.dart _nextSchoolDay). Schlägt der Abruf fehl, gelten
+    // die gesetzlichen Feiertage und die zuletzt gemerkten Tage.
+    final memo = decodeWidgetFree(s.getString(widgetFreeSetting), now);
+    if (events == null && !memo.today) await loadEvents();
+    final Map<DateTime, String> free;
+    if (events case final loaded? when eventsOk) {
+      free = widgetFreeDays(loaded, now, className: className);
+      final keep = encodeWidgetFree(free, now);
+      if (s.getString(widgetFreeSetting) != keep) {
+        s.setString(widgetFreeSetting, keep);
+      }
+    } else {
+      // Die gemerkten Tage gehen vor: Sie tragen den Titel der Schule
+      // (Ferien), die Feiertage allein nur ihren Namen.
+      free = {...widgetFreeDays(const [], now), ...memo.days};
+    }
     final planned = widgetDays(
       plan: plan.withTeacherNames(ownNames),
       choice: effectiveChoice(auto, userChoice),
       days: subDays,
       now: now,
       t: t,
-      free: widgetFreeDays(events ?? const [], now, className: className),
+      free: free,
       className: className,
     );
     // Gemeldete Abwesenheit (widget_absence.dart, Abnahme 05.11.26): die

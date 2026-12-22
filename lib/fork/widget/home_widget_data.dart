@@ -69,37 +69,91 @@ const widgetDaysAhead = 7;
 /// die Sommerferien (sechs Wochen).
 const _breakDaysAhead = 60;
 
-/// Schulfreie Tage für die Datei: Kalender der Schule bis heute +
-/// [freeDaysAhead], gesetzliche Feiertage (holidays_hessen.dart) bis heute +
-/// [widgetDaysAhead]. Ursache (Prüfung 06.11.26): Mit nur [freeDaysAhead]
-/// stand ein Feiertag an Tag 4–7 als Unterrichtstag in der Datei, und „krank
-/// bis …“ brach davor ab. Die Feiertage braucht kein Abruf, App
-/// (home_widget_sync.dart) und Hintergrund (notify_task.dart) schreiben
-/// dieselben Tage. Termine, die bis dahin beginnen, zählen mit ihrer ganzen
-/// Dauer. Ursache (22.12.26): Auch sie endeten an Tag 3 – vor den
-/// Weihnachtsferien (bis 12.1.) hätte das Widget „Ferien bis Fr. 25.12.“
-/// gezeigt und den 28.12. als Schultag. Grenze: Was erst nach Tag 3 beginnt,
-/// kennt die Datei nicht – der Hintergrund lädt den Kalender nur so weit
-/// (notify_task.dart loadEvents); ein längerer Horizont nur in der App ließe
-/// die Datei zwischen App- und Hintergrundstand springen.
+/// Schulfreie Tage für die Datei: Termine der Schule, die bis heute +
+/// [widgetDaysAhead] beginnen (so weit reicht die Datei), mit ihrer ganzen
+/// Dauer – laufende Ferien also bis zu ihrem Ende. Dazu die gesetzlichen
+/// Feiertage (holidays_hessen.dart) der nächsten [_breakDaysAhead] Tage;
+/// freeDaysFrom liefert sie immer mit, sie brauchen keinen Abruf.
+///
+/// Ursache (22.12.26): Der Kalender zählte nur bis heute + [freeDaysAhead],
+/// auch für laufende Ferien. Vor den Weihnachtsferien (bis 12.1.) hätte das
+/// Widget „Ferien bis Fr. 25.12.“ gezeigt und den 28.12. als Schultag; am
+/// Donnerstag vor Ferien, die montags beginnen, stand der Montag als
+/// Schultag in der Vorschau. Feiertage reichten schon bis Tag 7 (Prüfung
+/// 06.11.26).
+/// App (home_widget_sync.dart) und Hintergrund (notify_task.dart) müssen
+/// dieselben Tage schreiben, sonst springt die Datei zwischen beiden
+/// Ständen: Der Hintergrund lädt den Kalender deshalb genauso weit
+/// (loadEvents) und merkt sich die Tage für die Läufe ohne Abruf
+/// ([encodeWidgetFree]). Grenze: Was erst nach Tag 7 beginnt, kennt die
+/// Datei nicht.
 Map<DateTime, String> widgetFreeDays(
   List<CalendarEvent> events,
   DateTime now, {
   String className = '',
 }) {
-  final horizon = DateTime(now.year, now.month, now.day + freeDaysAhead + 1);
-  return {
-    ...freeDaysFrom(const [], now, days: widgetDaysAhead),
-    ...freeDaysFrom(
-      [
-        for (final e in events)
-          if (e.startTime.isBefore(horizon)) e,
-      ],
-      now,
-      className: className,
-      days: _breakDaysAhead,
-    ),
-  };
+  final horizon = DateTime(now.year, now.month, now.day + widgetDaysAhead + 1);
+  return freeDaysFrom(
+    [
+      for (final e in events)
+        if (e.startTime.isBefore(horizon)) e,
+    ],
+    now,
+    className: className,
+    days: _breakDaysAhead,
+  );
+}
+
+/// Schlüssel (je Konto): freie Tage aus dem letzten Kalenderabruf des
+/// Hintergrund-Laufs ([encodeWidgetFree]).
+const widgetFreeSetting = 'fork/widget-free';
+
+/// [free] ([widgetFreeDays] MIT Kalender) und der Tag des Abrufs, zum Merken
+/// unter [widgetFreeSetting].
+///
+/// Ursache (Prüfung 22.12.26, Durchlauf aller Tage bis August): Der
+/// Hintergrund-Lauf lädt den Kalender nur ab 19 Uhr (eveningHour), bei
+/// Änderungen oder Krankmeldungen (notify_task.dart loadEvents). Alle übrigen
+/// Läufe schrieben die Datei ohne Ferien und Studientage – an einem
+/// Ferientag stand tagsüber „08:00–14:55“ im Widget, und weil dieser Stand
+/// der neuere ist, behielt ihn auch die geöffnete App ([newerWidgetKid]).
+/// Jetzt lädt der erste Lauf des Tages den Kalender, die übrigen nehmen die
+/// gemerkten Tage ([decodeWidgetFree]).
+/// Grenze: Trägt die Schule tagsüber einen freien Tag nach, kennt ihn der
+/// Hintergrund erst ab 19 Uhr oder am nächsten Tag.
+String encodeWidgetFree(Map<DateTime, String> free, DateTime now) =>
+    jsonEncode({
+      'at': isoDate(now),
+      'days': {for (final e in free.entries) isoDate(e.key): e.value},
+    });
+
+/// Gemerkte freie Tage ab heute; [today] = heute gemerkt (dann lädt der Lauf
+/// den Kalender nicht noch einmal). Fehlender oder kaputter Eintrag: nichts
+/// gemerkt. Grenze: Schlägt der Abruf heute fehl, gelten ältere gemerkte
+/// Tage weiter – ein seither von der Schule gestrichener freier Tag bliebe
+/// bis zum nächsten gelungenen Abruf stehen.
+({bool today, Map<DateTime, String> days}) decodeWidgetFree(
+  String? raw,
+  DateTime now,
+) {
+  const none = (today: false, days: <DateTime, String>{});
+  if (raw == null) return none;
+  try {
+    final m = jsonDecode(raw);
+    if (m is! Map || m['days'] is! Map) return none;
+    final from = _day(now);
+    return (
+      today: m['at'] == isoDate(now),
+      days: {
+        for (final e in (m['days'] as Map).entries)
+          if (DateTime.tryParse('${e.key}') case final d?
+              when !d.isBefore(from) && e.value is String)
+            _day(d): e.value as String,
+      },
+    );
+  } catch (_) {
+    return none;
+  }
 }
 
 /// Arbeiten, die die Datei kennt: wie [widgetDaysAhead]. Das Symbol leuchtet
@@ -188,7 +242,8 @@ Map<String, Object?> _dayJson(
   };
 }
 
-/// Tage eines Kindes für die Datei: heute bis heute + [widgetDaysAhead], je
+/// Tage eines Kindes für die Datei: heute bis heute + [widgetDaysAhead] –
+/// endet das Fenster frei, zusätzlich der erste Schultag danach –, je
 /// Schultag mit Unterricht der überlagerte Plan ([planWithSubstitutions] +
 /// [dayLessonsFor], dieselbe Zuordnung wie „Heute“ und Kalender); freie Tage
 /// ([free], z. B. Ferien) mit „Herbstferien bis Fr 6.11.“.

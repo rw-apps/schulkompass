@@ -125,10 +125,13 @@ String? freeNote(
       : t.widgetFreeUntil(label, date);
 }
 
-/// Letzter freier Schultag der Ferien zwischen [now] und dem nächsten
-/// Schultag [next] für den Ferienkopf der Karte (KidCard.breakEnd); null =
-/// keine Ferien (PortalRules.schoolBreak), dann bleibt es beim Kopf
-/// „Nächster Schultag“ mit [freeNote].
+/// Letzter freier Tag vor dem nächsten Schultag [next], wenn zwischen [now]
+/// und [next] Ferien liegen (PortalRules.schoolBreak) – für den Ferienkopf
+/// der Karte (KidCard.breakEnd); null = keine Ferien, dann bleibt es beim
+/// Kopf „Nächster Schultag“ mit [freeNote]. Ein Studientag oder Feiertag
+/// direkt nach den Ferien zählt mit („Ferien bis Montag“, Schule wieder
+/// Dienstag): Für Eltern zählt der letzte freie Tag; das Widget rechnet
+/// genauso (widgetDays, letzter freier Tag am Stück).
 ///
 /// Ursache (Rückmeldung 22.12.26): Am letzten Schultag stand groß
 /// „Nächster Schultag Mittwoch, 13. Januar“ und nur klein „Ferien bis Di

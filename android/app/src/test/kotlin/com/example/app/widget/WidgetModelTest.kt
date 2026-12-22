@@ -155,8 +155,9 @@ class WidgetModelTest {
     @Test
     fun ferienTextStattZeitraum() {
         val fri = LocalDate.of(2026, 10, 30)
-        val days = free(fri, "Herbstferien bis Fr 6.11.") + "," + free(mon, "Herbstferien bis Fr 6.11.") + "," +
-            day(LocalDate.of(2026, 11, 9))
+        // Wie die App schreibt: jeder Werktag der Ferien steht als frei darin.
+        val days = (listOf(fri) + (0L..4L).map { mon.plusDays(it) })
+            .joinToString(",") { free(it, "Herbstferien bis Fr 6.11.") } + "," + day(LocalDate.of(2026, 11, 9))
         val v = view(kid(1, "Jonas", days, stand = "2026-10-30T10:00:00.000"), fri.atTime(10, 0))
         // Der Schultag liegt zehn Tage entfernt: Die Marke nennt heute.
         assertEquals(fri, v.day)
@@ -197,6 +198,49 @@ class WidgetModelTest {
         // Letzter Ferientag abends: wieder der Schultag in der Vorschau.
         val (k3, n3) = at(LocalDate.of(2027, 1, 12), 20)
         assertEquals(back, view(k3, n3).day)
+    }
+
+    /** Nachprüfung 22.12.26: Abstand allein macht keine Ferien; Grenze sechs/sieben Tage. */
+    @Test
+    fun ferientagNurOhneSchultagDazwischen() {
+        // Unterricht nur donnerstags: Pfingstmontag dazwischen ist keine Ferienwoche.
+        val thu = LocalDate.of(2027, 5, 13)
+        val days = day(thu) + "," + free(thu.plusDays(4), "Pfingstmontag bis Mo. 17.5.") + "," + day(thu.plusDays(7))
+        val v = view(kid(1, "Jonas", days, stand = "2027-05-13T15:00:00.000"), thu.atTime(18, 0))
+        assertEquals(thu.plusDays(7), v.day)
+        assertEquals("08:00–13:45", v.time.text)
+        // Ferien, Schule in genau sieben Tagen: der Ferientag. In sechs: der Schultag, Text bleibt.
+        val text = "Ferien bis Di. 12.1."
+        val back = LocalDate.of(2027, 1, 13)
+        fun file(from: LocalDate) = generateSequence(from) { it.plusDays(1) }.takeWhile { it.isBefore(back) }
+            .filter { it.dayOfWeek.value <= 5 }.map { free(it, text) }.plus(day(back)).joinToString(",")
+        val wed = back.minusDays(7)
+        val seven = view(kid(1, "Jonas", file(wed), stand = "${wed}T08:00:00.000"), wed.atTime(10, 0))
+        assertEquals(wed, seven.day)
+        val six = view(kid(1, "Jonas", file(wed.plusDays(1)), stand = "${wed.plusDays(1)}T08:00:00.000"), wed.plusDays(1).atTime(10, 0))
+        assertEquals(back, six.day)
+        assertEquals(text, six.time.text)
+    }
+
+    /** Durchlauf 22.12.26: Wochenende in den Ferien nennt die Ferien, ein normales nicht. */
+    @Test
+    fun ferienAmWochenende() {
+        val text = "Ferien bis Di. 12.1."
+        val sat = LocalDate.of(2027, 1, 9)
+        val wed = LocalDate.of(2027, 1, 13)
+        val days = free(sat.plusDays(2), text) + "," + free(sat.plusDays(3), text) + "," + day(wed)
+        val v = view(kid(1, "Jonas", days, stand = "2027-01-09T08:00:00.000"), sat.atTime(10, 0))
+        assertEquals(wed, v.day)
+        assertEquals(text, v.time.text)
+        // Samstag vor einer normalen Woche: Zeitraum des Montags.
+        val normal = view(kid(1, "Jonas", day(mon), stand = "2026-10-31T08:00:00.000"), mon.minusDays(2).atTime(10, 0))
+        assertEquals("08:00–13:45", normal.time.text)
+        // Donnerstagabend vor einem Studientag: wie bisher der Montag ohne Hinweis.
+        val thu = mon.plusDays(3)
+        val study = day(thu) + "," + free(thu.plusDays(1), "Studientag bis Fr. 6.11.") + "," + day(mon.plusDays(7))
+        val late = view(kid(1, "Jonas", study, stand = "2026-11-05T15:00:00.000"), thu.atTime(18, 0))
+        assertEquals(mon.plusDays(7), late.day)
+        assertEquals("08:00–13:45", late.time.text)
     }
 
     // ---- Punkt 2: Zeitraum ------------------------------------------------------------

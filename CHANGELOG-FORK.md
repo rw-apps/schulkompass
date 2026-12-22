@@ -1,9 +1,13 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
-**5.6 (9578)** – Ferien einheitlich
+**5.6 (9578)** – Ferien einheitlich, Widget in den Ferien
 
 - „Heute“ und Widget schreiben bei allen Kindern „Ferien bis …“. Vorher stand dort der Titel aus dem Kalender der Schule, z. B. „Schöne Ferien bis …“.
-- Widget: Ferien zeigen ihr echtes Ende. Vorher endeten sie nach drei Tagen („Ferien bis Fr. 25.12.“ statt 12.1.). Liegt der nächste Schultag eine Woche oder länger entfernt, steht dort der Ferientag statt des Plans in drei Wochen.
+- Widget: In den Ferien steht tagsüber kein normaler Schultag mehr. Vorher lud die Hintergrundprüfung den Schulkalender erst ab 19 Uhr und überschrieb bis dahin den richtigen Stand. Jetzt lädt sie ihn einmal am Tag und merkt sich die freien Tage.
+- Widget: Ferien zeigen ihr echtes Ende (vorher endeten sie nach drei Tagen, „Ferien bis Fr. 25.12.“ statt 12.1.). Freie Tage kennt es jetzt sieben statt drei Tage voraus. Liegt der nächste Schultag eine Woche oder länger entfernt, steht dort der Ferientag statt des Plans in drei Wochen; am Wochenende in den Ferien steht „Ferien bis …“ statt der Uhrzeiten des ersten Schultags.
+- Heute: An einem Schultag ohne Unterricht direkt vor den Ferien steht „Ab morgen – Ferien bis …“ statt „Heute“.
+- Hintergrundprüfung: Die Kontoart eines Kontos ohne gespeicherte Art wird nur noch ermittelt, wenn in dem Lauf eine Meldung ansteht – nicht mehr nachts und nicht bei ausgeschalteten Meldungen.
+- Neuer Test: ein Schuljahr Tag für Tag (Ferien, Brückentage, Feiertage, Sommerferien) für „Heute“ und die Widget-Datei (test/fork/calendar_year_test.dart).
 
 **5.5 (9577)** – Ferien auf „Heute“
 

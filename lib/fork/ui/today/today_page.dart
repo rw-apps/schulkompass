@@ -588,7 +588,11 @@ class KidCard extends StatelessWidget {
           // Meldung darunter (es gehört zu diesem Tag).
           if (onBreak != null) ...[
             const SizedBox(height: Sp.m),
-            _BreakHead(until: onBreak, doneAt: doneAt),
+            _BreakHead(
+              until: onBreak,
+              doneAt: doneAt,
+              todayFree: kid.freeLabel != null || now.weekday > DateTime.friday,
+            ),
           ] else if (showNext) ...[
             const SizedBox(height: Sp.m),
             _NextDayHead(
@@ -994,13 +998,20 @@ class _TodayDone extends StatelessWidget {
 /// heute, sie hieße nur noch einmal „Ferien“). Ursache und Grenze:
 /// schoolBreakEnd (live_today_page.dart).
 class _BreakHead extends StatelessWidget {
-  const _BreakHead({required this.until, this.doneAt});
+  const _BreakHead({required this.until, required this.todayFree, this.doneAt});
 
-  /// Letzter freier Schultag.
+  /// Letzter freier Tag vor dem nächsten Schultag (schoolBreakEnd).
   final DateTime until;
 
-  /// Ende der letzten Stunde heute; null = heute kein Unterricht.
+  /// Ende der letzten Stunde heute; null = heute fand kein Unterricht statt.
   final String? doneAt;
+
+  /// Heute ist frei (Ferien, Feiertag, Wochenende) – nur dann „HEUTE“.
+  /// Ursache (Nachprüfung 22.12.26): Ohne stattfindende Stunde an einem
+  /// Schultag (Plan nicht geladen, alles fällt aus) hieß es am letzten
+  /// Schultag schon „HEUTE · Ferien bis …“. Dann steht wie nach
+  /// Schulschluss „AB MORGEN“, darüber „Kein Unterricht“.
+  final bool todayFree;
 
   @override
   Widget build(BuildContext context) {
@@ -1010,12 +1021,16 @@ class _BreakHead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (done != null)
+        if (!todayFree)
           _TodayDone(
-            done.isEmpty ? t.schoolOverTitle : t.schoolOverSince(done),
+            done == null
+                ? t.noLessons
+                : done.isEmpty
+                ? t.schoolOverTitle
+                : t.schoolOverSince(done),
           ),
         Text(
-          upperFor(t, done == null ? t.dayToday : t.breakFromTomorrow),
+          upperFor(t, todayFree ? t.dayToday : t.breakFromTomorrow),
           style: k.dateCaps,
         ),
         const SizedBox(height: Sp.xxs),

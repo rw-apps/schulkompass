@@ -97,13 +97,18 @@ abstract final class PortalRules {
   );
 
   /// Ferien im Titel eines freien Tags („Schöne Ferien!“,
-  /// „Weihnachtsferien 2026/27“), aber kein einzelner „Ferientag“ und keine
-  /// „Ferienbetreuung“. „Heute“ und Widget schreiben dafür immer dasselbe
-  /// Wort (schoolBreakName). Ursache (Rückmeldung 22.12.26): Mit dem Titel
-  /// der Schule stand bei einem Kind „Ferien bis …“, beim anderen „Schöne
-  /// Ferien bis …“. Der Kalender zeigt weiter den Titel der Schule.
+  /// „Weihnachtsferien 2026/27“, „Unterrichtsfrei (Ferien)“), aber kein
+  /// einzelner „Ferientag“, keine „Ferienbetreuung“ / „Ferien-Betreuung“
+  /// und kein Tag „vor/nach/in den Ferien“. „Heute“ und Widget schreiben
+  /// dafür immer dasselbe Wort (schoolBreakName). Ursache (Rückmeldung
+  /// 22.12.26): Mit dem Titel der Schule stand bei einem Kind „Ferien bis
+  /// …“, beim anderen „Schöne Ferien bis …“. Der Kalender zeigt weiter den
+  /// Titel der Schule. Grenze (Nachprüfung 22.12.26): Die Titel mit
+  /// Vorwort sind erdacht, nicht aus Exporten – ein einzelner freier Tag
+  /// „Brückentag vor den Ferien“ bekäme sonst den großen Ferienkopf.
   static final schoolBreak = RegExp(
-    r'ferien(?![a-zäöüß])',
+    r'(?<!\b(?:vor|nach|in)\s+(?:den\s+)?)'
+    r'\b[a-zäöüß]*ferien(?![a-zäöüß-])',
     caseSensitive: false,
   );
 

@@ -464,24 +464,16 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
             // angemeldet. Die Anmeldung mit Daten speichert die erkannte
             // Art (SessionNotifier.authenticate → db.setAccountType), der
             // nächste Lauf braucht die Extra-Seite also nicht mehr.
+            // Ermittelt wird erst, wenn in diesem Lauf eine Aufgabe ansteht
+            // (unten in der Schleife, Nachprüfung 22.12.26): Vorher meldete
+            // sich der Lauf dafür auch nachts und bei ausgeschalteten
+            // Meldungen an.
             // Grenze: Erkennt das Portal die Art nicht (kein bekanntes
             // Symbol auf der Benutzerseite), bleibt das Konto ohne Meldungen,
-            // bis die App es im Vordergrund einmal erkannt hat.
+            // bis die App es im Vordergrund einmal erkannt hat; jeder Lauf
+            // mit anstehender Aufgabe meldet sich dann erneut mit
+            // Benutzerseite an.
             var accountType = account.accountType;
-            if (accountType == null) {
-              await login(withData: true);
-              accountType = c
-                  .read(sessionProvider)
-                  .asData
-                  ?.value
-                  ?.accountTypeOrNull;
-              if (accountType == null) {
-                backgroundLogger.w(
-                  'Account ${summary.localId}: type unknown, skipped',
-                );
-                continue;
-              }
-            }
 
             for (final applet in AppDefinitions.applets.where(
               (a) => a.notificationTask != null,
@@ -496,8 +488,22 @@ Future<void> callbackDispatcher({bool inApp = false}) async {
                       true) ||
                   (applet.appletPhpUrl == 'vertretungsplan.php' &&
                       notifyEventsOn(settings));
-              if (!applet.supportedAccountTypes.contains(accountType) ||
-                  !enabled) {
+              if (!enabled) continue;
+              if (accountType == null) {
+                await login(withData: true);
+                accountType = c
+                    .read(sessionProvider)
+                    .asData
+                    ?.value
+                    ?.accountTypeOrNull;
+                if (accountType == null) {
+                  backgroundLogger.w(
+                    'Account ${summary.localId}: type unknown, skipped',
+                  );
+                  break;
+                }
+              }
+              if (!applet.supportedAccountTypes.contains(accountType)) {
                 continue;
               }
 
