@@ -158,9 +158,45 @@ class WidgetModelTest {
         val days = free(fri, "Herbstferien bis Fr 6.11.") + "," + free(mon, "Herbstferien bis Fr 6.11.") + "," +
             day(LocalDate.of(2026, 11, 9))
         val v = view(kid(1, "Jonas", days, stand = "2026-10-30T10:00:00.000"), fri.atTime(10, 0))
-        assertEquals(LocalDate.of(2026, 11, 9), v.day)
+        // Der Schultag liegt zehn Tage entfernt: Die Marke nennt heute.
+        assertEquals(fri, v.day)
         assertEquals(When("Herbstferien bis Fr 6.11.", red = false, busy = false, mid = ""), v.time)
         assertFalse(v.stale)
+    }
+
+    /** 22.12.26: abends vor drei Wochen Ferien, mittendrin und kurz vor Schluss. */
+    @Test
+    fun langeFerien() {
+        val text = "Ferien bis Di 12.1."
+        val back = LocalDate.of(2027, 1, 13)
+        fun file(from: LocalDate) = (0L..7L).map { from.plusDays(it) }
+            .filter { it.dayOfWeek.value <= 5 && it.isBefore(back) }
+            .map { if (it == LocalDate.of(2026, 12, 22)) day(it) else free(it, text) }
+            .plus(day(back)).joinToString(",")
+        fun at(d: LocalDate, h: Int) = kid(1, "Jonas", file(d), stand = "${d}T08:00:00.000") to d.atTime(h, 0)
+        val l = one(kid(1, "Jonas", day(mon))).second
+
+        // Vormittags am letzten Schultag: ganz normal heute.
+        val (k0, n0) = at(LocalDate.of(2026, 12, 22), 10)
+        assertEquals("HEUTE", WidgetModel.dayTag(listOf(view(k0, n0)), n0.toLocalDate(), l))
+        // Abends: morgen (Mittwoch, 23.12.) beginnen die Ferien – nicht der
+        // Plan vom Mittwoch in drei Wochen.
+        val (k1, n1) = at(LocalDate.of(2026, 12, 22), 21)
+        val v1 = view(k1, n1)
+        assertEquals(LocalDate.of(2026, 12, 23), v1.day)
+        assertEquals(text, v1.time.text)
+        // Mittendrin: heute, nicht veraltet; Vorschau drei freie Tage.
+        val (k2, n2) = at(LocalDate.of(2026, 12, 28), 10)
+        val v2 = view(k2, n2)
+        assertFalse(v2.stale)
+        assertEquals("HEUTE", WidgetModel.dayTag(listOf(v2), n2.toLocalDate(), l))
+        assertEquals(text, v2.time.text)
+        val one = one(k2).first
+        assertEquals(listOf("Mo", "Di", "Mi"), WidgetModel.daysFor(one, n2, l).map { it.label })
+        assertTrue(WidgetModel.daysFor(one, n2, l).all { it.free == "frei" })
+        // Letzter Ferientag abends: wieder der Schultag in der Vorschau.
+        val (k3, n3) = at(LocalDate.of(2027, 1, 12), 20)
+        assertEquals(back, view(k3, n3).day)
     }
 
     // ---- Punkt 2: Zeitraum ------------------------------------------------------------

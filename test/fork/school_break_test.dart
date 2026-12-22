@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/ui/today/today_from_lanis.dart' show freeDayName;
+import 'package:lanis/fork/widget/home_widget_data.dart' show widgetFreeDays;
+import 'package:liblanis/liblanis.dart' show CalendarEvent;
 import 'package:lanis/fork/ui/today/kid_hints.dart' show nextSchoolDayFree;
 import 'package:lanis/fork/ui/today/live_today_page.dart'
-    show freeNote, schoolBreak;
+    show freeNote, schoolBreakEnd;
 import 'package:lanis/fork/ui/today/today_model.dart';
 import 'package:lanis/fork/ui/today/today_page.dart';
 
-/// Ferienkopf der Karte auf „Heute“ (Rückmeldung 22.12.26): schoolBreak und
+/// Ferienkopf der Karte auf „Heute“ (Rückmeldung 22.12.26): schoolBreakEnd und
 /// _BreakHead statt „Nächster Schultag“.
 const _lessons = [
   DayLesson(
@@ -69,7 +72,7 @@ Widget _page(
           next: [_kid(lessons: planKnown ? _lessons : const [])],
           nextDates: [next],
           nextNotes: [freeNote(de, free, now, next, skip: label)],
-          breaks: [schoolBreak(free, now, next)],
+          breaks: [schoolBreakEnd(free, now, next)],
         ),
         onOpenDay: (_, _) {},
         onOrderMeal: (_) {},
@@ -85,9 +88,9 @@ void _pixel(WidgetTester t) {
 }
 
 void main() {
-  test('schoolBreak: nur Ferien, letzter freier Schultag', () {
-    SchoolBreak? at(DateTime now, Map<DateTime, String> free) =>
-        schoolBreak(free, now, nextSchoolDayFree(now, free));
+  test('schoolBreakEnd: nur Ferien, letzter freier Schultag', () {
+    DateTime? at(DateTime now, Map<DateTime, String> free) =>
+        schoolBreakEnd(free, now, nextSchoolDayFree(now, free));
     final end = DateTime(2027, 1, 12);
     for (final now in [
       DateTime(2026, 12, 22, 21), // letzter Schultag
@@ -95,7 +98,7 @@ void main() {
       DateTime(2027, 1, 9, 10), // Samstag in den Ferien
       DateTime(2027, 1, 11, 23), // vorletzter Ferientag
     ]) {
-      expect(at(now, _ferien), (label: 'Ferien', until: end), reason: '$now');
+      expect(at(now, _ferien), end, reason: '$now');
     }
     // Letzter Ferientag: morgen ist Schule, wieder der normale Kopf.
     expect(at(DateTime(2027, 1, 12, 10), _ferien), isNull);
@@ -149,7 +152,75 @@ void main() {
     expect(find.text('SCHULE WIEDER AB'), findsNothing);
   });
 
-  testWidgets('langer Name und große Schrift ohne Überlauf', (t) async {
+  test('Titel der Schule: Ferien ja, Ferientag und Betreuung nein', () {
+    final de = forkL10nFor('de');
+    for (final x in ['Ferien', 'Schöne Ferien!', 'Weihnachtsferien 2026/27']) {
+      expect(freeDayName(de, x), 'Ferien');
+    }
+    for (final x in [
+      'Beweglicher Ferientag',
+      'Ferienbetreuung',
+      'Studientag',
+    ]) {
+      expect(freeDayName(de, x), x);
+    }
+  });
+
+  testWidgets('„Schöne Ferien“ heißt überall „Ferien“ (Rückmeldung 22.12.26)', (
+    t,
+  ) async {
+    _pixel(t);
+    final free = _free(
+      DateTime(2026, 12, 23),
+      DateTime(2027, 1, 12),
+      'Schöne Ferien',
+    );
+    await t.pumpWidget(_page(DateTime(2026, 12, 22, 21), free));
+    await t.pumpAndSettle();
+    expect(find.text('Ferien bis Dienstag, 12. Januar'), findsOneWidget);
+    // Letzter Ferientag: „HEUTE · Ferien“ über „MORGEN“.
+    await t.pumpWidget(_page(DateTime(2027, 1, 12, 10), free));
+    await t.pumpAndSettle();
+    expect(find.text('Ferien'), findsOneWidget);
+    expect(find.textContaining('Schöne'), findsNothing);
+  });
+
+  test('Widget: laufende Ferien bis zum echten Ende, nicht bis Tag 3', () {
+    final events = [
+      CalendarEvent(
+        id: '1',
+        title: 'Schöne Ferien',
+        startTime: DateTime(2026, 12, 23),
+        endTime: DateTime(2027, 1, 13),
+        allDay: true,
+        description: '',
+        secret: false,
+        isNew: false,
+        public: true,
+        private: false,
+      ),
+      // Beginnt nach Tag 3: der Hintergrund lädt es nicht, also nie zählen.
+      CalendarEvent(
+        id: '2',
+        title: 'Beweglicher Ferientag',
+        startTime: DateTime(2027, 2, 8),
+        endTime: DateTime(2027, 2, 9),
+        allDay: true,
+        description: '',
+        secret: false,
+        isNew: false,
+        public: true,
+        private: false,
+      ),
+    ];
+    final free = widgetFreeDays(events, DateTime(2026, 12, 22, 21));
+    expect(free[DateTime(2026, 12, 28)], 'Schöne Ferien');
+    expect(free[DateTime(2027, 1, 12)], 'Schöne Ferien');
+    expect(free.containsKey(DateTime(2027, 1, 13)), isFalse);
+    expect(free.containsKey(DateTime(2027, 2, 8)), isFalse);
+  });
+
+  testWidgets('große Schrift ohne Überlauf', (t) async {
     _pixel(t);
     final free = _free(
       DateTime(2026, 12, 23),

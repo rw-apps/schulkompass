@@ -261,10 +261,6 @@ class WeekItem {
   final String? time;
 }
 
-/// Ferien bis zum nächsten Schultag: Name wie im Kalender der Schule und
-/// letzter freier Schultag.
-typedef SchoolBreak = ({String label, DateTime until});
-
 class FamilyToday {
   const FamilyToday({
     required this.now,
@@ -299,9 +295,9 @@ class FamilyToday {
   /// nächsten Schultags (Wunsch 06.11.26).
   final List<String?> nextNotes;
 
-  /// Ferien, die heute oder morgen beginnen bzw. laufen, je Kind
-  /// (schoolBreak in live_today_page.dart); null = keine.
-  final List<SchoolBreak?> breaks;
+  /// Letzter freier Schultag der Ferien, die morgen beginnen oder laufen,
+  /// je Kind (schoolBreakEnd in live_today_page.dart); null = keine.
+  final List<DateTime?> breaks;
 
   /// Nächster Schultag von Kind [i] ([nextDates], sonst [nextDate]). Ohne
   /// Index bei nur einem Kind dessen Tag (Prüfung 06.11.26: ein Termin ohne

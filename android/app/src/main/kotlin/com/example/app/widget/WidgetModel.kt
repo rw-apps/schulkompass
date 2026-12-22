@@ -381,6 +381,22 @@ object WidgetModel {
         }
     }
 
+    /**
+     * Erster freier Tag ab heute, wenn der gezeigte Schultag [d] eine Woche
+     * oder länger entfernt ist; sonst null. Das Widget zeigt dann diesen Tag
+     * („MITTWOCH · Ferien bis Di 12.1.“) statt [d].
+     *
+     * Ursache (22.12.26): Am Abend vor den Weihnachtsferien liegt der
+     * nächste Schultag am Mittwoch, 13.1. – „MITTWOCH 08:00–14:55“ läse sich
+     * wie morgen. Die Marke nennt nur den Wochentag, eindeutig ist er bis
+     * sechs Tage voraus. Grenze: Bei näheren Schultagen bleibt es dabei.
+     */
+    fun breakDay(kid: Kid, d: Day, now: LocalDateTime): Day? {
+        val today = now.toLocalDate()
+        if (d.date.isBefore(today.plusDays(7))) return null
+        return kid.days.firstOrNull { it.free != null && !it.date.isBefore(today) && it.date.isBefore(d.date) }
+    }
+
     /** Kein gezeigter Tag oder Abruf älter als [STALE_HOURS] (Vertrag Punkt 6). Ohne „stand“ zählt nur der Tag. */
     fun isStale(kid: Kid, day: Day?, now: LocalDateTime): Boolean =
         day == null || (kid.stand != null && kid.stand.plusHours(STALE_HOURS).isBefore(now))
@@ -401,6 +417,7 @@ object WidgetModel {
     fun whenText(kid: Kid, d: Day, now: LocalDateTime, l: Labels): When {
         val today = now.toLocalDate()
         val t = now.toLocalTime()
+        breakDay(kid, d, now)?.free?.let { return When(it, red = false, busy = false, mid = "") }
         if (d.date != today) {
             kid.days.firstOrNull { it.date == today }?.free?.let { return When(it, red = false, busy = false, mid = "") }
         }
@@ -576,8 +593,10 @@ object WidgetModel {
      */
     fun daysFor(kid: Kid, now: LocalDateTime, l: Labels): List<DayCell> {
         val today = now.toLocalDate()
-        val first = shownDay(kid, now) ?: return emptyList()
-        if (isStale(kid, first, now)) return emptyList()
+        val shown = shownDay(kid, now) ?: return emptyList()
+        if (isStale(kid, shown, now)) return emptyList()
+        // Lange Ferien: die nächsten freien Tage statt eines Tags in Wochen.
+        val first = breakDay(kid, shown, now) ?: shown
         val after = kid.days.filter { it.date.isAfter(first.date) }.take(PREVIEW_DAYS - 1)
         return (listOf(first) + after).mapIndexed { i, d ->
             val label = l.weekdays.getOrNull(d.date.dayOfWeek.value - 1).orEmpty()
@@ -614,7 +633,8 @@ object WidgetModel {
         } else {
             whenText(kid, d!!, now, l)
         }
-        return KidView(kid, if (stale) null else d!!.date, stale, time, slotsFor(kid, d, stale, now, l))
+        val day = if (stale) null else (breakDay(kid, d!!, now) ?: d).date
+        return KidView(kid, day, stale, time, slotsFor(kid, d, stale, now, l))
     }
 
     /** „18:05“, von einem anderen Tag mit Wochentag („Fr 18:05“). */

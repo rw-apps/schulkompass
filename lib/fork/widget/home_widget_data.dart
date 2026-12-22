@@ -31,7 +31,12 @@ import 'package:liblanis/liblanis.dart' show CalendarEvent, SubstitutionDay;
 import '../l10n/l10n.dart';
 import '../ui/plan/plan_model.dart';
 import '../ui/today/today_from_lanis.dart'
-    show dayLessonsFor, freeDaysAhead, freeDaysFrom, planWithSubstitutions;
+    show
+        dayLessonsFor,
+        freeDayName,
+        freeDaysAhead,
+        freeDaysFrom,
+        planWithSubstitutions;
 import '../ui/today/today_model.dart';
 
 /// Schlüssel der Widget-Daten in den SharedPreferences „HomeWidgetPreferences“
@@ -60,24 +65,42 @@ const widgetKidsSetting = 'fork-widget/kids';
 /// Widget „Stand …“ (veraltet, WidgetModel.kt).
 const widgetDaysAhead = 7;
 
+/// So weit zählen Ferien, die schon laufen oder gleich beginnen – länger als
+/// die Sommerferien (sechs Wochen).
+const _breakDaysAhead = 60;
+
 /// Schulfreie Tage für die Datei: Kalender der Schule bis heute +
 /// [freeDaysAhead], gesetzliche Feiertage (holidays_hessen.dart) bis heute +
 /// [widgetDaysAhead]. Ursache (Prüfung 06.11.26): Mit nur [freeDaysAhead]
 /// stand ein Feiertag an Tag 4–7 als Unterrichtstag in der Datei, und „krank
 /// bis …“ brach davor ab. Die Feiertage braucht kein Abruf, App
 /// (home_widget_sync.dart) und Hintergrund (notify_task.dart) schreiben
-/// dieselben Tage. Grenze: Ferien und Studientage nach Tag 3 kennt die Datei
-/// nicht – der Hintergrund lädt den Kalender nur so weit (notify_task.dart
-/// loadEvents); ein längerer Horizont nur in der App ließe die Datei
-/// zwischen App- und Hintergrundstand springen.
+/// dieselben Tage. Termine, die bis dahin beginnen, zählen mit ihrer ganzen
+/// Dauer. Ursache (22.12.26): Auch sie endeten an Tag 3 – vor den
+/// Weihnachtsferien (bis 12.1.) hätte das Widget „Ferien bis Fr. 25.12.“
+/// gezeigt und den 28.12. als Schultag. Grenze: Was erst nach Tag 3 beginnt,
+/// kennt die Datei nicht – der Hintergrund lädt den Kalender nur so weit
+/// (notify_task.dart loadEvents); ein längerer Horizont nur in der App ließe
+/// die Datei zwischen App- und Hintergrundstand springen.
 Map<DateTime, String> widgetFreeDays(
   List<CalendarEvent> events,
   DateTime now, {
   String className = '',
-}) => {
-  ...freeDaysFrom(const [], now, days: widgetDaysAhead),
-  ...freeDaysFrom(events, now, className: className, days: freeDaysAhead),
-};
+}) {
+  final horizon = DateTime(now.year, now.month, now.day + freeDaysAhead + 1);
+  return {
+    ...freeDaysFrom(const [], now, days: widgetDaysAhead),
+    ...freeDaysFrom(
+      [
+        for (final e in events)
+          if (e.startTime.isBefore(horizon)) e,
+      ],
+      now,
+      className: className,
+      days: _breakDaysAhead,
+    ),
+  };
+}
 
 /// Arbeiten, die die Datei kennt: wie [widgetDaysAhead]. Das Symbol leuchtet
 /// nur am gezeigten Tag selbst (Vorschlag 2, 30.10.26: sonst leuchtete es
@@ -184,12 +207,22 @@ List<Map<String, Object?>> widgetDays({
   final today = _day(now);
   final out = <Map<String, Object?>>[];
   final date = DateFormat(t.widgetFreeDate, t.localeName);
-  for (var i = 0; i <= widgetDaysAhead; i++) {
+  // Endet die Datei mit einem freien Tag (Ferien länger als
+  // [widgetDaysAhead]), kommt der erste Schultag danach hinzu. Ursache (22.12.26): Ohne einen Schultag in der
+  // Datei gilt sie als veraltet (WidgetModel.kt shownDay, isStale) – mitten
+  // in den Ferien stünde „Stand …“ statt „Ferien bis …“. Grenze: höchstens
+  // [_breakDaysAhead] Tage; ohne Plan des ersten Schultags bleibt es dabei.
+  for (var i = 0; i <= _breakDaysAhead; i++) {
+    if (i > widgetDaysAhead && (out.isEmpty || out.last['free'] == null)) {
+      break;
+    }
     final d = DateTime(today.year, today.month, today.day + i);
     final wd = d.weekday - 1;
     if (wd > 4) continue;
-    final label = free[d];
-    if (label != null) {
+    final title = free[d];
+    if (title != null) {
+      if (i > widgetDaysAhead) continue;
+      final label = freeDayName(t, title);
       // Letzter freier Tag am Stück (Wochenenden zählen mit).
       var end = d;
       while (true) {

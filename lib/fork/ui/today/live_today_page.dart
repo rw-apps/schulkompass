@@ -12,6 +12,7 @@ import 'package:lanis/fork/absence/absence_days.dart'
 import 'package:lanis/fork/absence/absence_form.dart' show AbsenceEntry;
 import 'package:lanis/fork/absence/absence_view.dart';
 
+import '../../data/portal_rules.dart';
 import '../../l10n/l10n.dart';
 import '../live/family.dart';
 import '../live/absence_live.dart';
@@ -124,13 +125,10 @@ String? freeNote(
       : t.widgetFreeUntil(label, date);
 }
 
-/// Ferien im Titel eines freien Tags („Ferien“, „Weihnachtsferien“), aber
-/// kein einzelner „Ferientag“.
-final _breakTitle = RegExp(r'ferien(?!tag)', caseSensitive: false);
-
-/// Ferien zwischen [now] und dem nächsten Schultag [next] für den
-/// Ferienkopf der Karte (KidCard.schoolBreak); null = keine, dann bleibt es
-/// beim Kopf „Nächster Schultag“ mit [freeNote].
+/// Letzter freier Schultag der Ferien zwischen [now] und dem nächsten
+/// Schultag [next] für den Ferienkopf der Karte (KidCard.breakEnd); null =
+/// keine Ferien (PortalRules.schoolBreak), dann bleibt es beim Kopf
+/// „Nächster Schultag“ mit [freeNote].
 ///
 /// Ursache (Rückmeldung 22.12.26): Am letzten Schultag stand groß
 /// „Nächster Schultag Mittwoch, 13. Januar“ und nur klein „Ferien bis Di
@@ -139,7 +137,7 @@ final _breakTitle = RegExp(r'ferien(?!tag)', caseSensitive: false);
 /// kein freier Schultag mehr dazwischen – null, die Karte zeigt dann wieder
 /// den vollen Plan des ersten Schultags. Einzelne freie Tage („Studientag“,
 /// „Beweglicher Ferientag“) sind keine Ferien.
-SchoolBreak? schoolBreak(
+DateTime? schoolBreakEnd(
   Map<DateTime, String> free,
   DateTime now,
   DateTime next,
@@ -148,9 +146,8 @@ SchoolBreak? schoolBreak(
     for (final e in free.entries)
       if (e.key.isAfter(now) && e.key.isBefore(next)) e,
   ]..sort((a, b) => a.key.compareTo(b.key));
-  if (!days.any((e) => _breakTitle.hasMatch(e.value))) return null;
-  final names = {for (final e in days) e.value};
-  return (label: names.take(2).join(' · '), until: days.last.key);
+  if (!days.any((e) => PortalRules.schoolBreak.hasMatch(e.value))) return null;
+  return days.last.key;
 }
 
 /// Erster Tag, an den jetzt erinnert wird (mealReminderDays, mit den
@@ -607,7 +604,7 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
             ],
             breaks: [
               for (final (m, _) in shown)
-                schoolBreak(freeOf[m.accountId] ?? const {}, now, nextOf(m)),
+                schoolBreakEnd(freeOf[m.accountId] ?? const {}, now, nextOf(m)),
             ],
           ),
           onOpenDay: widget.onOpenDay == null

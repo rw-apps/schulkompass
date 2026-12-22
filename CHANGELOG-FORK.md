@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.6 (9578)** – Ferien einheitlich
+
+- „Heute“ und Widget schreiben bei allen Kindern „Ferien bis …“. Vorher stand dort der Titel aus dem Kalender der Schule, z. B. „Schöne Ferien bis …“.
+- Widget: Ferien zeigen ihr echtes Ende. Vorher endeten sie nach drei Tagen („Ferien bis Fr. 25.12.“ statt 12.1.). Liegt der nächste Schultag eine Woche oder länger entfernt, steht dort der Ferientag statt des Plans in drei Wochen.
+
 **5.5 (9577)** – Ferien auf „Heute“
 
 - Vor und in den Ferien steht groß „Ferien bis Dienstag, 12. Januar“ statt „Nächster Schultag“. Der erste Schultag folgt als kleiner Kasten mit Datum, Beginn und erstem Fach; Antippen öffnet ihn im Kalender. Am letzten Ferientag steht wieder der ganze Plan.

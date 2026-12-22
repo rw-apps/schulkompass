@@ -188,9 +188,31 @@ void main() {
       DateTime(2026, 11, 2): 'Herbstferien',
     };
     final r = days(const [], tuesday, free: free);
-    expect(r[1], {'date': '2026-10-28', 'free': 'Herbstferien bis Mo. 2.11.'});
+    expect(r[1], {'date': '2026-10-28', 'free': 'Ferien bis Mo. 2.11.'});
     expect(r.last['date'], '2026-11-03');
     expect(r.last.containsKey('free'), isFalse);
+  });
+
+  test('Lange Ferien: erster Schultag danach steht in der Datei', () {
+    final free = {
+      for (
+        var d = DateTime(2026, 12, 23);
+        d.isBefore(DateTime(2027, 1, 13));
+        d = DateTime(d.year, d.month, d.day + 1)
+      )
+        if (d.weekday <= 5) d: 'Schöne Ferien',
+    };
+    for (final now in [DateTime(2026, 12, 22, 21), DateTime(2026, 12, 28, 9)]) {
+      final r = days(const [], now, free: free);
+      expect(r.last['date'], '2027-01-13');
+      expect(r.last.containsKey('free'), isFalse);
+      final off = [
+        for (final d in r)
+          if (d['free'] != null) d,
+      ];
+      expect(off.map((d) => d['free']).toSet(), {'Ferien bis Di. 12.1.'});
+      expect(off.length, lessThan(8), reason: 'nur die ersten sieben Tage');
+    }
   });
 
   Map<String, Object?> jonas({DateTime? stand}) => widgetKidEntry(

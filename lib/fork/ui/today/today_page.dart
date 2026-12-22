@@ -10,6 +10,7 @@ import '../../class_choice.dart' show classLabel;
 import '../../absence/absence_today.dart' show absenceKindIsLate;
 import 'kid_hints.dart';
 import 'kind_icons.dart';
+import 'today_from_lanis.dart' show freeDayName;
 import 'today_model.dart';
 import '../../l10n/slot_text.dart';
 
@@ -215,7 +216,7 @@ class TodayPage extends StatelessWidget {
           nextDay: i < data.next.length ? data.next[i] : null,
           nextDate: data.nextDateOf(i),
           nextNote: i < data.nextNotes.length ? data.nextNotes[i] : null,
-          schoolBreak: i < data.breaks.length ? data.breaks[i] : null,
+          breakEnd: i < data.breaks.length ? data.breaks[i] : null,
           exams: examsFor(data.week, i, data.kids.length),
           onEnterTimes: onEnterTimes,
         ),
@@ -357,7 +358,7 @@ class KidCard extends StatelessWidget {
     this.nextDay,
     this.nextDate,
     this.nextNote,
-    this.schoolBreak,
+    this.breakEnd,
     this.exams = const [],
     this.onEnterTimes,
   });
@@ -381,7 +382,7 @@ class KidCard extends StatelessWidget {
 
   /// Ferien bis zum nächsten Schultag (FamilyToday.breaks): Kopf „Ferien bis
   /// …“ und eine Zeile zum ersten Schultag statt dessen ganzem Plan.
-  final SchoolBreak? schoolBreak;
+  final DateTime? breakEnd;
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
 
@@ -436,7 +437,7 @@ class KidCard extends StatelessWidget {
         nextDate != null &&
             (status.phase == DayPhase.over ||
                 status.phase == DayPhase.noLessons)
-        ? schoolBreak
+        ? breakEnd
         : null;
     final ahead = showNext || onBreak != null;
     final planKid = showNext ? next : kid;
@@ -587,14 +588,17 @@ class KidCard extends StatelessWidget {
           // Meldung darunter (es gehört zu diesem Tag).
           if (onBreak != null) ...[
             const SizedBox(height: Sp.m),
-            _BreakHead(schoolBreak: onBreak, doneAt: doneAt),
+            _BreakHead(until: onBreak, doneAt: doneAt),
           ] else if (showNext) ...[
             const SizedBox(height: Sp.m),
             _NextDayHead(
               day: nextDate!,
               now: now,
               doneAt: doneAt,
-              freeLabel: kid.freeLabel,
+              freeLabel: switch (kid.freeLabel) {
+                final f? => freeDayName(t, f),
+                null => null,
+              },
               // Den Grund von heute nimmt freeNote heraus (skip), er steht
               // schon oben bei „Heute“ (freeLabel).
               note: nextNote,
@@ -988,11 +992,12 @@ class _TodayDone extends StatelessWidget {
 /// Kopf der Karte vor und in den Ferien: „AB MORGEN · Ferien bis Dienstag,
 /// 12. Januar“, an den Ferientagen „HEUTE · …“ (ohne die erledigte Zeile von
 /// heute, sie hieße nur noch einmal „Ferien“). Ursache und Grenze:
-/// schoolBreak (live_today_page.dart).
+/// schoolBreakEnd (live_today_page.dart).
 class _BreakHead extends StatelessWidget {
-  const _BreakHead({required this.schoolBreak, this.doneAt});
+  const _BreakHead({required this.until, this.doneAt});
 
-  final SchoolBreak schoolBreak;
+  /// Letzter freier Schultag.
+  final DateTime until;
 
   /// Ende der letzten Stunde heute; null = heute kein Unterricht.
   final String? doneAt;
@@ -1016,8 +1021,8 @@ class _BreakHead extends StatelessWidget {
         const SizedBox(height: Sp.xxs),
         Text(
           t.widgetFreeUntil(
-            schoolBreak.label,
-            formatDate(t, t.dateLong, schoolBreak.until),
+            t.schoolBreakName,
+            formatDate(t, t.dateLong, until),
           ),
           style: k.section,
         ),
@@ -1509,7 +1514,10 @@ class _NowPanel extends StatelessWidget {
         // Herbstferien“ statt nur „Kein Unterricht“.
         label = upperFor(t, t.dayToday);
         title = kid.freeLabel == null ? t.noLessons : t.kindFree;
-        meta = kid.freeLabel;
+        meta = switch (kid.freeLabel) {
+          final f? => freeDayName(t, f),
+          null => null,
+        };
       case DayPhase.untimed:
         final x = l[status.next!];
         label = upperFor(

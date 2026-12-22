@@ -96,6 +96,17 @@ abstract final class PortalRules {
     caseSensitive: false,
   );
 
+  /// Ferien im Titel eines freien Tags („Schöne Ferien!“,
+  /// „Weihnachtsferien 2026/27“), aber kein einzelner „Ferientag“ und keine
+  /// „Ferienbetreuung“. „Heute“ und Widget schreiben dafür immer dasselbe
+  /// Wort (schoolBreakName). Ursache (Rückmeldung 22.12.26): Mit dem Titel
+  /// der Schule stand bei einem Kind „Ferien bis …“, beim anderen „Schöne
+  /// Ferien bis …“. Der Kalender zeigt weiter den Titel der Schule.
+  static final schoolBreak = RegExp(
+    r'ferien(?![a-zäöüß])',
+    caseSensitive: false,
+  );
+
   /// Nur ein Teil des Tages frei („Unterrichtsfrei ab 11:30 Uhr“, „nach
   /// der 4. Stunde“): Der Stundenplan bleibt.
   static final partialDay = RegExp(

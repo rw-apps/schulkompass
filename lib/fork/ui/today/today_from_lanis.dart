@@ -888,6 +888,11 @@ Map<DateTime, String> freeDaysFrom(
   return out;
 }
 
+/// Name eines freien Tags für „Heute“ und das Widget: Ferien immer mit
+/// demselben Wort (PortalRules.schoolBreak), sonst der Titel der Schule.
+String freeDayName(ForkL10n t, String title) =>
+    PortalRules.schoolBreak.hasMatch(title) ? t.schoolBreakName : title;
+
 /// Spanne der schulfreien Tage (freeDaysFrom, `days`) für Heute und die
 /// Sammelmeldung: heute bis zum nächsten Schultag, auch Freitag → Montag.
 /// EIN Wert für die App (live_today_page.dart) und den Hintergrund

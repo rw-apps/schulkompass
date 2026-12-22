@@ -1210,6 +1210,7 @@
   "dayBarInfo": "Gün çubuğunu açıkla",
   "coursesTeacherNotYet": "“Mein Unterricht” öğretmenler için henüz uygulamada yok. “Diğer” altında portalda açılır.",
   "timetableTeacherNotYet": "Ders programı ve etkinlikler öğretmenler için henüz uygulamada yok.",
+  "schoolBreakName": "Tatil",
   "breakFromTomorrow": "Yarından itibaren",
   "schoolAgainFrom": "Okul yeniden başlıyor",
   "schoolStartsAt": "Başlangıç {time}"
