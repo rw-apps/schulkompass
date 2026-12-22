@@ -1,5 +1,10 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.5 (9577)** – Ferien auf „Heute“
+
+- Vor und in den Ferien steht groß „Ferien bis Dienstag, 12. Januar“ statt „Nächster Schultag“. Der erste Schultag folgt als kleiner Kasten mit Datum, Beginn und erstem Fach; Antippen öffnet ihn im Kalender. Am letzten Ferientag steht wieder der ganze Plan.
+- An den Ferientagen selbst fehlte das Ende der Ferien bisher.
+
 **5.4 (9576)** – Konten ohne bekannte Kontoart
 
 - Hintergrundprüfung: Ein Konto, dessen Art (Schüler, Eltern, Lehrkraft) noch nicht gespeichert ist – etwa nach einem älteren Geräteumzug –, gilt nicht mehr als Schülerkonto. Die App fragt die Art beim nächsten Lauf einmal beim Portal ab und merkt sie sich. Ist sie danach noch unbekannt, kommen für dieses Konto keine Meldungen, bis es einmal in der App geöffnet wurde. Vorher hätte ein Lehrerkonto so den Vertretungsplan der ganzen Schule gemeldet.
