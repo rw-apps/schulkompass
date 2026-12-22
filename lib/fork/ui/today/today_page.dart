@@ -215,6 +215,7 @@ class TodayPage extends StatelessWidget {
           nextDay: i < data.next.length ? data.next[i] : null,
           nextDate: data.nextDateOf(i),
           nextNote: i < data.nextNotes.length ? data.nextNotes[i] : null,
+          schoolBreak: i < data.breaks.length ? data.breaks[i] : null,
           exams: examsFor(data.week, i, data.kids.length),
           onEnterTimes: onEnterTimes,
         ),
@@ -356,6 +357,7 @@ class KidCard extends StatelessWidget {
     this.nextDay,
     this.nextDate,
     this.nextNote,
+    this.schoolBreak,
     this.exams = const [],
     this.onEnterTimes,
   });
@@ -376,6 +378,10 @@ class KidCard extends StatelessWidget {
 
   /// Was bis [nextDate] frei ist (FamilyToday.nextNotes).
   final String? nextNote;
+
+  /// Ferien bis zum nächsten Schultag (FamilyToday.breaks): Kopf „Ferien bis
+  /// …“ und eine Zeile zum ersten Schultag statt dessen ganzem Plan.
+  final SchoolBreak? schoolBreak;
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
 
@@ -424,6 +430,15 @@ class KidCard extends StatelessWidget {
         nextDate != null &&
         next.lessons.any((x) => !x.cancelled) &&
         (status.phase == DayPhase.over || status.phase == DayPhase.noLessons);
+    // Ferien: auch ohne Plan des ersten Schultags (nach den Sommerferien
+    // gibt es ihn oft noch nicht), daher nicht an [showNext] gebunden.
+    final onBreak =
+        nextDate != null &&
+            (status.phase == DayPhase.over ||
+                status.phase == DayPhase.noLessons)
+        ? schoolBreak
+        : null;
+    final ahead = showNext || onBreak != null;
     final planKid = showNext ? next : kid;
     // Uhrzeit vor Schulbeginn: Leiste ohne „erledigt“, oben die erste Stunde.
     final planNow = showNext ? DateTime(now.year, now.month, now.day) : now;
@@ -436,7 +451,7 @@ class KidCard extends StatelessWidget {
     // dann erledigt und entfallen; es bleiben die Gruppe mit diesem Tag
     // und davor ggf. „ZAHLUNG“ und „ESSEN“ (groupHints, ohne Tag) – keiner
     // der Köpfe widerspricht dem Kartenkopf.
-    final shownDay = showNext ? nextDate! : now;
+    final shownDay = ahead ? nextDate! : now;
     final openDay = onOpenDay == null ? null : () => onOpenDay!(kid, shownDay);
     // Meldung des Tages, den die Karte zeigt: heute bzw. nach Schulschluss
     // der nächste Schultag (Vorschlag 4, 05.11.26: vorher galt das Band nur
@@ -445,9 +460,9 @@ class KidCard extends StatelessWidget {
     // zu Hause. Die Hinweise dieser Tage filtert kidHints selbst
     // (ChildToday.sickDays): Änderungen und „Essen bestellen“ entfallen,
     // Abbestellen und verpasste Arbeit kommen hinzu.
-    final report = showNext ? next.reportedAbsence : kid.reportedAbsence;
+    final report = ahead ? next?.reportedAbsence : kid.reportedAbsence;
     final absentShown = report != null && !absenceKindIsLate(report.kind);
-    final shown = !showNext
+    final shown = !ahead
         ? hints
         : [
             for (final h in hints)
@@ -570,7 +585,10 @@ class KidCard extends StatelessWidget {
           ),
           // Nach Schulschluss: Kopf des nächsten Schultags, das Band seiner
           // Meldung darunter (es gehört zu diesem Tag).
-          if (showNext) ...[
+          if (onBreak != null) ...[
+            const SizedBox(height: Sp.m),
+            _BreakHead(schoolBreak: onBreak, doneAt: doneAt),
+          ] else if (showNext) ...[
             const SizedBox(height: Sp.m),
             _NextDayHead(
               day: nextDate!,
@@ -590,7 +608,7 @@ class KidCard extends StatelessWidget {
               kind: a.kind,
               detail: a.detail,
               tone: tone,
-              day: showNext ? relativeDay(t, nextDate!, now) : null,
+              day: ahead ? relativeDay(t, nextDate!, now) : null,
               // Antippen öffnet die Krankmeldung dieses Kindes wie
               // „Gemeldet“ unten und die Zeile unter „Nachrichten“
               // (Wunsch 05.11.26).
@@ -616,103 +634,116 @@ class KidCard extends StatelessWidget {
               ),
             ],
           ],
-          const SizedBox(height: Sp.l),
-          // „Ganzer Tag ›“ macht sichtbar, dass Antippen den Tag im Kalender
-          // öffnet (die Leiste allein verriet das nicht, Mockup 21.10.26).
-          _SectionHead(
-            text: t.timetableTitle,
-            link: t.wholeDay,
-            onTap: openDay,
-            // Farben und Antippen der Tagesleiste (Wunsch 12.12.26). Nur
-            // mit Leiste – Bedingung wie unten beim _DayBar (Nachprüfung:
-            // sonst erklärte das (i) an schulfreien Tagen eine Leiste, die
-            // fehlt).
-            onInfo: planKid.lessons.any((x) => !x.cancelled)
-                ? () => showDayBarLegend(context)
-                : null,
-          ),
-          // Rahmen statt Fläche: gefüllt = Hinweis, umrandet = Plan. Die
-          // ganze umrandete Fläche öffnet den Tag (alle Stunden, Pausen).
-          Opacity(
-            opacity: absentShown ? 0.45 : 1,
-            child: Material(
-              color: k.p.card,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(Rad.row),
-                side: BorderSide(color: k.p.faint, width: Sz.frame),
-              ),
-              child: InkWell(
-                customBorder: RoundedRectangleBorder(
+          if (onBreak != null) ...[
+            const SizedBox(height: Sp.m),
+            _FirstDayRow(
+              day: nextDate!,
+              lessons: next?.lessons ?? const [],
+              onTap: openDay,
+            ),
+          ] else ...[
+            const SizedBox(height: Sp.l),
+            // „Ganzer Tag ›“ macht sichtbar, dass Antippen den Tag im Kalender
+            // öffnet (die Leiste allein verriet das nicht, Mockup 21.10.26).
+            _SectionHead(
+              text: t.timetableTitle,
+              link: t.wholeDay,
+              onTap: openDay,
+              // Farben und Antippen der Tagesleiste (Wunsch 12.12.26). Nur
+              // mit Leiste – Bedingung wie unten beim _DayBar (Nachprüfung:
+              // sonst erklärte das (i) an schulfreien Tagen eine Leiste, die
+              // fehlt).
+              onInfo: planKid.lessons.any((x) => !x.cancelled)
+                  ? () => showDayBarLegend(context)
+                  : null,
+            ),
+            // Rahmen statt Fläche: gefüllt = Hinweis, umrandet = Plan. Die
+            // ganze umrandete Fläche öffnet den Tag (alle Stunden, Pausen).
+            Opacity(
+              opacity: absentShown ? 0.45 : 1,
+              child: Material(
+                color: k.p.card,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(Rad.row),
+                  side: BorderSide(color: k.p.faint, width: Sz.frame),
                 ),
-                onTap: openDay,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    Sp.m,
-                    Sp.s + Sp.xxs,
-                    Sp.m,
-                    Sp.m,
+                child: InkWell(
+                  customBorder: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(Rad.row),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _NowPanel(
-                        kid: planKid,
-                        status: planStatus,
-                        nextDay: showNext,
-                      ),
-                      // Ohne stattfindende Stunde (alle fallen aus, schulfrei)
-                      // keine Leiste: Sie hätte nur rote bzw. keine Abschnitte.
-                      if (planKid.lessons.any((x) => !x.cancelled)) ...[
-                        const SizedBox(height: Sp.m),
-                        _DayBar(kid: planKid, status: planStatus, now: planNow),
+                  onTap: openDay,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Sp.m,
+                      Sp.s + Sp.xxs,
+                      Sp.m,
+                      Sp.m,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _NowPanel(
+                          kid: planKid,
+                          status: planStatus,
+                          nextDay: showNext,
+                        ),
+                        // Ohne stattfindende Stunde (alle fallen aus, schulfrei)
+                        // keine Leiste: Sie hätte nur rote bzw. keine Abschnitte.
+                        if (planKid.lessons.any((x) => !x.cancelled)) ...[
+                          const SizedBox(height: Sp.m),
+                          _DayBar(
+                            kid: planKid,
+                            status: planStatus,
+                            now: planNow,
+                          ),
+                        ],
                       ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (onEnterTimes != null &&
+                planKid.lessons.isNotEmpty &&
+                !planKid.lessons.every(hasTime)) ...[
+              const SizedBox(height: Sp.s),
+              InkWell(
+                onTap: () => onEnterTimes!(kid),
+                borderRadius: BorderRadius.circular(Rad.bar),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Sp.xs),
+                  child: Row(
+                    children: [
+                      Icon(Icons.schedule, size: Sz.icon, color: k.p.muted),
+                      const SizedBox(width: Sp.s),
+                      Expanded(child: Text(t.enterLessonTimes, style: k.link)),
+                      Icon(
+                        Icons.chevron_right,
+                        size: Sz.icon,
+                        color: k.link.color,
+                      ),
                     ],
                   ),
                 ),
               ),
-            ),
-          ),
-          if (onEnterTimes != null &&
-              planKid.lessons.isNotEmpty &&
-              !planKid.lessons.every(hasTime)) ...[
-            const SizedBox(height: Sp.s),
-            InkWell(
-              onTap: () => onEnterTimes!(kid),
-              borderRadius: BorderRadius.circular(Rad.bar),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: Sp.xs),
-                child: Row(
-                  children: [
-                    Icon(Icons.schedule, size: Sz.icon, color: k.p.muted),
-                    const SizedBox(width: Sp.s),
-                    Expanded(child: Text(t.enterLessonTimes, style: k.link)),
-                    Icon(
-                      Icons.chevron_right,
-                      size: Sz.icon,
-                      color: k.link.color,
-                    ),
-                  ],
+            ],
+            if (planKid.lunch case final dish?) ...[
+              const SizedBox(height: Sp.s),
+              InkWell(
+                onTap: onOrderMeal == null ? null : () => onOrderMeal!(kid),
+                borderRadius: BorderRadius.circular(Rad.bar),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Sp.xs),
+                  child: Row(
+                    children: [
+                      Icon(Icons.restaurant, size: Sz.icon, color: k.p.muted),
+                      const SizedBox(width: Sp.s),
+                      Expanded(child: Text(t.mealLunch(dish), style: k.meta)),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-          if (planKid.lunch case final dish?) ...[
-            const SizedBox(height: Sp.s),
-            InkWell(
-              onTap: onOrderMeal == null ? null : () => onOrderMeal!(kid),
-              borderRadius: BorderRadius.circular(Rad.bar),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: Sp.xs),
-                child: Row(
-                  children: [
-                    Icon(Icons.restaurant, size: Sz.icon, color: k.p.muted),
-                    const SizedBox(width: Sp.s),
-                    Expanded(child: Text(t.mealLunch(dish), style: k.meta)),
-                  ],
-                ),
-              ),
-            ),
+            ],
           ],
           ..._actions(t, report),
         ],
@@ -899,28 +930,13 @@ class _NextDayHead extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(upperFor(t, t.dayToday), style: k.dateCaps),
-        const SizedBox(height: Sp.xs),
-        Row(
-          children: [
-            Icon(Icons.check_circle_outline, color: k.p.muted, size: Sz.icon),
-            const SizedBox(width: Sp.s),
-            Expanded(
-              child: Text(
-                done == null
-                    ? (freeLabel ?? t.noLessons)
-                    // Ohne Uhrzeiten (untimedOverHour) kein „seit …“.
-                    : done.isEmpty
-                    ? t.schoolOverTitle
-                    : t.schoolOverSince(done),
-                style: k.meta,
-              ),
-            ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: Sp.l),
-          child: Container(height: Sz.frame, color: k.p.line),
+        _TodayDone(
+          done == null
+              ? (freeLabel ?? t.noLessons)
+              // Ohne Uhrzeiten (untimedOverHour) kein „seit …“.
+              : done.isEmpty
+              ? t.schoolOverTitle
+              : t.schoolOverSince(done),
         ),
         Text(
           upperFor(t, tomorrow ? t.dayTomorrow : t.nextSchoolDayLabel),
@@ -933,6 +949,136 @@ class _NextDayHead extends StatelessWidget {
           Text(n, style: k.meta),
         ],
       ],
+    );
+  }
+}
+
+/// „HEUTE · Unterricht vorbei seit …“ mit Trennlinie, über dem Kopf des
+/// nächsten Schultags bzw. der Ferien.
+class _TodayDone extends StatelessWidget {
+  const _TodayDone(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(upperFor(t, t.dayToday), style: k.dateCaps),
+        const SizedBox(height: Sp.xs),
+        Row(
+          children: [
+            Icon(Icons.check_circle_outline, color: k.p.muted, size: Sz.icon),
+            const SizedBox(width: Sp.s),
+            Expanded(child: Text(text, style: k.meta)),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: Sp.l),
+          child: Container(height: Sz.frame, color: k.p.line),
+        ),
+      ],
+    );
+  }
+}
+
+/// Kopf der Karte vor und in den Ferien: „AB MORGEN · Ferien bis Dienstag,
+/// 12. Januar“, an den Ferientagen „HEUTE · …“ (ohne die erledigte Zeile von
+/// heute, sie hieße nur noch einmal „Ferien“). Ursache und Grenze:
+/// schoolBreak (live_today_page.dart).
+class _BreakHead extends StatelessWidget {
+  const _BreakHead({required this.schoolBreak, this.doneAt});
+
+  final SchoolBreak schoolBreak;
+
+  /// Ende der letzten Stunde heute; null = heute kein Unterricht.
+  final String? doneAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    final done = doneAt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (done != null)
+          _TodayDone(
+            done.isEmpty ? t.schoolOverTitle : t.schoolOverSince(done),
+          ),
+        Text(
+          upperFor(t, done == null ? t.dayToday : t.breakFromTomorrow),
+          style: k.dateCaps,
+        ),
+        const SizedBox(height: Sp.xxs),
+        Text(
+          t.widgetFreeUntil(
+            schoolBreak.label,
+            formatDate(t, t.dateLong, schoolBreak.until),
+          ),
+          style: k.section,
+        ),
+      ],
+    );
+  }
+}
+
+/// Erster Schultag nach den Ferien in einer Zeile statt mit ganzem Plan:
+/// Datum, Beginn und erstes Fach; Antippen öffnet den Tag im Kalender.
+/// Grenze: Ohne Plan (neues Schuljahr) steht nur das Datum.
+class _FirstDayRow extends StatelessWidget {
+  const _FirstDayRow({required this.day, required this.lessons, this.onTap});
+
+  final DateTime day;
+  final List<DayLesson> lessons;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    final first = lessons.where((x) => !x.cancelled).firstOrNull;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Rad.row),
+      side: BorderSide(color: k.p.faint, width: Sz.frame),
+    );
+    return Material(
+      color: k.p.card,
+      shape: shape,
+      child: InkWell(
+        customBorder: shape,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(Sp.m),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(upperFor(t, t.schoolAgainFrom), style: k.planNowLabel),
+                    const SizedBox(height: Sp.xxs),
+                    Text(formatDate(t, t.dateLong, day), style: k.cardSection),
+                    if (first != null)
+                      Text(
+                        [
+                          if (hasTime(first)) t.schoolStartsAt(first.start),
+                          first.subject,
+                        ].join(' · '),
+                        style: k.meta,
+                      ),
+                  ],
+                ),
+              ),
+              if (onTap != null)
+                Icon(Icons.chevron_right, size: Sz.icon, color: k.link.color),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

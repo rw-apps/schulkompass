@@ -1209,5 +1209,8 @@
   "dayBarTap": "Dersi görmek için bir bölüme dokunun. Çubuk, yapılan ilk dersten yapılan son derse kadar uzanır.",
   "dayBarInfo": "Gün çubuğunu açıkla",
   "coursesTeacherNotYet": "“Mein Unterricht” öğretmenler için henüz uygulamada yok. “Diğer” altında portalda açılır.",
-  "timetableTeacherNotYet": "Ders programı ve etkinlikler öğretmenler için henüz uygulamada yok."
+  "timetableTeacherNotYet": "Ders programı ve etkinlikler öğretmenler için henüz uygulamada yok.",
+  "breakFromTomorrow": "Yarından itibaren",
+  "schoolAgainFrom": "Okul yeniden başlıyor",
+  "schoolStartsAt": "Başlangıç {time}"
 }

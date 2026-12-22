@@ -124,6 +124,35 @@ String? freeNote(
       : t.widgetFreeUntil(label, date);
 }
 
+/// Ferien im Titel eines freien Tags („Ferien“, „Weihnachtsferien“), aber
+/// kein einzelner „Ferientag“.
+final _breakTitle = RegExp(r'ferien(?!tag)', caseSensitive: false);
+
+/// Ferien zwischen [now] und dem nächsten Schultag [next] für den
+/// Ferienkopf der Karte (KidCard.schoolBreak); null = keine, dann bleibt es
+/// beim Kopf „Nächster Schultag“ mit [freeNote].
+///
+/// Ursache (Rückmeldung 22.12.26): Am letzten Schultag stand groß
+/// „Nächster Schultag Mittwoch, 13. Januar“ und nur klein „Ferien bis Di
+/// 12.1.“; an den Ferientagen selbst fehlte das Ende ganz, weil [freeNote]
+/// den Grund von heute auslässt (skip). Grenze: Am letzten freien Tag liegt
+/// kein freier Schultag mehr dazwischen – null, die Karte zeigt dann wieder
+/// den vollen Plan des ersten Schultags. Einzelne freie Tage („Studientag“,
+/// „Beweglicher Ferientag“) sind keine Ferien.
+SchoolBreak? schoolBreak(
+  Map<DateTime, String> free,
+  DateTime now,
+  DateTime next,
+) {
+  final days = [
+    for (final e in free.entries)
+      if (e.key.isAfter(now) && e.key.isBefore(next)) e,
+  ]..sort((a, b) => a.key.compareTo(b.key));
+  if (!days.any((e) => _breakTitle.hasMatch(e.value))) return null;
+  final names = {for (final e in days) e.value};
+  return (label: names.take(2).join(' · '), until: days.last.key);
+}
+
 /// Erster Tag, an den jetzt erinnert wird (mealReminderDays, mit den
 /// eingeschalteten Wochentagen); null sonst oder wenn das Kind nie bestellt.
 ///
@@ -575,6 +604,10 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
                   nextOf(m),
                   skip: kid.freeLabel,
                 ),
+            ],
+            breaks: [
+              for (final (m, _) in shown)
+                schoolBreak(freeOf[m.accountId] ?? const {}, now, nextOf(m)),
             ],
           ),
           onOpenDay: widget.onOpenDay == null
