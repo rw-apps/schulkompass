@@ -258,6 +258,7 @@ List<Map<String, Object?>> widgetDays({
   required ForkL10n t,
   Map<DateTime, String> free = const {},
   String className = '',
+  DateTime? planUnknownFrom,
 }) {
   final today = _day(now);
   final out = <Map<String, Object?>>[];
@@ -291,6 +292,14 @@ List<Map<String, Object?>> widgetDays({
       out.add(
         _dayJson(d, const [], free: t.widgetFreeUntil(label, date.format(end))),
       );
+      continue;
+    }
+    // Neues Schuljahr, neuer Plan noch nicht da ([planUnknownFrom],
+    // plan_seen.dart): der Schultag ohne Stunden, mit „Stundenplan folgt“
+    // statt Zeiten (WidgetModel.kt Day.note). Als Schultag muss er in der
+    // Datei stehen, sonst gälte sie nach langen Ferien als veraltet.
+    if (planUnknownFrom != null && !d.isBefore(planUnknownFrom)) {
+      out.add({'date': isoDate(d), 'note': t.planFollows});
       continue;
     }
     final rows = [

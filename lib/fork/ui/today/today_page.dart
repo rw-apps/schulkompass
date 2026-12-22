@@ -217,6 +217,8 @@ class TodayPage extends StatelessWidget {
           nextDate: data.nextDateOf(i),
           nextNote: i < data.nextNotes.length ? data.nextNotes[i] : null,
           breakEnd: i < data.breaks.length ? data.breaks[i] : null,
+          nextPlanKnown:
+              i >= data.nextPlanKnown.length || data.nextPlanKnown[i],
           exams: examsFor(data.week, i, data.kids.length),
           onEnterTimes: onEnterTimes,
         ),
@@ -359,6 +361,7 @@ class KidCard extends StatelessWidget {
     this.nextDate,
     this.nextNote,
     this.breakEnd,
+    this.nextPlanKnown = true,
     this.exams = const [],
     this.onEnterTimes,
   });
@@ -383,6 +386,11 @@ class KidCard extends StatelessWidget {
   /// Ferien bis zum nächsten Schultag (FamilyToday.breaks): Kopf „Ferien bis
   /// …“ und eine Zeile zum ersten Schultag statt dessen ganzem Plan.
   final DateTime? breakEnd;
+
+  /// Gilt der Plan des Portals für [nextDate] (FamilyToday.nextPlanKnown)?
+  /// false: statt der Stunden „Stundenplan folgt“ – der Plan des alten
+  /// Schuljahres wird nicht für das neue gezeigt (plan_seen.dart).
+  final bool nextPlanKnown;
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
 
@@ -426,20 +434,21 @@ class KidCard extends StatelessWidget {
     final hints = kidHints(kid, now, t, exams: exams, next: nextDate);
     // Nach Schulschluss bzw. an freien Tagen: nächster Schultag.
     final next = nextDay;
+    final dayDone =
+        status.phase == DayPhase.over || status.phase == DayPhase.noLessons;
     final showNext =
+        nextPlanKnown &&
         next != null &&
         nextDate != null &&
         next.lessons.any((x) => !x.cancelled) &&
-        (status.phase == DayPhase.over || status.phase == DayPhase.noLessons);
+        dayDone;
+    // Plan des nächsten Schultags unbekannt (neues Schuljahr): Kopf mit
+    // Datum, darunter „Stundenplan folgt“ statt der Stunden.
+    final nextUnknown = !nextPlanKnown && nextDate != null && dayDone;
     // Ferien: auch ohne Plan des ersten Schultags (nach den Sommerferien
     // gibt es ihn oft noch nicht), daher nicht an [showNext] gebunden.
-    final onBreak =
-        nextDate != null &&
-            (status.phase == DayPhase.over ||
-                status.phase == DayPhase.noLessons)
-        ? breakEnd
-        : null;
-    final ahead = showNext || onBreak != null;
+    final onBreak = nextDate != null && dayDone ? breakEnd : null;
+    final ahead = showNext || onBreak != null || nextUnknown;
     final planKid = showNext ? next : kid;
     // Uhrzeit vor Schulbeginn: Leiste ohne „erledigt“, oben die erste Stunde.
     final planNow = showNext ? DateTime(now.year, now.month, now.day) : now;
@@ -593,7 +602,7 @@ class KidCard extends StatelessWidget {
               doneAt: doneAt,
               todayFree: kid.freeLabel != null || now.weekday > DateTime.friday,
             ),
-          ] else if (showNext) ...[
+          ] else if (showNext || nextUnknown) ...[
             const SizedBox(height: Sp.m),
             _NextDayHead(
               day: nextDate!,
@@ -642,11 +651,13 @@ class KidCard extends StatelessWidget {
               ),
             ],
           ],
-          if (onBreak != null) ...[
+          if (onBreak != null || nextUnknown) ...[
             const SizedBox(height: Sp.m),
             _FirstDayRow(
-              day: nextDate!,
+              // Ohne Ferienkopf nennt _NextDayHead den Tag schon.
+              day: onBreak != null ? nextDate! : null,
               lessons: next?.lessons ?? const [],
+              planKnown: nextPlanKnown,
               onTap: openDay,
             ),
           ] else ...[
@@ -1048,19 +1059,30 @@ class _BreakHead extends StatelessWidget {
 
 /// Erster Schultag nach den Ferien in einer Zeile statt mit ganzem Plan:
 /// Datum, Beginn und erstes Fach; Antippen öffnet den Tag im Kalender.
-/// Grenze: Ohne Plan (neues Schuljahr) steht nur das Datum.
+/// Gilt der Plan noch nicht für diesen Tag ([planKnown] false, neues
+/// Schuljahr), steht statt Beginn und Fach „Stundenplan folgt“.
 class _FirstDayRow extends StatelessWidget {
-  const _FirstDayRow({required this.day, required this.lessons, this.onTap});
+  const _FirstDayRow({
+    required this.day,
+    required this.lessons,
+    this.planKnown = true,
+    this.onTap,
+  });
 
-  final DateTime day;
+  /// null: Der Kopf darüber nennt den Tag schon (_NextDayHead).
+  final DateTime? day;
   final List<DayLesson> lessons;
+  final bool planKnown;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final k = Kit.of(context);
     final t = context.t;
-    final first = lessons.where((x) => !x.cancelled).firstOrNull;
+    final first = planKnown
+        ? lessons.where((x) => !x.cancelled).firstOrNull
+        : null;
+    final day = this.day;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(Rad.row),
       side: BorderSide(color: k.p.faint, width: Sz.frame),
@@ -1079,9 +1101,18 @@ class _FirstDayRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(upperFor(t, t.schoolAgainFrom), style: k.planNowLabel),
-                    const SizedBox(height: Sp.xxs),
-                    Text(formatDate(t, t.dateLong, day), style: k.cardSection),
+                    if (day != null) ...[
+                      Text(
+                        upperFor(t, t.schoolAgainFrom),
+                        style: k.planNowLabel,
+                      ),
+                      const SizedBox(height: Sp.xxs),
+                      Text(
+                        formatDate(t, t.dateLong, day),
+                        style: k.cardSection,
+                      ),
+                    ],
+                    if (!planKnown) Text(t.planFollows, style: k.meta),
                     if (first != null)
                       Text(
                         [

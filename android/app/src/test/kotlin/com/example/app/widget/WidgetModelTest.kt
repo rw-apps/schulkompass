@@ -209,7 +209,7 @@ class WidgetModelTest {
         val v = view(kid(1, "Jonas", days, stand = "2027-05-13T15:00:00.000"), thu.atTime(18, 0))
         assertEquals(thu.plusDays(7), v.day)
         assertEquals("08:00–13:45", v.time.text)
-        // Ferien, Schule in genau sieben Tagen: der Ferientag. In sechs: der Schultag, Text bleibt.
+        // Ferien: an jedem Ferientag heute, sieben wie sechs Tage vor Schulbeginn (Entscheidung 22.12.26).
         val text = "Ferien bis Di. 12.1."
         val back = LocalDate.of(2027, 1, 13)
         fun file(from: LocalDate) = generateSequence(from) { it.plusDays(1) }.takeWhile { it.isBefore(back) }
@@ -218,8 +218,57 @@ class WidgetModelTest {
         val seven = view(kid(1, "Jonas", file(wed), stand = "${wed}T08:00:00.000"), wed.atTime(10, 0))
         assertEquals(wed, seven.day)
         val six = view(kid(1, "Jonas", file(wed.plusDays(1)), stand = "${wed.plusDays(1)}T08:00:00.000"), wed.plusDays(1).atTime(10, 0))
-        assertEquals(back, six.day)
+        assertEquals(wed.plusDays(1), six.day)
         assertEquals(text, six.time.text)
+    }
+
+    /** Entscheidung 22.12.26: freie Tage zeigen „HEUTE“, am letzten ab 17 Uhr den Schultag mit Uhrzeiten. */
+    @Test
+    fun heuteAnFreienTagen() {
+        val l = one(kid(1, "Jonas", day(mon))).second
+        // Einzelner Studientag am Mittwoch, Donnerstag Schule.
+        val wed = mon.plusDays(2)
+        val study = free(wed, "Studientag bis Mi. 4.11.") + "," + day(wed.plusDays(1))
+        fun at(h: Int) =
+            view(kid(1, "Jonas", study, stand = "${wed}T07:00:00.000", exams = "\"${wed.plusDays(1)}\""), wed.atTime(h, 0))
+        val noon = at(12)
+        assertEquals("HEUTE", WidgetModel.dayTag(listOf(noon), wed, l))
+        assertEquals("Studientag bis Mi. 4.11.", noon.time.text)
+        // Die Arbeit vom Donnerstag leuchtet nicht unter „HEUTE“.
+        assertFalse(noon.slots.first { it.signal == Signal.EXAM }.on)
+        val eve = at(17)
+        assertEquals("DONNERSTAG", WidgetModel.dayTag(listOf(eve), wed, l))
+        assertEquals("08:00–13:45", eve.time.text)
+        assertTrue(eve.slots.first { it.signal == Signal.EXAM }.on)
+        // Sonntagabend, Montag ist (als letzter Tag) frei: weiter der freie Tag.
+        val sun = mon.minusDays(1)
+        val file = free(mon, "Pfingstmontag bis Mo. 2.11.") + "," + day(tue)
+        val v = view(kid(1, "Jonas", file, stand = "${sun}T18:00:00.000"), sun.atTime(19, 0))
+        assertEquals(sun, v.day)
+        assertEquals("Pfingstmontag bis Mo. 2.11.", v.time.text)
+        // Vorschau beginnt beim freien Tag.
+        val (k, _) = one(kid(1, "Jonas", file, stand = "${sun}T18:00:00.000"))
+        assertEquals(listOf("frei", null), WidgetModel.daysFor(k, sun.atTime(19, 0), l).map { it.free })
+    }
+
+    /** 22.12.26: Schultag ohne bekannten Plan (neues Schuljahr) – Text statt Zeiten, nicht veraltet. */
+    @Test
+    fun stundenplanFolgt() {
+        val text = "Ferien bis Fr. 6.8."
+        val fri = LocalDate.of(2027, 8, 6)
+        val back = LocalDate.of(2027, 8, 9)
+        fun note(d: LocalDate) = """{"date": "$d", "note": "Stundenplan folgt"}"""
+        val file = free(fri, text) + "," + note(back) + "," + note(back.plusDays(1))
+        fun at(d: LocalDate, h: Int) = view(kid(1, "Jonas", file, stand = "${d}T08:00:00.000"), d.atTime(h, 0))
+        assertEquals(text, at(fri, 10).time.text)
+        for (v in listOf(at(fri, 18), at(fri.plusDays(1), 10), at(back, 7))) {
+            assertEquals(back, v.day)
+            assertEquals("Stundenplan folgt", v.time.text)
+            assertFalse(v.stale)
+            assertFalse(v.time.red)
+        }
+        // Tage ohne „note“ lesen wie bisher.
+        assertNull(one(kid(1, "Jonas", day(mon))).first.days[0].note)
     }
 
     /** Durchlauf 22.12.26: Wochenende in den Ferien nennt die Ferien, ein normales nicht. */
@@ -230,7 +279,8 @@ class WidgetModelTest {
         val wed = LocalDate.of(2027, 1, 13)
         val days = free(sat.plusDays(2), text) + "," + free(sat.plusDays(3), text) + "," + day(wed)
         val v = view(kid(1, "Jonas", days, stand = "2027-01-09T08:00:00.000"), sat.atTime(10, 0))
-        assertEquals(wed, v.day)
+        // Marke „HEUTE“ (Datum heute), auch ohne Eintrag für den Samstag.
+        assertEquals(sat, v.day)
         assertEquals(text, v.time.text)
         // Samstag vor einer normalen Woche: Zeitraum des Montags.
         val normal = view(kid(1, "Jonas", day(mon), stand = "2026-10-31T08:00:00.000"), mon.minusDays(2).atTime(10, 0))

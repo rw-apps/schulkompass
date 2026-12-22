@@ -15,6 +15,8 @@ import '../../homework_ledger.dart';
 import '../../login_guard.dart';
 import '../../offline_store.dart';
 import '../../substitution_history.dart';
+import '../../plan_seen.dart';
+import '../../plan_seen.dart' as plan_seen;
 import '../../lessons_parent.dart';
 import '../../l10n/l10n.dart';
 import '../login_errors.dart';
@@ -40,7 +42,7 @@ import '../../class_choice.dart';
 import '../../portal_extras.dart';
 import '../../report_terms.dart' show noteLoadTerms;
 import '../../data/portal_rules.dart';
-import '../today/today_from_lanis.dart' show classFromCourses;
+import '../today/today_from_lanis.dart' show classFromCourses, freeDaysFrom;
 import 'family.dart';
 
 /// Schlüssel der Gruppenwahl in den Einstellungen des Kontos (unter
@@ -268,7 +270,16 @@ class LiveSnapshot {
     this.absencesAt,
     this.storedSickDays,
     this.substitutionHistory = SubstitutionHistory.empty,
+    this.planSeen,
   });
+
+  /// Plan am letzten Schultag (plan_seen.dart) – für „Stundenplan folgt“
+  /// nach den Sommerferien ([planUnknownFrom]).
+  final PlanSeen? planSeen;
+
+  /// Ab diesem Tag gilt der Plan des Portals als unbekannt; null = er gilt.
+  DateTime? planUnknownFrom(DateTime now) =>
+      plan_seen.planUnknownFrom(timetable.content, planSeen, now);
 
   /// Gespeicherte Vertretungen vergangener Tage (substitution_history.dart).
   final SubstitutionHistory substitutionHistory;
@@ -452,6 +463,9 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
   HomeworkLedger _homework = HomeworkLedger.empty;
   SubstitutionHistory _subsHistory = SubstitutionHistory.empty;
   SubstitutionPlan? _subsRecorded;
+  PlanSeen? _planSeen;
+  // Wofür zuletzt gemerkt wurde: Plan, Kalender und Tag (_recordPlanSeen).
+  (TimeTable?, List<CalendarEvent>?, int)? _planSeenFor;
   ClassChoice? _class;
   bool _classExpired = false;
   Uint8List? _photo;
@@ -670,6 +684,8 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       s.getString(substitutionHistorySetting),
     );
     _subsRecorded = null;
+    _planSeen = PlanSeen.decode(s.getString(planSeenSetting));
+    _planSeenFor = null;
     _class = storedClass(s);
     _classExpired = classExpired(s);
     _mensa = MensaAddresses.decode(
@@ -692,6 +708,41 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
     ref
         .read(accountSpecificSettingsProvider)
         ?.setString(substitutionHistorySetting, raw);
+  }
+
+  /// Plan des heutigen Schultags merken (plan_seen.dart, planSeenAfter).
+  /// Nur einmal je Plan, Kalender und Tag: Der Aufruf steht im Aufbau.
+  /// Solange der Kalender des Kontos noch lädt, wird nicht gemerkt – ohne
+  /// ihn gälte ein Ferientag als Schultag, und der Vergleich für den neuen
+  /// Plan nach den Sommerferien ginge verloren. Grenze: Schlägt der
+  /// Kalender dauerhaft fehl, merkt nur noch der Hintergrund-Lauf
+  /// (notify_task.dart).
+  void _recordPlanSeen(Set<String> supported) {
+    final tt = _tt.feed.content;
+    final cal = _cal.feed.content;
+    final now = DateTime.now();
+    final key = (tt, cal, now.day);
+    if (tt == null || key == _planSeenFor) return;
+    final offered = supported.contains('kalender.php');
+    if (offered && cal == null) return;
+    _planSeenFor = key;
+    final free = freeDaysFrom(
+      offered ? cal! : const [],
+      now,
+      className: _class?.name ?? '',
+      days: 0,
+    );
+    final next = planSeenAfter(
+      _planSeen,
+      tt,
+      now,
+      schoolDay: !free.containsKey(DateTime(now.year, now.month, now.day)),
+    );
+    if (next == null || next == _planSeen) return;
+    _planSeen = next;
+    ref
+        .read(accountSpecificSettingsProvider)
+        ?.setString(planSeenSetting, next.encode());
   }
 
   void _write(String key, Map<String, String> value) {
@@ -957,6 +1008,7 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
     _subs.attach(ref.watch(substitutionsParserProvider), _changed);
     _recordSubstitutions();
     _cal.attach(ref.watch(calendarParserProvider), _changed);
+    _recordPlanSeen(supported);
     _conv.attach(ref.watch(conversationsParserProvider), _changed);
 
     _supported = supported;
@@ -990,6 +1042,7 @@ class _LiveDataScopeState extends ConsumerState<LiveDataScope>
       lessons: _lessons.feed,
       substitutions: _subs.feed,
       substitutionHistory: _subsHistory,
+      planSeen: _planSeen,
       calendar: _cal.feed,
       conversations: _conv.feed,
       userChoice: _choice,

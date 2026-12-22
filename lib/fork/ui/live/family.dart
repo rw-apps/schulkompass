@@ -711,6 +711,7 @@ bool sameLiveData(LiveSnapshot a, LiveSnapshot b) =>
     identical(a.calendar, b.calendar) &&
     identical(a.conversations, b.conversations) &&
     identical(a.substitutionHistory, b.substitutionHistory) &&
+    a.planSeen == b.planSeen &&
     identical(a.userChoice, b.userChoice) &&
     identical(a.ownNames, b.ownNames) &&
     identical(a.lessonTimes, b.lessonTimes) &&

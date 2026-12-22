@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:lanis/fork/l10n/l10n.dart';
+import 'package:lanis/fork/plan_seen.dart';
 import 'package:lanis/fork/ui/plan/plan_model.dart';
 import 'package:lanis/fork/ui/today/kid_hints.dart'
     show nextSchoolDay, nextSchoolDayFree;
@@ -132,6 +133,41 @@ KidPlan _plan() {
   );
 }
 
+/// Plan des Portals: das ganze Jahr derselbe, auch über die Sommerferien –
+/// die Schule hat den neuen noch nicht eingestellt.
+final _tt = TimeTable(
+  planForAll: [
+    [
+      TimetableSubject(
+        id: 'm',
+        name: 'Mathe',
+        raum: 'R1',
+        lehrer: 'AAA',
+        badge: null,
+        duration: 1,
+        startTime: SphTimeOfDay(hour: 8, minute: 0),
+        endTime: SphTimeOfDay(hour: 8, minute: 45),
+        stunde: 1,
+      ),
+    ],
+  ],
+  hours: const [],
+  validFrom: DateTime(2026, 8, 17),
+);
+
+/// Stand, den App und Hintergrund bis [now] gemerkt hätten: der letzte
+/// Schultag bis einschließlich heute (plan_seen.dart planSeenAfter).
+PlanSeen? _seen(DateTime now) {
+  var d = DateTime(now.year, now.month, now.day);
+  while (_off(d)) {
+    d = _plus(d, -1);
+  }
+  return planSeenAfter(null, _tt, d, schoolDay: true);
+}
+
+/// Erster Schultag des neuen Schuljahres in diesem Durchlauf.
+final _newYear = DateTime(2027, 8, 9);
+
 /// Wie LiveTodayPage (nextOf, _kidOf, FamilyToday): freie Tage 60 Tage
 /// voraus für den nächsten Schultag, [freeDaysAhead] für die Karte.
 FamilyToday _family(DateTime now) {
@@ -156,6 +192,7 @@ FamilyToday _family(DateTime now) {
     nextDates: [next],
     nextNotes: [freeNote(_de, free, now, next, skip: today.freeLabel)],
     breaks: [schoolBreakEnd(free, now, next)],
+    nextPlanKnown: [planKnownOn(next, planUnknownFrom(_tt, _seen(now), now))],
   );
 }
 
@@ -188,6 +225,22 @@ void main() {
           for (var x = _plus(d, 1); x.isBefore(next); x = _plus(x, 1))
             if (x.weekday <= 5 && _inBreak(x)) x,
         ].isNotEmpty;
+        // Neues Schuljahr, Plan des Portals noch der alte: vom Nachmittag des
+        // letzten Schultags bis zum Sonntag vor Schulbeginn kein Plan und
+        // keine erste Stunde für den 9.8., sonst nie „Stundenplan folgt“.
+        final follows = next == _newYear && (_off(d) || h == 16);
+        expect(
+          find.text('Stundenplan folgt'),
+          follows ? findsOneWidget : findsNothing,
+          reason: '$now',
+        );
+        expect(
+          find.textContaining('Beginn 08:00'),
+          ahead && (_off(d) || h == 16) && !follows
+              ? findsOneWidget
+              : findsNothing,
+          reason: '$now',
+        );
         if (!_off(d) && h == 9) {
           // Unterricht läuft: heutiger Plan, kein Kopf.
           expect(find.text('Stundenplan'), findsOneWidget, reason: '$now');
@@ -209,7 +262,11 @@ void main() {
           );
         } else {
           expect(find.text(long(next)), findsOneWidget, reason: '$now');
-          expect(find.text('Stundenplan'), findsOneWidget, reason: '$now');
+          expect(
+            find.text('Stundenplan'),
+            follows ? findsNothing : findsOneWidget,
+            reason: '$now',
+          );
           expect(find.text('SCHULE WIEDER AB'), findsNothing, reason: '$now');
           expect(
             find.text(_plus(d, 1) == next ? 'MORGEN' : 'NÄCHSTER SCHULTAG'),
@@ -232,7 +289,19 @@ void main() {
         now: now,
         t: _de,
         free: widgetFreeDays(_events, now),
+        planUnknownFrom: planUnknownFrom(_tt, _seen(now), now),
       );
+      // Schultage des neuen Schuljahres tragen „Stundenplan folgt“ statt
+      // Zeiten, alle anderen nie.
+      for (final x in days) {
+        final school = x['free'] == null;
+        final late = !DateTime.parse('${x['date']}').isBefore(_newYear);
+        expect(
+          x['note'],
+          school && late && d.isBefore(_newYear) ? 'Stundenplan folgt' : null,
+          reason: '$d → ${x['date']}',
+        );
+      }
       final window = [
         for (var i = 0; i <= widgetDaysAhead; i++)
           if (_plus(d, i).weekday <= 5) _plus(d, i),

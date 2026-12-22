@@ -273,6 +273,7 @@ class FamilyToday {
     this.nextDates = const [],
     this.nextNotes = const [],
     this.breaks = const [],
+    this.nextPlanKnown = const [],
   });
 
   /// Plan des nächsten Schultags je Kind (gleiche Reihenfolge wie [kids],
@@ -298,6 +299,12 @@ class FamilyToday {
   /// Letzter freier Schultag der Ferien, die morgen beginnen oder laufen,
   /// je Kind (schoolBreakEnd in live_today_page.dart); null = keine.
   final List<DateTime?> breaks;
+
+  /// Gilt der Plan des Portals für den nächsten Schultag, je Kind
+  /// (plan_seen.dart planKnownOn)? false: nach den Sommerferien, solange
+  /// der neue Plan fehlt – die Karte zeigt dann „Stundenplan folgt“ statt
+  /// der Stunden. Fehlt der Eintrag (Demo, Tests), gilt er.
+  final List<bool> nextPlanKnown;
 
   /// Nächster Schultag von Kind [i] ([nextDates], sonst [nextDate]). Ohne
   /// Index bei nur einem Kind dessen Tag (Prüfung 06.11.26: ein Termin ohne

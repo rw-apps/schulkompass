@@ -51,6 +51,7 @@ class TimetableStudentParser extends AppletParser<TimeTable> {
         planForOwn: tbodyOwn == null ? null : parseRoomPlan(tbodyOwn),
         hours: const [],
         weekBadge: weekBadge,
+        validFrom: parseValidFrom(document),
       );
     }
 
@@ -59,7 +60,31 @@ class TimetableStudentParser extends AppletParser<TimeTable> {
       planForOwn: tbodyOwn == null ? null : parseRoomPlan(tbodyOwn),
       hours: parseRows(tbodyAll),
       weekBadge: weekBadge,
+      validFrom: parseValidFrom(document),
     );
+  }
+
+  static final _validFrom = RegExp(
+    r'g[üu]e?ltig\s+ab\s+(\d{1,2})\.(\d{1,2})\.(\d{4})',
+    caseSensitive: false,
+  );
+
+  /// Fork (22.12.26): Datum aus „Stundenplan gültig ab 17.08.2026“; stehen
+  /// mehrere auf der Seite (Gesamtplan, persönlicher Plan), das späteste.
+  /// Nur der ausgeschriebene Satz zählt. Grenze: Belegt ist er bisher nur
+  /// aus dem Nachbau der Seite (lib/fork/demo/demo_pages.dart), nicht aus
+  /// einem Export; ohne Treffer null. Das Attribut `data-date` der Seite
+  /// zählt bewusst nicht – unklar, ob es die Gültigkeit oder die gezeigte
+  /// Woche nennt; im zweiten Fall sähe jeder Plan jede Woche neu aus.
+  static DateTime? parseValidFrom(Document document) {
+    DateTime? out;
+    for (final m in _validFrom.allMatches(document.body?.text ?? '')) {
+      final d = DateTime(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+      // „31.02.“ rollt DateTime in den März – solche Angaben verwerfen.
+      if (d.month != int.parse(m[2]!)) continue;
+      if (out == null || d.isAfter(out)) out = d;
+    }
+    return out;
   }
 
   @override

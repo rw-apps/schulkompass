@@ -94,7 +94,18 @@ class TimeTable {
   List<TimeTableRow>? hours;
   String? weekBadge;
 
-  TimeTable({this.planForAll, this.planForOwn, this.weekBadge, this.hours});
+  /// Fork (22.12.26): „Stundenplan gültig ab …“ der Seite; null = die Seite
+  /// nennt kein Datum. Für die Frage, ob der Plan nach den Sommerferien
+  /// schon der neue ist (lib/fork/plan_seen.dart).
+  DateTime? validFrom;
+
+  TimeTable({
+    this.planForAll,
+    this.planForOwn,
+    this.weekBadge,
+    this.hours,
+    this.validFrom,
+  });
 
   TimeTable.fromJson(Map<String, dynamic> json) {
     planForAll = (json['planForAll'] as List?)
@@ -121,6 +132,7 @@ class TimeTable {
         ?.map((hour) => TimeTableRow.fromJson(hour as Map<String, dynamic>))
         .toList();
     weekBadge = json['weekBadge'];
+    validFrom = DateTime.tryParse('${json['validFrom'] ?? ''}');
   }
 
   Map<String, dynamic> toJson() {
@@ -133,6 +145,7 @@ class TimeTable {
         .toList();
     data['hours'] = hours?.map((hour) => hour.toJson()).toList();
     data['weekBadge'] = weekBadge;
+    if (validFrom case final v?) data['validFrom'] = v.toIso8601String();
     return data;
   }
 }

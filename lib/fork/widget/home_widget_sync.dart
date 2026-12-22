@@ -163,6 +163,7 @@ Map<String, Object?>? liveKidEntry(
       className: className,
     ),
     className: className,
+    planUnknownFrom: s.planUnknownFrom(now),
   );
   // Gemeldete Abwesenheit (widget_absence.dart, Abnahme 05.11.26): dieselbe
   // Liste und derselbe Vorname wie das Band auf Heute (live_today_page.dart,

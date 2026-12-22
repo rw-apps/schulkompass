@@ -47,6 +47,7 @@ Widget _page(
   bool planKnown = true,
   double scale = 1,
   bool noLessonsToday = false,
+  bool nextPlanKnown = true,
   Map<DateTime, String>? secondKid,
 }) {
   final de = forkL10nFor('de');
@@ -90,6 +91,7 @@ Widget _page(
             if (secondKid case final f?)
               freeNote(de, f, now, nextSchoolDayFree(now, f)),
           ],
+          nextPlanKnown: [nextPlanKnown],
           breaks: [
             schoolBreakEnd(free, now, next),
             if (secondKid case final f?)
@@ -245,6 +247,48 @@ void main() {
       200,
     );
     expect(find.text('Montag, 18. Januar'), findsOneWidget);
+  });
+
+  testWidgets('Sommerferien, neuer Plan noch nicht da: „Stundenplan folgt“ '
+      'statt erster Stunde und statt Plan (Wunsch 22.12.26)', (t) async {
+    _pixel(t);
+    final summer = _free(
+      DateTime(2027, 6, 28),
+      DateTime(2027, 8, 6),
+      'Sommerferien',
+    );
+    // In den Ferien: Kasten ohne Beginn und Fach.
+    await t.pumpWidget(
+      _page(DateTime(2027, 7, 20, 10), summer, nextPlanKnown: false),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Ferien bis Freitag, 6. August'), findsOneWidget);
+    expect(find.text('Montag, 9. August'), findsOneWidget);
+    expect(find.text('Stundenplan folgt'), findsOneWidget);
+    expect(find.textContaining('Beginn'), findsNothing);
+    // Letzter Ferientag und Sonntag davor: Kopf mit dem Tag, kein alter Plan.
+    for (final (now, head) in [
+      (DateTime(2027, 8, 6, 10), 'NÄCHSTER SCHULTAG'),
+      (DateTime(2027, 8, 8, 18), 'MORGEN'),
+    ]) {
+      await t.pumpWidget(_page(now, summer, nextPlanKnown: false));
+      await t.pumpAndSettle();
+      expect(find.text(head), findsOneWidget, reason: '$now');
+      expect(find.text('Montag, 9. August'), findsOneWidget, reason: '$now');
+      expect(find.text('Stundenplan folgt'), findsOneWidget, reason: '$now');
+      expect(find.text('Stundenplan'), findsNothing, reason: '$now');
+      expect(find.text('Ev. Religion'), findsNothing, reason: '$now');
+      expect(find.text('SCHULE WIEDER AB'), findsNothing, reason: '$now');
+    }
+    // Neuer Plan da: wieder Beginn und Fach bzw. der ganze Plan.
+    await t.pumpWidget(_page(DateTime(2027, 7, 20, 10), summer));
+    await t.pumpAndSettle();
+    expect(find.text('Beginn 08:00 · Ev. Religion'), findsOneWidget);
+    expect(find.text('Stundenplan folgt'), findsNothing);
+    await t.pumpWidget(_page(DateTime(2027, 8, 8, 18), summer));
+    await t.pumpAndSettle();
+    expect(find.text('Stundenplan'), findsOneWidget);
+    expect(find.text('Stundenplan folgt'), findsNothing);
   });
 
   test('Studientag direkt nach den Ferien zählt zum Ende', () {

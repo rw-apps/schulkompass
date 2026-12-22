@@ -1210,6 +1210,7 @@
   "dayBarInfo": "Explain the day bar",
   "coursesTeacherNotYet": "“Mein Unterricht” isn’t available for teachers in the app yet. Under “More” it opens in the portal.",
   "timetableTeacherNotYet": "Timetable and dates aren’t available for teachers in the app yet.",
+  "planFollows": "Timetable to follow",
   "schoolBreakName": "Holidays",
   "breakFromTomorrow": "From tomorrow",
   "schoolAgainFrom": "School resumes",

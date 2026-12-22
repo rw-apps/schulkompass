@@ -13,6 +13,7 @@ import 'package:lanis/fork/absence/absence_form.dart' show AbsenceEntry;
 import 'package:lanis/fork/absence/absence_view.dart';
 
 import '../../data/portal_rules.dart';
+import '../../plan_seen.dart' show planKnownOn;
 import '../../l10n/l10n.dart';
 import '../live/family.dart';
 import '../live/absence_live.dart';
@@ -608,6 +609,10 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
             breaks: [
               for (final (m, _) in shown)
                 schoolBreakEnd(freeOf[m.accountId] ?? const {}, now, nextOf(m)),
+            ],
+            nextPlanKnown: [
+              for (final (m, _) in shown)
+                planKnownOn(nextOf(m), m.snapshot.planUnknownFrom(now)),
             ],
           ),
           onOpenDay: widget.onOpenDay == null

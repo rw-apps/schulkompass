@@ -29,6 +29,7 @@ import '../class_choice.dart';
 import '../data_storage.dart';
 import '../portal_extras.dart';
 import '../substitution_history.dart';
+import '../plan_seen.dart';
 import '../ui/today/today_from_lanis.dart'
     show classFromCourses, freeDaysAhead, freeDaysFrom, weekItemsFromCalendar;
 import '../mensa.dart' show MensaAddresses;
@@ -375,6 +376,23 @@ Future<void> _run(
       // (Ferien), die Feiertage allein nur ihren Namen.
       free = {...widgetFreeDays(const [], now), ...memo.days};
     }
+    // Plan des heutigen Schultags merken, wie die App (plan_seen.dart;
+    // live_data.dart _recordPlanSeen) – nur mit dem Kalenderwissen von
+    // heute: Ohne es gälte ein Ferientag als Schultag, und der Vergleich für
+    // den neuen Plan nach den Sommerferien ginge verloren.
+    var seen = PlanSeen.decode(s.getString(planSeenSetting));
+    if (eventsOk || memo.today) {
+      final next = planSeenAfter(
+        seen,
+        tt,
+        now,
+        schoolDay: !free.containsKey(DateTime(now.year, now.month, now.day)),
+      );
+      if (next != null && next != seen) {
+        seen = next;
+        s.setString(planSeenSetting, next.encode());
+      }
+    }
     final planned = widgetDays(
       plan: plan.withTeacherNames(ownNames),
       choice: effectiveChoice(auto, userChoice),
@@ -383,6 +401,7 @@ Future<void> _run(
       t: t,
       free: free,
       className: className,
+      planUnknownFrom: planUnknownFrom(tt, seen, now),
     );
     // Gemeldete Abwesenheit (widget_absence.dart, Abnahme 05.11.26): die
     // oben gelesene Liste. Ursache: Ohne sie schriebe der Lauf die Tage ohne

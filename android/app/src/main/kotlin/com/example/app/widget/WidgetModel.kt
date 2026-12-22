@@ -92,6 +92,12 @@ class Day(
      * keine. Steht mit Haken statt des Zeitraums ([whenText]).
      */
     val absent: String? = null,
+    /**
+     * Schultag, dessen Stunden noch nicht bekannt sind, mit fertigem Text
+     * („Stundenplan folgt“ nach den Sommerferien, lib/fork/plan_seen.dart);
+     * null = Zeiten wie üblich. Steht statt des Zeitraums ([WidgetModel.whenText]).
+     */
+    val note: String? = null,
     /** Krank (nicht nur verspätet): alle Symbole blass außer Guthaben-„!“ ([slotsFor]). */
     val sick: Boolean = false,
 )
@@ -329,6 +335,7 @@ object WidgetModel {
             // JSON null kommt bei optString als „null“ – deshalb isNull zuerst.
             free = if (o.isNull("free")) null else o.optString("free").ifEmpty { null },
             absent = if (o.isNull("absent")) null else o.optString("absent").ifEmpty { null },
+            note = if (o.isNull("note")) null else o.optString("note").ifEmpty { null },
             sick = o.optBoolean("sick", false),
         )
     }
@@ -385,26 +392,38 @@ object WidgetModel {
     }
 
     /**
-     * Erster freier Tag ab heute, wenn der gezeigte Schultag [d] eine Woche
-     * oder länger entfernt ist und bis dahin kein Schultag liegt; sonst null.
-     * Das Widget zeigt dann diesen Tag („MITTWOCH · Ferien bis Di 12.1.“)
-     * statt [d].
+     * Freier Tag, den das Widget statt des nächsten Schultags [d] zeigt
+     * („HEUTE · Ferien bis Di. 12.1.“); null = [d] selbst.
      *
-     * Ursache (22.12.26): Am Abend vor den Weihnachtsferien liegt der
-     * nächste Schultag am Mittwoch, 13.1. – „MITTWOCH 08:00–14:55“ läse sich
-     * wie morgen. Die Marke nennt nur den Wochentag, eindeutig ist er bis
-     * sechs Tage voraus.
-     * „Kein Schultag“ heißt: Jeder Werktag nach heute steht als frei in der
-     * Datei, so weit sie die Tage einzeln kennt ([FILE_DAYS]). Ursache
-     * (Nachprüfung 22.12.26): Ein Kind mit Unterricht nur donnerstags hat
-     * immer sieben Tage Abstand; ein Feiertag dazwischen (Pfingstmontag)
-     * galt als Ferien, statt des nächsten Donnerstags stand „MONTAG ·
-     * Pfingstmontag“. Grenze: Bei näheren Schultagen bleibt es bei [d]; in
-     * den letzten sechs Ferientagen nennt die Marke deshalb schon den ersten
-     * Schultag (Text weiter „Ferien bis …“, [whenText]).
+     * 1. Heute ist frei, oder heute steht nicht in der Datei (Wochenende)
+     *    und ihr nächster Eintrag ist frei: dieser freie Tag, Marke „HEUTE“
+     *    ([shownDate]). Ausnahme: Am letzten freien Tag ab [EVENING] wieder
+     *    [d] mit Uhrzeiten – wie sonntagabends der Montag.
+     *    Ursache (Entscheidung 22.12.26): Vorher stand an freien Tagen die
+     *    Marke des nächsten Schultags mit dem Ferientext („MITTWOCH · Ferien
+     *    bis Di. 12.1.“ – las sich wie der kommende Mittwoch), in langen
+     *    Ferien wechselte sie sechs Tage vor Schulbeginn; am letzten
+     *    Ferienabend fehlten die Uhrzeiten für morgen.
+     * 2. Heute war Schule: der erste freie Tag, wenn [d] eine Woche oder
+     *    länger entfernt ist und jeder Werktag dazwischen frei ist, so weit
+     *    die Datei die Tage einzeln kennt ([FILE_DAYS]) – am Abend vor den
+     *    Ferien „MITTWOCH · Ferien bis Di. 12.1.“ statt „MITTWOCH
+     *    08:00–14:55“ vom 13.1. (22.12.26). Ohne die Werktags-Prüfung galt
+     *    bei einem Kind mit Unterricht nur donnerstags ein Feiertag
+     *    dazwischen als Ferien (Nachprüfung 22.12.26).
+     *    Grenze: Vor einem einzelnen freien Tag (Donnerstagabend vor einem
+     *    Studientag) bleibt es bei [d] ohne Hinweis.
      */
-    fun breakDay(kid: Kid, d: Day, now: LocalDateTime): Day? {
+    fun freeNow(kid: Kid, d: Day, now: LocalDateTime): Day? {
         val today = now.toLocalDate()
+        if (!d.date.isAfter(today)) return null
+        val ahead = kid.days.filter { !it.date.isBefore(today) && it.date.isBefore(d.date) }
+        val first = ahead.firstOrNull() ?: return null
+        if (first.free != null) {
+            val last = ahead.none { it.free != null && it.date.isAfter(today) }
+            return if (first.date == today && last && !now.toLocalTime().isBefore(EVENING)) null else first
+        }
+        // Heute war Schule (der heutige Eintrag ist kein freier Tag).
         if (d.date.isBefore(today.plusDays(7))) return null
         val free = kid.days.filter { it.free != null }.map { it.date }.toSet()
         var x = today.plusDays(1)
@@ -412,7 +431,17 @@ object WidgetModel {
             if (x.dayOfWeek.value <= 5 && x !in free) return null
             x = x.plusDays(1)
         }
-        return kid.days.firstOrNull { it.free != null && !it.date.isBefore(today) && it.date.isBefore(d.date) }
+        return ahead.firstOrNull { it.free != null }
+    }
+
+    /**
+     * Datum für die Tag-Marke: bei [freeNow] nach Fall 1 heute („HEUTE“, auch
+     * am Wochenende in den Ferien), nach Fall 2 der freie Tag; sonst [d].
+     */
+    fun shownDate(kid: Kid, d: Day, now: LocalDateTime): LocalDate {
+        val f = freeNow(kid, d, now) ?: return d.date
+        val today = now.toLocalDate()
+        return if (kid.days.any { it.date == today && it.free == null }) f.date else today
     }
 
     /** Kein gezeigter Tag oder Abruf älter als [STALE_HOURS] (Vertrag Punkt 6). Ohne „stand“ zählt nur der Tag. */
@@ -425,9 +454,9 @@ object WidgetModel {
     fun hm(t: LocalTime): String = String.format(Locale.ROOT, "%02d:%02d", t.hour, t.minute)
 
     /**
-     * Zeitraum-Text für den Tag [d] (Vertrag Punkt 2). Ferien: Hat HEUTE
-     * (am Wochenende: der Montag) `free` und ist [d] ein späterer Tag, steht
-     * grau dieser Ferientext
+     * Zeitraum-Text für den Tag [d] (Vertrag Punkt 2). Ferien: Zeigt das
+     * Widget einen freien Tag statt [d] ([freeNow]), steht grau dessen
+     * Ferientext
      * („Herbstferien bis Fr 6.11.“) – Ursache: „08:00–13:45“ ohne Wochentag
      * läse sich in den Ferien wie heute. Grenze: Der Vertrag nennt „ein Tag
      * mit free zwischen heute und D UND heute free“ – heute ist selbst ein
@@ -436,17 +465,9 @@ object WidgetModel {
     fun whenText(kid: Kid, d: Day, now: LocalDateTime, l: Labels): When {
         val today = now.toLocalDate()
         val t = now.toLocalTime()
-        breakDay(kid, d, now)?.free?.let { return When(it, red = false, busy = false, mid = "") }
-        if (d.date != today) {
-            // Erster Tag der Datei ab heute: an einem Ferientag heute selbst, am
-            // Wochenende der Montag. Ursache (Durchlauf 22.12.26): Wochenenden
-            // stehen nicht in der Datei – am Samstag in den Ferien stand
-            // „MITTWOCH 08:00–11:20“, am Freitag davor und am Montag danach
-            // „Ferien bis Di. 12.1.“. Grenze: Ein freier Tag erst NACH einem
-            // Schultag (Donnerstagabend vor einem Studientag) bleibt ungenannt.
-            kid.days.firstOrNull { !it.date.isBefore(today) }?.free
-                ?.let { return When(it, red = false, busy = false, mid = "") }
-        }
+        freeNow(kid, d, now)?.free?.let { return When(it, red = false, busy = false, mid = "") }
+        // Neues Schuljahr, Plan noch nicht da: Text statt Zeiten (Day.note).
+        d.note?.let { return When(it, red = false, busy = false, mid = "") }
         // Krank gemeldet vor Ausfällen: Für Eltern zählt dann nicht mehr,
         // wann Unterricht ist (Abnahme 05.11.26). Ferien davor (oben)
         // bleiben, weil die App freie Tage nie markiert.
@@ -622,7 +643,7 @@ object WidgetModel {
         val shown = shownDay(kid, now) ?: return emptyList()
         if (isStale(kid, shown, now)) return emptyList()
         // Lange Ferien: die nächsten freien Tage statt eines Tags in Wochen.
-        val first = breakDay(kid, shown, now) ?: shown
+        val first = freeNow(kid, shown, now) ?: shown
         val after = kid.days.filter { it.date.isAfter(first.date) }.take(PREVIEW_DAYS - 1)
         return (listOf(first) + after).mapIndexed { i, d ->
             val label = l.weekdays.getOrNull(d.date.dayOfWeek.value - 1).orEmpty()
@@ -659,8 +680,12 @@ object WidgetModel {
         } else {
             whenText(kid, d!!, now, l)
         }
-        val day = if (stale) null else (breakDay(kid, d!!, now) ?: d).date
-        return KidView(kid, day, stale, time, slotsFor(kid, d, stale, now, l))
+        val day = if (stale) null else shownDate(kid, d!!, now)
+        // Symbole des Tages, den die Marke nennt: an einem freien Tag also
+        // keine Arbeit oder Vertretung des ersten Schultags danach unter
+        // „HEUTE“ (22.12.26; vorher passten sie zur Marke des Schultags).
+        val slotDay = if (stale) d else freeNow(kid, d!!, now) ?: d
+        return KidView(kid, day, stale, time, slotsFor(kid, slotDay, stale, now, l))
     }
 
     /** „18:05“, von einem anderen Tag mit Wochentag („Fr 18:05“). */
