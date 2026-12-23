@@ -87,6 +87,11 @@ class Day(
     /** Tag ohne Unterricht (Ferien, frei) mit fertigem Text; null = Schultag. */
     val free: String?,
     /**
+     * Kurzform von [free] für das Raster-Feld („bis 12.1.“,
+     * home_widget_data.dart widgetDays); null = Datei vor 5.8 oder Schultag.
+     */
+    val freeShort: String? = null,
+    /**
      * Gemeldete Abwesenheit mit fertigem Text („krank bis 16.11.“,
      * „verspätet gemeldet“; lib/fork/widget/widget_absence.dart); null =
      * keine. Steht mit Haken statt des Zeitraums ([whenText]).
@@ -182,11 +187,19 @@ data class When(
     /** Gemeldete Abwesenheit ([Day.absent]): Haken in Kinderfarbe davor, Text fett in Kinderfarbe. */
     val reported: Boolean = false,
     /**
-     * Kurzform für das Raster-Feld (cell4, ~78 dp): „krank“ bzw. „verspätet“.
+     * Kurzform für das Raster-Feld (cell4, ~78 dp): „krank“ bzw. „verspätet“,
+     * an freien Tagen „bis 12.1.“ ([Day.freeShort]).
      * Ursache (Prüfung 05.11.26): „krank bis 16.11.“ würde dort am Datum
-     * abgeschnitten. Leer = keine Meldung.
+     * abgeschnitten; ebenso „Ferien bis Di. 12.1.“ (Prüfung 23.12.26).
+     * Leer = keine Kurzform, dann steht [text].
      */
     val short: String = "",
+    /**
+     * Die Zeile zeigt einen freien Tag ([WidgetModel.freeNow]): blasse
+     * Symbole entfallen ([WidgetModel.shownSlots]), und sind alle Kinder
+     * gleich frei, steht eine gemeinsame Ferienzeile ([WidgetModel.breakText]).
+     */
+    val free: Boolean = false,
 )
 
 /** Ein Symbol der Reihe für den gezeigten Tag. */
@@ -334,6 +347,7 @@ object WidgetModel {
             rooms = lessons(o.optJSONArray("rooms")),
             // JSON null kommt bei optString als „null“ – deshalb isNull zuerst.
             free = if (o.isNull("free")) null else o.optString("free").ifEmpty { null },
+            freeShort = if (o.isNull("freeShort")) null else o.optString("freeShort").ifEmpty { null },
             absent = if (o.isNull("absent")) null else o.optString("absent").ifEmpty { null },
             note = if (o.isNull("note")) null else o.optString("note").ifEmpty { null },
             sick = o.optBoolean("sick", false),
@@ -465,7 +479,9 @@ object WidgetModel {
     fun whenText(kid: Kid, d: Day, now: LocalDateTime, l: Labels): When {
         val today = now.toLocalDate()
         val t = now.toLocalTime()
-        freeNow(kid, d, now)?.free?.let { return When(it, red = false, busy = false, mid = "") }
+        freeNow(kid, d, now)?.let { f ->
+            f.free?.let { return When(it, red = false, busy = false, mid = "", short = f.freeShort.orEmpty(), free = true) }
+        }
         // Neues Schuljahr, Plan noch nicht da: Text statt Zeiten (Day.note).
         d.note?.let { return When(it, red = false, busy = false, mid = "") }
         // Krank gemeldet vor Ausfällen: Für Eltern zählt dann nicht mehr,
@@ -686,6 +702,42 @@ object WidgetModel {
         // „HEUTE“ (22.12.26; vorher passten sie zur Marke des Schultags).
         val slotDay = if (stale) d else freeNow(kid, d!!, now) ?: d
         return KidView(kid, day, stale, time, slotsFor(kid, slotDay, stale, now, l))
+    }
+
+    /**
+     * Symbole, die eine Kind-Zeile zeichnet: an einem freien Tag
+     * ([When.free]) nur die leuchtenden, sonst die feste Reihe.
+     * Ursache (Bildschirmfoto Pixel 23.12.26, Leiste mit zwei Kindern):
+     * „Ferien bis Di. …“ war abgeschnitten, weil daneben fünf blasse
+     * Symbole standen, die in den Ferien nichts sagen. Die feste Reihe
+     * dient dem Vergleich der Kinder an Schultagen (Spalten untereinander);
+     * an freien Tagen gibt es nichts zu vergleichen. Grenze: Leuchtet etwas
+     * (knappes Guthaben, fällige Aufgabe), steht es rechtsbündig ohne feste
+     * Spalte.
+     */
+    fun shownSlots(kv: KidView): List<SlotState> =
+        if (kv.time.free) kv.slots.filter { it.on } else kv.slots
+
+    /**
+     * Gemeinsamer Ferientext, wenn das Widget nur ihn zu sagen hat: alle
+     * gezeigten Kinder sind frei ([When.free]) mit demselben Text, keins
+     * ist veraltet, und kein Symbol leuchtet. Dann steht EINE Zeile
+     * („Ferien bis Di. 12.1.“) mit den Namen darunter statt je Kind
+     * derselbe Text (SchoolWidget.kt breakBlock; Entwurf 23.12.26). null =
+     * Zeilen je Kind wie sonst.
+     * Ursache: Zwei bis vier Zeilen mit demselben Satz und blassen Symbolen
+     * füllten das Widget, ohne mehr zu sagen. Grenze: Haben die Kinder
+     * verschiedene freie Tage (zwei Schulen, beweglicher Ferientag) oder
+     * verschiedene Tag-Marken, bleibt es bei den Zeilen – auch wenn nur
+     * ein Kind einen Tag länger frei hat.
+     */
+    fun breakText(views: List<KidView>): String? {
+        val first = views.firstOrNull() ?: return null
+        val text = first.time.text
+        if (text.isEmpty()) return null
+        return text.takeIf {
+            views.all { v -> !v.stale && v.time.free && v.time.text == text && v.day == first.day && v.slots.none { it.on } }
+        }
     }
 
     /** „18:05“, von einem anderen Tag mit Wochentag („Fr 18:05“). */

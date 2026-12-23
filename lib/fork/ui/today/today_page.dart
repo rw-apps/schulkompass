@@ -219,6 +219,7 @@ class TodayPage extends StatelessWidget {
           breakEnd: i < data.breaks.length ? data.breaks[i] : null,
           nextPlanKnown:
               i >= data.nextPlanKnown.length || data.nextPlanKnown[i],
+          planNew: i < data.planNew.length ? data.planNew[i] : null,
           exams: examsFor(data.week, i, data.kids.length),
           onEnterTimes: onEnterTimes,
         ),
@@ -362,6 +363,7 @@ class KidCard extends StatelessWidget {
     this.nextNote,
     this.breakEnd,
     this.nextPlanKnown = true,
+    this.planNew,
     this.exams = const [],
     this.onEnterTimes,
   });
@@ -391,6 +393,10 @@ class KidCard extends StatelessWidget {
   /// false: statt der Stunden „Stundenplan folgt“ – der Plan des alten
   /// Schuljahres wird nicht für das neue gezeigt (plan_seen.dart).
   final bool nextPlanKnown;
+
+  /// Neuer Stundenplan seit/ab diesem Tag (FamilyToday.planNew): Hinweis
+  /// „Neuer Stundenplan“ in einer eigenen Gruppe; null = keiner.
+  final DateTime? planNew;
   final void Function(ChildToday child)? onReportAbsence;
   final void Function(ChildToday child)? onOpenHomework;
 
@@ -472,6 +478,13 @@ class KidCard extends StatelessWidget {
     // Abbestellen und verpasste Arbeit kommen hinzu.
     final report = ahead ? next?.reportedAbsence : kid.reportedAbsence;
     final absentShown = report != null && !absenceKindIsLate(report.kind);
+    // Band „Neuer Stundenplan“ direkt am Plan (bzw. am Kasten „Schule
+    // wieder ab“). Nicht, solange der Plan des nächsten Schultags als
+    // unbekannt gilt (Sommer, „Stundenplan folgt“): Beides zusammen
+    // widerspräche sich.
+    final planBand = planNew == null || nextUnknown || !nextPlanKnown
+        ? null
+        : _PlanNewStrip(since: planNew!, now: now, onTap: openDay);
     final shown = !ahead
         ? hints
         : [
@@ -653,6 +666,7 @@ class KidCard extends StatelessWidget {
           ],
           if (onBreak != null || nextUnknown) ...[
             const SizedBox(height: Sp.m),
+            if (planBand != null) ...[planBand, const SizedBox(height: Sp.s)],
             _FirstDayRow(
               // Ohne Ferienkopf nennt _NextDayHead den Tag schon.
               day: onBreak != null ? nextDate! : null,
@@ -676,6 +690,7 @@ class KidCard extends StatelessWidget {
                   ? () => showDayBarLegend(context)
                   : null,
             ),
+            if (planBand != null) ...[planBand, const SizedBox(height: Sp.s)],
             // Rahmen statt Fläche: gefüllt = Hinweis, umrandet = Plan. Die
             // ganze umrandete Fläche öffnet den Tag (alle Stunden, Pausen).
             Opacity(
@@ -894,6 +909,73 @@ class _ReportedStrip extends StatelessWidget {
     final radius = BorderRadius.circular(Rad.signal);
     return Material(
       color: tone.tint,
+      borderRadius: radius,
+      child: onTap == null
+          ? content
+          : Semantics(
+              button: true,
+              child: InkWell(
+                borderRadius: radius,
+                onTap: onTap,
+                child: content,
+              ),
+            ),
+    );
+  }
+}
+
+/// Band „Neuer Stundenplan seit Mo 1.2.“ über dem Plan der Kinderkarte
+/// (Wunsch 23.12.26; Regel in plan_seen.dart planNewSince). Gefüllt wie
+/// jeder Hinweis, grau wie Hinweise ohne Ausfall oder Änderung des Tages
+/// (KitPalette.todo). Liegt [since] in der Zukunft (Portal nennt „gültig
+/// ab“), steht „ab …“. Antippen öffnet den Tag wie „Ganzer Tag“.
+/// Grenze: Was sich geändert hat, steht nicht da – die App kennt nur, dass
+/// der Plan vom letzten Schultag abweicht.
+class _PlanNewStrip extends StatelessWidget {
+  const _PlanNewStrip({required this.since, required this.now, this.onTap});
+
+  final DateTime since;
+  final DateTime now;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = Kit.of(context);
+    final t = context.t;
+    final tone = k.p.todo;
+    final diff = dayDiff(now, since);
+    final date = formatDate(t, t.dateShort, since);
+    final when = diff == 0
+        ? t.planNewToday
+        : diff > 0
+        ? t.planNewFrom(date)
+        : t.planNewSince(date);
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Sp.m, vertical: Sp.s),
+      child: Row(
+        children: [
+          Icon(Icons.event_repeat_outlined, size: Sz.icon, color: tone.strong),
+          const SizedBox(width: Sp.s),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: t.planNewTitle, style: k.boxStrong(tone)),
+                  TextSpan(text: '  $when', style: k.boxText(tone)),
+                ],
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (onTap != null)
+            Icon(Icons.chevron_right, size: Sz.icon, color: tone.strong),
+        ],
+      ),
+    );
+    final radius = BorderRadius.circular(Rad.signal);
+    return Material(
+      color: tone.bg,
       borderRadius: radius,
       child: onTap == null
           ? content

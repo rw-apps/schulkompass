@@ -188,7 +188,12 @@ void main() {
       DateTime(2026, 11, 2): 'Herbstferien',
     };
     final r = days(const [], tuesday, free: free);
-    expect(r[1], {'date': '2026-10-28', 'free': 'Ferien bis Mo. 2.11.'});
+    expect(r[1], {
+      'date': '2026-10-28',
+      'free': 'Ferien bis Mo. 2.11.',
+      // Kurzform für das Raster 2 × 2 (WidgetModel.kt When.short).
+      'freeShort': 'bis 2.11.',
+    });
     expect(r.last['date'], '2026-11-03');
     expect(r.last.containsKey('free'), isFalse);
   });

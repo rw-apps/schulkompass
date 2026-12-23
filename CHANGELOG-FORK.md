@@ -1,5 +1,11 @@
 ## Schulkompass (rw-apps, bis 9472 „Schulportal“) – Änderungen gegenüber Lanis-Mobile
 
+**5.8 (9580)** – Hinweis „Neuer Stundenplan“, Widget in den Ferien
+
+- Heute: Weicht der Stundenplan an einem Schultag von dem des letzten Schultags ab, steht sieben Tage lang über dem Plan „Neuer Stundenplan seit …“ – das ganze Jahr, also auch zum Halbjahr. Nennt das Portal ein „gültig ab“, gilt dieses Datum („ab Mo 1.2.“, wenn es noch kommt). Jede Änderung zählt, auch ein einzelner Raum; was sich geändert hat, steht nicht da. Ein in Ferien eingestellter Plan fällt am ersten Schultag danach auf.
+- Widget, alle Größen: Sind alle gezeigten Kinder gleich frei und leuchtet kein Symbol, steht eine gemeinsame Zeile „Ferien bis Di. 12.1.“ mit den Namen darunter. Vorher stand der Text je Kind, in der Leiste abgeschnitten neben fünf blassen Symbolen.
+- Widget: Sonst zeigen freie Tage je Kind nur noch leuchtende Symbole (z. B. knappes Guthaben); im Raster ab drei Kindern steht die Kurzform „bis 12.1.“.
+
 **5.7 (9579)** – Neuer Stundenplan nach den Sommerferien, Widget an freien Tagen
 
 - Sommerferien: Solange im Portal noch der Plan des alten Schuljahres steht, zeigen „Heute“ und Widget für den ersten Schultag „Stundenplan folgt“ statt Stunden und Uhrzeiten. Als neu gilt der Plan, sobald „gültig ab“ nach dem letzten Schultag liegt oder sein Inhalt sich geändert hat. Fürs Halbjahr gilt das nicht (dort bleibt der Plan oft gleich).

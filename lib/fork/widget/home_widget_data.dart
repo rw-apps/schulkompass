@@ -192,8 +192,11 @@ Map<String, Object?> _dayJson(
   DateTime d,
   List<DayLesson> lessons, {
   String? free,
+  String? freeShort,
 }) {
-  if (free != null) return {'date': isoDate(d), 'free': free};
+  if (free != null) {
+    return {'date': isoDate(d), 'free': free, 'freeShort': ?freeShort};
+  }
   final held = [
     for (final (i, l) in lessons.indexed)
       if (!l.cancelled) i,
@@ -263,6 +266,10 @@ List<Map<String, Object?>> widgetDays({
   final today = _day(now);
   final out = <Map<String, Object?>>[];
   final date = DateFormat(t.widgetFreeDate, t.localeName);
+  // Kurzform „bis 12.1.“ für das Raster 2 × 2 ab drei Kindern (Feld ~78 dp,
+  // WidgetModel.kt When.short): „Ferien bis Di. 12.1.“ wird dort am Datum
+  // abgeschnitten (Prüfung 23.12.26).
+  final dateShort = DateFormat(t.widgetFreeDateShort, t.localeName);
   // Endet die Datei mit einem freien Tag (Ferien länger als
   // [widgetDaysAhead]), kommt der erste Schultag danach hinzu. Ursache (22.12.26): Ohne einen Schultag in der
   // Datei gilt sie als veraltet (WidgetModel.kt shownDay, isStale) – mitten
@@ -290,7 +297,12 @@ List<Map<String, Object?>> widgetDays({
         end = n;
       }
       out.add(
-        _dayJson(d, const [], free: t.widgetFreeUntil(label, date.format(end))),
+        _dayJson(
+          d,
+          const [],
+          free: t.widgetFreeUntil(label, date.format(end)),
+          freeShort: t.widgetFreeShort(dateShort.format(end)),
+        ),
       );
       continue;
     }

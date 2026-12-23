@@ -614,6 +614,7 @@ class _LiveTodayPageState extends State<LiveTodayPage> {
               for (final (m, _) in shown)
                 planKnownOn(nextOf(m), m.snapshot.planUnknownFrom(now)),
             ],
+            planNew: [for (final (m, _) in shown) m.snapshot.planNewSince(now)],
           ),
           onOpenDay: widget.onOpenDay == null
               ? null

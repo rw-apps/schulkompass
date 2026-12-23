@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.example.app.MainActivity
@@ -177,6 +178,33 @@ internal object SchoolWidgetRenderer {
         }
         val l = p.labels
         val views = kids.map { WidgetModel.view(it, now, l) }
+        // Ferien, für alle gleich und sonst nichts zu melden: eine gemeinsame
+        // Zeile statt je Kind dieselbe (WidgetModel.breakText) – vor der
+        // Auswahl bei Platzmangel (plan), weil sie alle Namen fasst.
+        WidgetModel.breakText(views)?.let { text ->
+            val tag = WidgetModel.dayTag(views, now.toLocalDate(), l)
+            val pad = ctx.resources.getDimensionPixelSize(if (mode == Mode.SMALL) R.dimen.widget_pad_small else R.dimen.widget_pad_wide)
+            v.setViewPadding(android.R.id.background, pad, pad, pad, pad)
+            when (mode) {
+                Mode.SMALL -> {
+                    v.setTextViewText(R.id.corner_day, tag)
+                    v.setViewVisibility(R.id.corner_day, View.VISIBLE)
+                    v.addView(R.id.body, breakBlock(ctx, R.layout.widget_break, text, views, big = false, perRow = 2))
+                }
+                Mode.LARGE -> {
+                    val col = RemoteViews(ctx.packageName, R.layout.widget_col)
+                    col.addView(R.id.col, daysHead(ctx, tag, views, l, now))
+                    col.addView(R.id.col, RemoteViews(ctx.packageName, R.layout.widget_line))
+                    col.addView(R.id.col, breakBlock(ctx, R.layout.widget_break_col, text, views, big = true, perRow = 4))
+                    v.addView(R.id.body, col)
+                }
+                else -> {
+                    v.addView(R.id.body, tagView(ctx, tag, mode))
+                    v.addView(R.id.body, breakBlock(ctx, R.layout.widget_break, text, views, big = mode == Mode.MEDIUM, perRow = 4))
+                }
+            }
+            return v
+        }
         val layout = WidgetModel.layout(mode, views.size)
         val cap = if (layout == Layout.ROWS) WidgetModel.rowsFor(mode, layout) else WidgetModel.capacity(layout)
         val plan = WidgetModel.plan(views, cap)
@@ -205,7 +233,7 @@ internal object SchoolWidgetRenderer {
                 val col = RemoteViews(ctx.packageName, R.layout.widget_col)
                 // Ein Kind mit fünf Symbolen (Schülerkonto): beide Zeilen
                 // etwas kleiner, sonst werden Name und Uhrzeit gekürzt.
-                val crowded = plan.rows.any { it.slots.size > 3 }
+                val crowded = plan.rows.any { WidgetModel.shownSlots(it).size > 3 }
                 plan.rows.forEachIndexed { i, kv ->
                     if (i > 0) col.addView(R.id.col, RemoteViews(ctx.packageName, R.layout.widget_line))
                     col.addView(R.id.col, wideRow(ctx, kv, l, crowded))
@@ -324,6 +352,34 @@ internal object SchoolWidgetRenderer {
         return r
     }
 
+    /**
+     * Gemeinsame Ferienzeile (widget_break*.xml): Text, darunter die Namen
+     * in Kinderfarbe, [perRow] je Reihe (klein zwei, sonst vier – mehr
+     * passen nicht nebeneinander). [big]: mittel und groß mit größerer
+     * Schrift (20 / 14 statt 16 / 12,5), dort ist Platz. Grenze: Ein Name,
+     * der allein breiter ist als die Reihe, wird gekürzt.
+     */
+    private fun breakBlock(ctx: Context, layout: Int, text: String, views: List<KidView>, big: Boolean, perRow: Int): RemoteViews {
+        val r = RemoteViews(ctx.packageName, layout)
+        r.setTextViewText(R.id.break_title, text)
+        if (big) r.setTextViewTextSize(R.id.break_title, TypedValue.COMPLEX_UNIT_PX, ctx.resources.getDimension(R.dimen.widget_text_20))
+        // Ein Kind: seine Seite „Heute“; mehrere: „Heute“ ohne Kind wie der Hintergrund.
+        r.setOnClickPendingIntent(R.id.row, launch(ctx, views.singleOrNull()?.kid?.account, Target.TODAY))
+        for (part in views.chunked(perRow)) {
+            val row = RemoteViews(ctx.packageName, R.layout.widget_break_names)
+            for (kv in part) {
+                val n = RemoteViews(ctx.packageName, R.layout.widget_break_name)
+                n.setTextViewText(R.id.name, kv.kid.name)
+                if (big) n.setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_PX, ctx.resources.getDimension(R.dimen.widget_text_14))
+                textColor(ctx, n, R.id.name, kidLabels[Math.floorMod(kv.kid.color, kidLabels.size)])
+                n.setOnClickPendingIntent(R.id.name, launch(ctx, kv.kid.account, Target.TODAY))
+                row.addView(R.id.names_row, n)
+            }
+            r.addView(R.id.names, row)
+        }
+        return r
+    }
+
     private fun moreLine(ctx: Context, l: Labels, n: Int): RemoteViews =
         RemoteViews(ctx.packageName, R.layout.widget_more).apply { setTextViewText(R.id.more_line, l.num(l.more, n)) }
 
@@ -331,7 +387,7 @@ internal object SchoolWidgetRenderer {
     private fun kidRow(ctx: Context, kv: KidView, l: Labels, tail: Int): RemoteViews {
         val r = RemoteViews(ctx.packageName, R.layout.widget_kid_row)
         head(ctx, r, kv, l, tail)
-        for (s in kv.slots) r.addView(R.id.slots, slot(ctx, R.layout.widget_slot_27, kv, s))
+        for (s in WidgetModel.shownSlots(kv)) r.addView(R.id.slots, slot(ctx, R.layout.widget_slot_27, kv, s))
         return r
     }
 
@@ -339,8 +395,9 @@ internal object SchoolWidgetRenderer {
     private fun oneWide(ctx: Context, kv: KidView, l: Labels): RemoteViews {
         val r = RemoteViews(ctx.packageName, R.layout.widget_one)
         head(ctx, r, kv, l, 0)
-        val res = if (kv.slots.size > 3) R.layout.widget_slot_label_narrow else R.layout.widget_slot_label
-        for (s in kv.slots) r.addView(R.id.slots, slot(ctx, res, kv, s))
+        val slots = WidgetModel.shownSlots(kv)
+        val res = if (slots.size > 3) R.layout.widget_slot_label_narrow else R.layout.widget_slot_label
+        for (s in slots) r.addView(R.id.slots, slot(ctx, res, kv, s))
         return r
     }
 
@@ -350,12 +407,13 @@ internal object SchoolWidgetRenderer {
         head(ctx, r, kv, l, 0)
         // Größere Fassung (Rückmeldung 30.10.26: Platz besser nutzen); bei
         // fünf Symbolen die schmalen (48 dp), damit Name und Uhrzeit passen.
+        val slots = WidgetModel.shownSlots(kv)
         val res = when {
-            kv.slots.size > 3 -> R.layout.widget_slot_label_narrow
+            slots.size > 3 -> R.layout.widget_slot_label_narrow
             crowded -> R.layout.widget_slot_label
             else -> R.layout.widget_slot_label_big
         }
-        for (s in kv.slots) r.addView(R.id.slots, slot(ctx, res, kv, s))
+        for (s in slots) r.addView(R.id.slots, slot(ctx, res, kv, s))
         return r
     }
 
@@ -418,8 +476,9 @@ internal object SchoolWidgetRenderer {
         val r = RemoteViews(ctx.packageName, R.layout.widget_list)
         head(ctx, r, kv, l, 0)
         r.setTextViewText(R.id.tag_inline, tag)
-        val res = if (kv.slots.size > 3) R.layout.widget_list_item_small else R.layout.widget_list_item
-        for (s in kv.slots) r.addView(R.id.items, slot(ctx, res, kv, s))
+        val slots = WidgetModel.shownSlots(kv)
+        val res = if (slots.size > 3) R.layout.widget_list_item_small else R.layout.widget_list_item
+        for (s in slots) r.addView(R.id.items, slot(ctx, res, kv, s))
         return r
     }
 
@@ -432,7 +491,7 @@ internal object SchoolWidgetRenderer {
     private fun block2(ctx: Context, kv: KidView, l: Labels): RemoteViews {
         val r = RemoteViews(ctx.packageName, R.layout.widget_block2)
         head(ctx, r, kv, l, 0)
-        kv.slots.forEachIndexed { i, s ->
+        WidgetModel.shownSlots(kv).forEachIndexed { i, s ->
             if (i > 0) r.addView(R.id.slots, RemoteViews(ctx.packageName, R.layout.widget_filler))
             r.addView(R.id.slots, slot(ctx, R.layout.widget_slot_32, kv, s))
         }
@@ -452,7 +511,9 @@ internal object SchoolWidgetRenderer {
         // Kurzform der Meldung (When.short): Das Feld ist zu schmal für
         // „krank bis 16.11.“.
         if (kv.time.reported) r.setTextViewText(R.id.time_rep, kv.time.short)
-        for (s in kv.slots.filter { it.signal == Signal.EXAM || it.signal == Signal.HOMEWORK || it.signal == Signal.MEAL }) {
+        // Freier Tag: „bis 12.1.“ statt „Ferien bis Di. 12.1.“ (When.short).
+        if (kv.time.free && kv.time.short.isNotEmpty()) r.setTextViewText(R.id.time, kv.time.short)
+        for (s in WidgetModel.shownSlots(kv).filter { it.signal == Signal.EXAM || it.signal == Signal.HOMEWORK || it.signal == Signal.MEAL }) {
             r.addView(R.id.slots, slot(ctx, R.layout.widget_slot_20, kv, s))
         }
         return r

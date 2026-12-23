@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gemeinsame Ferienzeile wie widget_break.xml, aber für die senkrechte Spalte des großen Widgets: volle Breite, gleich unter Kopfzeile und Linie (8 dp) statt mittig – im 4 × 3 stünde sie sonst verloren in der leeren Fläche (Entwurf 23.12.26). Dieselben Kennungen (row, break_title, names). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/widget_gap_8"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/break_title"
+        style="@style/WidgetText.Bold"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:textColor="@color/widget_ink"
+        android:textSize="@dimen/widget_text_16" />
+
+    <LinearLayout
+        android:id="@+id/names"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/widget_gap_4"
+        android:orientation="vertical" />
+</LinearLayout>

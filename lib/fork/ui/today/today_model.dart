@@ -274,6 +274,7 @@ class FamilyToday {
     this.nextNotes = const [],
     this.breaks = const [],
     this.nextPlanKnown = const [],
+    this.planNew = const [],
   });
 
   /// Plan des nächsten Schultags je Kind (gleiche Reihenfolge wie [kids],
@@ -305,6 +306,11 @@ class FamilyToday {
   /// der neue Plan fehlt – die Karte zeigt dann „Stundenplan folgt“ statt
   /// der Stunden. Fehlt der Eintrag (Demo, Tests), gilt er.
   final List<bool> nextPlanKnown;
+
+  /// Je Kind (Reihenfolge wie [kids]): Tag, seit/ab dem ein neuer
+  /// Stundenplan gilt (plan_seen.dart planNewSince); null bzw. fehlender
+  /// Eintrag = kein Hinweis.
+  final List<DateTime?> planNew;
 
   /// Nächster Schultag von Kind [i] ([nextDates], sonst [nextDate]). Ohne
   /// Index bei nur einem Kind dessen Tag (Prüfung 06.11.26: ein Termin ohne

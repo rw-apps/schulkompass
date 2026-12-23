@@ -1214,5 +1214,32 @@
   "schoolBreakName": "Tatil",
   "breakFromTomorrow": "Yarından itibaren",
   "schoolAgainFrom": "Okul yeniden başlıyor",
-  "schoolStartsAt": "Başlangıç {time}"
+  "schoolStartsAt": "Başlangıç {time}",
+  "planNewTitle": "Yeni ders programı",
+  "planNewSince": "{date} tarihinden beri",
+  "@planNewSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planNewFrom": "{date} tarihinden itibaren",
+  "@planNewFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planNewToday": "bugünden itibaren",
+  "widgetFreeShort": "{date} kadar",
+  "@widgetFreeShort": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetFreeDateShort": "d.M."
 }

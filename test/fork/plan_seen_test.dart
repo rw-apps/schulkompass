@@ -116,6 +116,110 @@ void main() {
     });
   });
 
+  group('Hinweis „Neuer Stundenplan“ (planNewSince, Wunsch 23.12.26)', () {
+    // Fr. 29.1.2027 letzter Tag des alten Plans, Mo. 1.2. der neue.
+    final fri = DateTime(2027, 1, 29, 14);
+    final mon = DateTime(2027, 2, 1, 7);
+    final old = planSeenAfter(null, _tt(), fri, schoolDay: true)!;
+
+    test('Wächter: Prüfzahl bleibt – sonst stünde der Hinweis nach einem '
+        'Update einmal bei allen', () {
+      // Ändert sich diese Zahl, liest planMark etwas anderes als bisher
+      // (TimeTable.toJson). Dann hier nicht einfach anpassen: Der gemerkte
+      // Stand aller Geräte passt nicht mehr.
+      expect(planMark(_tt()), 'af67300d');
+    });
+
+    test('erstes Merken und unveränderter Plan: kein Hinweis', () {
+      expect(old.changed, isNull);
+      expect(planNewSince(_tt(), old, fri), isNull);
+      expect(planNewSince(_tt(), null, fri), isNull);
+      final same = planSeenAfter(old, _tt(), mon, schoolDay: true)!;
+      expect(same.day, DateTime(2027, 2, 1));
+      expect(same.changed, isNull);
+    });
+
+    test('geänderter Plan: seit dem Schultag, an dem er auffiel – sieben '
+        'Tage lang, auch über das Speichern', () {
+      final tt = _tt(first: 'Physik');
+      final seen = planSeenAfter(old, tt, mon, schoolDay: true)!;
+      expect(seen.changed, DateTime(2027, 2, 1));
+      expect(PlanSeen.decode(seen.encode()), seen);
+      expect(planNewSince(tt, seen, mon), DateTime(2027, 2, 1));
+      // Folgetage merken neu, der Tag der Änderung bleibt.
+      final tue = planSeenAfter(
+        seen,
+        tt,
+        DateTime(2027, 2, 2),
+        schoolDay: true,
+      )!;
+      expect(tue.day, DateTime(2027, 2, 2));
+      expect(tue.changed, DateTime(2027, 2, 1));
+      expect(
+        planNewSince(tt, tue, DateTime(2027, 2, 7, 23)),
+        DateTime(2027, 2, 1),
+      );
+      expect(planNewSince(tt, tue, DateTime(2027, 2, 8)), isNull);
+    });
+
+    test('in den Ferien eingestellt: fällt am ersten Schultag danach auf', () {
+      final tt = _tt(first: 'Physik');
+      // Ferientag: nichts gemerkt, kein Hinweis.
+      final off = planSeenAfter(
+        old,
+        tt,
+        DateTime(2027, 1, 30),
+        schoolDay: false,
+      );
+      expect(off, same(old));
+      expect(planNewSince(tt, off, DateTime(2027, 1, 30)), isNull);
+      final back = planSeenAfter(old, tt, mon, schoolDay: true)!;
+      expect(planNewSince(tt, back, mon), DateTime(2027, 2, 1));
+    });
+
+    test('„gültig ab“ des Portals geht vor: in der Zukunft („ab“) und kurz '
+        'vor dem Auffallen; ein altes Datum zählt nicht', () {
+      // Donnerstag eingestellt, gilt ab Montag.
+      final thu = DateTime(2027, 1, 28, 15);
+      final early = _tt(first: 'Physik', validFrom: DateTime(2027, 2, 1));
+      final a = planSeenAfter(
+        planSeenAfter(null, _tt(), DateTime(2027, 1, 27), schoolDay: true),
+        early,
+        thu,
+        schoolDay: true,
+      )!;
+      expect(a.changed, DateTime(2027, 1, 28));
+      expect(planNewSince(early, a, thu), DateTime(2027, 2, 1));
+      // Sieben Tage ab „gültig ab“, nicht ab dem Auffallen.
+      expect(
+        planNewSince(early, a, DateTime(2027, 2, 7)),
+        DateTime(2027, 2, 1),
+      );
+      expect(planNewSince(early, a, DateTime(2027, 2, 8)), isNull);
+      // „gültig ab“ zwei Tage vor dem Auffallen (App lief nicht): das Datum
+      // des Portals, sichtbar sieben Tage ab dem Auffallen.
+      final late = _tt(first: 'Physik', validFrom: DateTime(2027, 1, 30));
+      final b = planSeenAfter(old, late, mon, schoolDay: true)!;
+      expect(planNewSince(late, b, mon), DateTime(2027, 1, 30));
+      expect(
+        planNewSince(late, b, DateTime(2027, 2, 7)),
+        DateTime(2027, 1, 30),
+      );
+      expect(planNewSince(late, b, DateTime(2027, 2, 8)), isNull);
+      // „gültig ab 17.8.“ vom Schuljahresbeginn: gehört nicht zu dieser
+      // Änderung.
+      final stale = _tt(first: 'Physik', validFrom: DateTime(2026, 8, 17));
+      final c = planSeenAfter(old, stale, mon, schoolDay: true)!;
+      expect(planNewSince(stale, c, mon), DateTime(2027, 2, 1));
+    });
+
+    test('Eintrag vor 5.8 (ohne „changed“) wird gelesen', () {
+      final seen = PlanSeen.decode('{"day":"2026-12-22","mark":"abc"}')!;
+      expect(seen.changed, isNull);
+      expect(seen.mark, 'abc');
+    });
+  });
+
   group('Gilt der Plan? (planUnknownFrom)', () {
     final lastDay = DateTime(2027, 6, 25);
     final seen = PlanSeen(lastDay, planMark(_tt()));

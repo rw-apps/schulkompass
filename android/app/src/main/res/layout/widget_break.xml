@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gemeinsame Ferienzeile (Entwurf 23.12.26, WidgetModel.breakText): alle gezeigten Kinder sind gleich frei und kein Symbol leuchtet – EIN Text („Ferien bis Di. 12.1.“, 16; mittel/groß 20 über SchoolWidget.kt breakBlock) und darunter die Namen in Kinderfarbe (names, Reihen aus widget_break_names.xml). Steht im waagerechten body neben der Tag-Marke (Gewicht 1). Tippen auf die Fläche → today (ein Kind: mit account), auf einen Namen → today dieses Kindes. Zwei Zeilen für den Text: Im 2 × 2 passt er nicht in eine. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:gravity="center_vertical"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/break_title"
+        style="@style/WidgetText.Bold"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:maxLines="2"
+        android:textColor="@color/widget_ink"
+        android:textSize="@dimen/widget_text_16" />
+
+    <LinearLayout
+        android:id="@+id/names"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/widget_gap_4"
+        android:orientation="vertical" />
+</LinearLayout>

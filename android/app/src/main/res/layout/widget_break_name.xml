@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Name eines Kindes unter der gemeinsamen Ferienzeile (12,5, Kinderfarbe über SchoolWidget.kt textColor; mittel/groß 14), 8 dp Abstand zum nächsten. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/name"
+    style="@style/WidgetText.Bold"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/widget_gap_8"
+    android:textColor="@color/widget_ink"
+    android:textSize="@dimen/widget_text_12_5" />

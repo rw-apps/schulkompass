@@ -18,6 +18,12 @@
 /// - Wie das Portal sich im Sommer verhält (alter Plan, leer, neuer Plan
 ///   vorab), ist nicht belegt – erst ein Export in der letzten Ferienwoche
 ///   2027 zeigt es.
+///
+/// Dazu der Hinweis „Neuer Stundenplan“ ([planNewSince], Wunsch 23.12.26):
+/// Weicht der Plan an einem Schultag von dem des letzten Schultags ab,
+/// merkt [planSeenAfter] den Tag ([PlanSeen.changed]); die Karte „Heute“
+/// nennt ihn [planNewDays] Tage lang. Das gilt das ganze Jahr, also auch
+/// zum Halbjahr.
 library;
 
 import 'dart:convert';
@@ -29,7 +35,7 @@ const planSeenSetting = 'fork/plan-seen';
 
 /// Plan, wie er am letzten Schultag im Portal stand.
 class PlanSeen {
-  const PlanSeen(this.day, this.mark);
+  const PlanSeen(this.day, this.mark, {this.changed});
 
   /// Letzter Schultag, an dem App oder Hintergrund den Plan gelesen haben.
   final DateTime day;
@@ -37,7 +43,16 @@ class PlanSeen {
   /// Prüfzahl des Plans an diesem Tag ([planMark]).
   final String mark;
 
-  String encode() => jsonEncode({'day': _iso(day), 'mark': mark});
+  /// Schultag, an dem [mark] zum ersten Mal von der Prüfzahl des Schultags
+  /// davor abwich; null = seit dem ersten Merken unverändert. Einträge vor
+  /// 5.8 haben das Feld nicht (dann null).
+  final DateTime? changed;
+
+  String encode() => jsonEncode({
+    'day': _iso(day),
+    'mark': mark,
+    if (changed case final c?) 'changed': _iso(c),
+  });
 
   /// Fehlender oder kaputter Eintrag: null (nie gemerkt).
   static PlanSeen? decode(String? raw) {
@@ -48,7 +63,12 @@ class PlanSeen {
       final day = DateTime.tryParse('${m['day']}');
       final mark = m['mark'];
       if (day == null || mark is! String) return null;
-      return PlanSeen(_day(day), mark);
+      final changed = DateTime.tryParse('${m['changed']}');
+      return PlanSeen(
+        _day(day),
+        mark,
+        changed: changed == null ? null : _day(changed),
+      );
     } catch (_) {
       return null;
     }
@@ -56,10 +76,13 @@ class PlanSeen {
 
   @override
   bool operator ==(Object other) =>
-      other is PlanSeen && other.day == day && other.mark == mark;
+      other is PlanSeen &&
+      other.day == day &&
+      other.mark == mark &&
+      other.changed == changed;
 
   @override
-  int get hashCode => Object.hash(day, mark);
+  int get hashCode => Object.hash(day, mark, changed);
 }
 
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -99,6 +122,11 @@ String planMark(TimeTable tt) {
 /// App die Ferien nicht (Schule trägt sie nicht in den Kalender ein), merkt
 /// sie auch an Ferientagen; die Erkennung fällt dann weg, wie die ganze
 /// Ferienanzeige.
+///
+/// Weicht der Plan vom gemerkten ab, wird heute zu [PlanSeen.changed] (für
+/// [planNewSince]). Beim ersten Merken (kein [seen]) nicht: Ohne Vergleich
+/// ist kein Plan „neu“ – nach der Einrichtung der App stünde der Hinweis
+/// sonst bei jedem Kind.
 PlanSeen? planSeenAfter(
   PlanSeen? seen,
   TimeTable tt,
@@ -108,7 +136,12 @@ PlanSeen? planSeenAfter(
   if (!schoolDay || now.weekday > DateTime.friday || planEmpty(tt)) {
     return seen;
   }
-  final next = PlanSeen(_day(now), planMark(tt));
+  final mark = planMark(tt);
+  final next = PlanSeen(
+    _day(now),
+    mark,
+    changed: seen == null || seen.mark == mark ? seen?.changed : _day(now),
+  );
   return next == seen ? seen : next;
 }
 
@@ -141,3 +174,51 @@ DateTime? planUnknownFrom(TimeTable? tt, PlanSeen? seen, DateTime now) {
 /// [planUnknownFrom].)
 bool planKnownOn(DateTime day, DateTime? unknownFrom) =>
     unknownFrom == null || day.isBefore(unknownFrom);
+
+/// So viele Tage steht „Neuer Stundenplan“ auf der Karte „Heute“ – eine
+/// Schulwoche und das Wochenende danach, dann kennt ihn jeder.
+const planNewDays = 7;
+
+/// So weit darf „gültig ab“ vor dem bemerkten Wechsel liegen, um noch als
+/// Datum dieses Plans zu gelten ([planNewSince]).
+const _validFromSlack = 14;
+
+/// Tag, seit dem (oder ab dem) der neue Stundenplan gilt; null = kein
+/// Hinweis.
+///
+/// Grundlage ist [PlanSeen.changed]: der Schultag, an dem App oder
+/// Hintergrund den geänderten Plan zum ersten Mal gelesen haben. Nennt das
+/// Portal ein „gültig ab“ ([TimeTable.validFrom]) in der Nähe dieses Tages
+/// (höchstens [_validFromSlack] Tage davor, beliebig danach), gilt dieses
+/// Datum – es kann in der Zukunft liegen („ab Mo 1.2.“). Der Hinweis
+/// steht bis [planNewDays] Tage nach dem späteren der beiden Tage.
+///
+/// Ursache (Wunsch 23.12.26): Zum Halbjahr gibt es keine Datumsregel wie im
+/// Sommer (viele Schulen führen den Plan weiter); ein Wechsel soll aber
+/// auffallen.
+/// Grenzen:
+/// - Jede Änderung am Plan zählt, auch ein einzelner Raum oder eine neue
+///   Lehrkraft – was sich geändert hat, nennt der Hinweis nicht.
+/// - In Ferien und am Wochenende wird nicht gemerkt; ein dort eingestellter
+///   Plan fällt am ersten Schultag danach auf.
+/// - Liefert das Portal einmal einen unvollständigen Plan, sieht das wie
+///   ein Wechsel aus (und der Rückweg wie ein zweiter). Ein leerer Plan
+///   zählt nicht ([planEmpty]).
+/// - Ändert eine App-Fassung, was [planMark] liest (TimeTable.toJson),
+///   erscheint der Hinweis einmal bei allen – dagegen der Wächter
+///   test/fork/plan_seen_test.dart („Prüfzahl bleibt“).
+DateTime? planNewSince(TimeTable? tt, PlanSeen? seen, DateTime now) {
+  final changed = seen?.changed;
+  if (changed == null) return null;
+  var since = changed;
+  final from = tt?.validFrom;
+  if (from != null &&
+      !_day(from).isBefore(
+        DateTime(changed.year, changed.month, changed.day - _validFromSlack),
+      )) {
+    since = _day(from);
+  }
+  final last = since.isAfter(changed) ? since : changed;
+  final end = DateTime(last.year, last.month, last.day + planNewDays);
+  return _day(now).isBefore(end) ? since : null;
+}

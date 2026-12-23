@@ -2687,5 +2687,32 @@
         "type": "String"
       }
     }
-  }
+  },
+  "planNewTitle": "Neuer Stundenplan",
+  "planNewSince": "seit {date}",
+  "@planNewSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planNewFrom": "ab {date}",
+  "@planNewFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planNewToday": "seit heute",
+  "widgetFreeShort": "bis {date}",
+  "@widgetFreeShort": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetFreeDateShort": "d.M."
 }

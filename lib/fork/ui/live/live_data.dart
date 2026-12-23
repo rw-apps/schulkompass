@@ -281,6 +281,11 @@ class LiveSnapshot {
   DateTime? planUnknownFrom(DateTime now) =>
       plan_seen.planUnknownFrom(timetable.content, planSeen, now);
 
+  /// Hinweis „Neuer Stundenplan“: Tag, seit/ab dem er gilt; null = keiner
+  /// (plan_seen.dart planNewSince).
+  DateTime? planNewSince(DateTime now) =>
+      plan_seen.planNewSince(timetable.content, planSeen, now);
+
   /// Gespeicherte Vertretungen vergangener Tage (substitution_history.dart).
   final SubstitutionHistory substitutionHistory;
 

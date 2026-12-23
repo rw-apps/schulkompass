@@ -161,7 +161,7 @@ class WidgetModelTest {
         val v = view(kid(1, "Jonas", days, stand = "2026-10-30T10:00:00.000"), fri.atTime(10, 0))
         // Der Schultag liegt zehn Tage entfernt: Die Marke nennt heute.
         assertEquals(fri, v.day)
-        assertEquals(When("Herbstferien bis Fr 6.11.", red = false, busy = false, mid = ""), v.time)
+        assertEquals(When("Herbstferien bis Fr 6.11.", red = false, busy = false, mid = "", free = true), v.time)
         assertFalse(v.stale)
     }
 
@@ -249,6 +249,60 @@ class WidgetModelTest {
         // Vorschau beginnt beim freien Tag.
         val (k, _) = one(kid(1, "Jonas", file, stand = "${sun}T18:00:00.000"))
         assertEquals(listOf("frei", null), WidgetModel.daysFor(k, sun.atTime(19, 0), l).map { it.free })
+    }
+
+    /**
+     * 23.12.26 (Bildschirmfoto: „Ferien bis Di. …“ abgeschnitten neben fünf
+     * blassen Symbolen): an freien Tagen nur leuchtende Symbole, Kurzform
+     * für das Raster, und eine gemeinsame Zeile, wenn alle gleich frei sind.
+     */
+    @Test
+    fun ferienOhneBlasseSymbole() {
+        val text = "Ferien bis Di. 12.1."
+        val d = LocalDate.of(2026, 12, 28)
+        val back = LocalDate.of(2027, 1, 13)
+        fun freeDay(x: LocalDate, t: String = text) =
+            """{"date": "$x", "free": "$t", "freeShort": "bis 12.1."}"""
+        fun days(t: String = text) = (0L..3L).joinToString(",") { freeDay(d.plusDays(it), t) } + "," + day(back)
+        val now = d.atTime(10, 0)
+        val stand = "${d}T08:00:00.000"
+        val p = WidgetModel.parse(
+            file(
+                kid(1, "Mareike", days(), stand = stand),
+                kid(2, "Manuel", days(), stand = stand),
+                kid(3, "Lena", days(), stand = stand, lowBalance = true),
+                kid(4, "Tom", days("Ferien bis Mi. 13.1."), stand = stand),
+            ),
+        )!!
+        val l = p.labels
+        val (mareike, manuel, lena, tom) = p.kids.map { WidgetModel.view(it, now, l) }
+        // Frei: Kurzform, keine blassen Symbole.
+        assertTrue(mareike.time.free)
+        assertEquals("bis 12.1.", mareike.time.short)
+        assertEquals(5, mareike.slots.size)
+        assertTrue(WidgetModel.shownSlots(mareike).isEmpty())
+        // Knappes Guthaben leuchtet weiter – nur dieses Symbol bleibt.
+        assertEquals(listOf(Signal.MEAL), WidgetModel.shownSlots(lena).map { it.signal })
+        // Alle gleich frei, nichts leuchtet: eine gemeinsame Zeile.
+        assertEquals(text, WidgetModel.breakText(listOf(mareike, manuel)))
+        assertEquals(text, WidgetModel.breakText(listOf(mareike)))
+        // Ein Symbol leuchtet oder ein Kind hat andere Ferien: Zeilen je Kind.
+        assertNull(WidgetModel.breakText(listOf(mareike, lena)))
+        assertNull(WidgetModel.breakText(listOf(mareike, tom)))
+        assertNull(WidgetModel.breakText(emptyList()))
+        // Schultag: feste Reihe mit allen fünf, keine Ferienzeile.
+        val school = view(kid(1, "Mareike", day(mon)), at(7))
+        assertFalse(school.time.free)
+        assertEquals(5, WidgetModel.shownSlots(school).size)
+        assertNull(WidgetModel.breakText(listOf(school)))
+        // Veraltet (Abruf älter als 36 h): „Stand …“ statt der Ferienzeile.
+        val old = WidgetModel.view(p.kids[0], d.plusDays(2).atTime(10, 0), l)
+        assertTrue(old.stale)
+        assertNull(WidgetModel.breakText(listOf(old)))
+        // Datei ohne Kurzform (vor 5.8): leer, das Raster zeigt den ganzen Text.
+        val before = view(kid(1, "Mareike", free(d, text) + "," + day(back), stand = stand), now)
+        assertTrue(before.time.free)
+        assertEquals("", before.time.short)
     }
 
     /** 22.12.26: Schultag ohne bekannten Plan (neues Schuljahr) – Text statt Zeiten, nicht veraltet. */

@@ -1214,5 +1214,32 @@
   "schoolBreakName": "Holidays",
   "breakFromTomorrow": "From tomorrow",
   "schoolAgainFrom": "School resumes",
-  "schoolStartsAt": "Starts {time}"
+  "schoolStartsAt": "Starts {time}",
+  "planNewTitle": "New timetable",
+  "planNewSince": "since {date}",
+  "@planNewSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planNewFrom": "from {date}",
+  "@planNewFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "planNewToday": "since today",
+  "widgetFreeShort": "until {date}",
+  "@widgetFreeShort": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "widgetFreeDateShort": "M/d"
 }
